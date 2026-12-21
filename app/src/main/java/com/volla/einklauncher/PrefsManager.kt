@@ -76,6 +76,8 @@ object PrefsManager {
     private const val KEY_FONT_STYLE = "font_style"
     private const val KEY_TEXT_SIZE = "text_size_idx"
     private const val KEY_FLAT_UI = "flat_ui_borderless"
+    private const val KEY_DOCK_USE_ICONS = "dock_use_icons"
+    private const val KEY_IMMERSIVE_FULLSCREEN = "immersive_fullscreen"
     private const val KEY_CUSTOM_ACCENT = "custom_accent_color"
     private const val KEY_CUSTOM_TEXT = "custom_text_color"
     private const val KEY_CUSTOM_BG = "custom_bg_color"
@@ -133,6 +135,12 @@ object PrefsManager {
 
     fun isFlatUi(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_FLAT_UI, true)
     fun setFlatUi(ctx: Context, flat: Boolean) = prefs(ctx).edit().putBoolean(KEY_FLAT_UI, flat).apply()
+
+    fun isDockUseIcons(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_DOCK_USE_ICONS, true)
+    fun setDockUseIcons(ctx: Context, useIcons: Boolean) = prefs(ctx).edit().putBoolean(KEY_DOCK_USE_ICONS, useIcons).apply()
+
+    fun isImmersiveFullscreen(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_IMMERSIVE_FULLSCREEN, true)
+    fun setImmersiveFullscreen(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_IMMERSIVE_FULLSCREEN, enabled).apply()
 
     fun getCustomAccentColor(ctx: Context): Int = prefs(ctx).getInt(KEY_CUSTOM_ACCENT, 0)
     fun setCustomAccentColor(ctx: Context, color: Int) = prefs(ctx).edit().putInt(KEY_CUSTOM_ACCENT, color).apply()

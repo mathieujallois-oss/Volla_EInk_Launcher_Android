@@ -1,6 +1,8 @@
 package com.volla.einklauncher
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.res.ColorStateList
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -34,7 +36,9 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -49,6 +53,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.widget.ImageViewCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -136,6 +142,7 @@ class MainActivity : AppCompatActivity() {
 
     // Views — Root & Backgrounds
     private lateinit var rootContainer: FrameLayout
+    private lateinit var mainForegroundColumn: LinearLayout
     private lateinit var ivWallpaper: ImageView
     private lateinit var vWallpaperScrim: View
     private lateinit var matrixRainView: MatrixRainView
@@ -242,6 +249,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetFontStyle: TextView
     private lateinit var btnSetTextSize: TextView
     private lateinit var btnSetFlatUi: TextView
+    private lateinit var btnSetDockStyle: TextView
+    private lateinit var btnSetImmersiveFullscreen: TextView
     private lateinit var btnSetCustomAccent: TextView
     private lateinit var btnSetCustomTextColor: TextView
     private lateinit var btnSetCustomBgColor: TextView
@@ -278,15 +287,42 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bottomDivider: View
     private lateinit var bottomDockBar: LinearLayout
     private lateinit var btnSecondDot: TextView
-    private lateinit var tabSpringboard: TextView
-    private lateinit var tabApps: TextView
-    private lateinit var tabCollections: TextView
-    private lateinit var tabBooks: TextView
-    private lateinit var btnEInkSwitch: TextView
-    private lateinit var tabSettings: TextView
+    private lateinit var tabSpringboard: FrameLayout
+    private lateinit var ivTabSpringboard: ImageView
+    private lateinit var tvTabSpringboard: TextView
+    private lateinit var indTabSpringboard: View
+    private lateinit var tabApps: FrameLayout
+    private lateinit var ivTabApps: ImageView
+    private lateinit var tvTabApps: TextView
+    private lateinit var indTabApps: View
+    private lateinit var tabCollections: FrameLayout
+    private lateinit var ivTabCollections: ImageView
+    private lateinit var tvTabCollections: TextView
+    private lateinit var indTabCollections: View
+    private lateinit var tabBooks: FrameLayout
+    private lateinit var ivTabBooks: ImageView
+    private lateinit var tvTabBooks: TextView
+    private lateinit var indTabBooks: View
+    private lateinit var btnEInkSwitch: FrameLayout
+    private lateinit var ivEInkSwitch: ImageView
+    private lateinit var tvEInkSwitch: TextView
+    private lateinit var tabSettings: FrameLayout
+    private lateinit var ivTabSettings: ImageView
+    private lateinit var tvTabSettings: TextView
+    private lateinit var indTabSettings: View
     private lateinit var btnRedDot: TextView
     private lateinit var redDotScrim: FrameLayout
+    private lateinit var redDotScrollView: ScrollView
     private lateinit var llRedDotMenu: LinearLayout
+
+    // v2 Hold-Drag-Release state for Red Dot & 2nd Dot
+    private var activeFloatingActions: List<QuickMenuAction> = emptyList()
+    private val floatingMenuItemViews = mutableListOf<TextView>()
+    private var activeFloatingAccent: Int = 0
+    private var hoveredMenuIdx = -1
+    private var dotDownX = 0f
+    private var dotDownY = 0f
+    private var dotDragged = false
     private lateinit var overlayAlphabetGrid: FrameLayout
     private lateinit var tvAlphaTitle: TextView
     private lateinit var btnCloseAlpha: TextView
@@ -390,18 +426,56 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.isEpubVolumeTurn(this)
     }
 
+    private fun setupImmersiveInsetsListener() {
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
+            if (PrefsManager.isImmersiveFullscreen(this)) {
+                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                mainForegroundColumn.setPadding(cutout.left, cutout.top, cutout.right, ime.bottom)
+            } else {
+                mainForegroundColumn.setPadding(0, 0, 0, 0)
+            }
+            insets
+        }
+    }
+
     private fun enableImmersiveFullscreen() {
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        val immersive = PrefsManager.isImmersiveFullscreen(this)
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.isAppearanceLightStatusBars = !palette.isDark
         controller.isAppearanceLightNavigationBars = !palette.isDark
-        controller.show(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+
+        if (immersive) {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            WindowCompat.setDecorFitsSystemWindows(window, true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                }
+            }
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            mainForegroundColumn.setPadding(0, 0, 0, 0)
+        }
+        ViewCompat.requestApplyInsets(rootContainer)
     }
 
     // ==================== VIEW BINDING ====================
 
     private fun bindViews() {
         rootContainer = findViewById(R.id.rootContainer)
+        mainForegroundColumn = findViewById(R.id.mainForegroundColumn)
+        setupImmersiveInsetsListener()
         ivWallpaper = findViewById(R.id.ivWallpaper)
         vWallpaperScrim = findViewById(R.id.vWallpaperScrim)
         matrixRainView = findViewById(R.id.matrixRainView)
@@ -503,6 +577,8 @@ class MainActivity : AppCompatActivity() {
         btnSetFontStyle = findViewById(R.id.btnSetFontStyle)
         btnSetTextSize = findViewById(R.id.btnSetTextSize)
         btnSetFlatUi = findViewById(R.id.btnSetFlatUi)
+        btnSetDockStyle = findViewById(R.id.btnSetDockStyle)
+        btnSetImmersiveFullscreen = findViewById(R.id.btnSetImmersiveFullscreen)
         btnSetCustomAccent = findViewById(R.id.btnSetCustomAccent)
         btnSetCustomTextColor = findViewById(R.id.btnSetCustomTextColor)
         btnSetCustomBgColor = findViewById(R.id.btnSetCustomBgColor)
@@ -539,14 +615,32 @@ class MainActivity : AppCompatActivity() {
         bottomDockBar = findViewById(R.id.bottomDockBar)
         btnSecondDot = findViewById(R.id.btnSecondDot)
         tabSpringboard = findViewById(R.id.tabSpringboard)
+        ivTabSpringboard = findViewById(R.id.ivTabSpringboard)
+        tvTabSpringboard = findViewById(R.id.tvTabSpringboard)
+        indTabSpringboard = findViewById(R.id.indTabSpringboard)
         tabApps = findViewById(R.id.tabApps)
+        ivTabApps = findViewById(R.id.ivTabApps)
+        tvTabApps = findViewById(R.id.tvTabApps)
+        indTabApps = findViewById(R.id.indTabApps)
         tabCollections = findViewById(R.id.tabCollections)
+        ivTabCollections = findViewById(R.id.ivTabCollections)
+        tvTabCollections = findViewById(R.id.tvTabCollections)
+        indTabCollections = findViewById(R.id.indTabCollections)
         tabBooks = findViewById(R.id.tabBooks)
+        ivTabBooks = findViewById(R.id.ivTabBooks)
+        tvTabBooks = findViewById(R.id.tvTabBooks)
+        indTabBooks = findViewById(R.id.indTabBooks)
         btnEInkSwitch = findViewById(R.id.btnEInkSwitch)
+        ivEInkSwitch = findViewById(R.id.ivEInkSwitch)
+        tvEInkSwitch = findViewById(R.id.tvEInkSwitch)
         tabSettings = findViewById(R.id.tabSettings)
+        ivTabSettings = findViewById(R.id.ivTabSettings)
+        tvTabSettings = findViewById(R.id.tvTabSettings)
+        indTabSettings = findViewById(R.id.indTabSettings)
         btnRedDot = findViewById(R.id.btnRedDot)
 
         redDotScrim = findViewById(R.id.redDotScrim)
+        redDotScrollView = findViewById(R.id.redDotScrollView)
         llRedDotMenu = findViewById(R.id.llRedDotMenu)
         overlayAlphabetGrid = findViewById(R.id.overlayAlphabetGrid)
         tvAlphaTitle = findViewById(R.id.tvAlphaTitle)
@@ -589,6 +683,7 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== BOTTOM BAR & NAVIGATION ====================
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun setupBottomBar() {
         tabSpringboard.setOnClickListener { showTab(TAB_SPRINGBOARD) }
         tabApps.setOnClickListener { showTab(TAB_APPS) }
@@ -596,28 +691,65 @@ class MainActivity : AppCompatActivity() {
         tabBooks.setOnClickListener { showTab(TAB_BOOKS) }
         tabSettings.setOnClickListener { showTab(TAB_SETTINGS) }
 
-        btnEInkSwitch.setOnClickListener { cycleEInkMode() }
+        btnEInkSwitch.setOnClickListener {
+            vibrateSoft()
+            cycleEInkMode()
+        }
         btnEInkSwitch.setOnLongClickListener {
+            vibrateSoft()
             showEInkModePicker()
             true
         }
 
-        btnRedDot.setOnClickListener {
-            vibrateSoft()
-            openRedDotMenu()
-        }
-
-        btnSecondDot.setOnClickListener {
-            vibrateSoft()
-            openSecondDotMenu()
-        }
-        btnSecondDot.setOnLongClickListener {
-            vibrateSoft()
-            showSecondDotAppsPicker()
-            true
-        }
+        // v2 Hold-Drag-Release gesture for Red Dot & 2nd Dot
+        attachHoldDragGesture(btnRedDot, isRedDot = true)
+        attachHoldDragGesture(btnSecondDot, isRedDot = false)
 
         redDotScrim.setOnClickListener { closeRedDotMenu() }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachHoldDragGesture(trigger: View, isRedDot: Boolean) {
+        trigger.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dotDownX = event.rawX
+                    dotDownY = event.rawY
+                    dotDragged = false
+                    hoveredMenuIdx = -1
+                    vibrateSoft()
+                    if (isRedDot) openRedDotMenu() else openSecondDotMenu()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dist = kotlin.math.hypot(
+                        (event.rawX - dotDownX).toDouble(),
+                        (event.rawY - dotDownY).toDouble()
+                    )
+                    if (dist > dp(16)) dotDragged = true
+                    if (dotDragged) {
+                        updateFloatingMenuHover(event.rawX, event.rawY)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dotDragged) {
+                        val idx = hoveredMenuIdx
+                        closeRedDotMenu()
+                        if (idx in activeFloatingActions.indices) {
+                            vibrateSoft()
+                            activeFloatingActions[idx].execute()
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    closeRedDotMenu()
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     private fun reorderBottomDock() {
@@ -664,19 +796,63 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateTabStyles() {
-        val tabs = listOf(
-            tabSpringboard to TAB_SPRINGBOARD,
-            tabApps to TAB_APPS,
-            tabCollections to TAB_COLLECTIONS,
-            tabBooks to TAB_BOOKS,
-            tabSettings to TAB_SETTINGS
+        val useIcons = PrefsManager.isDockUseIcons(this)
+        val dockTabs = listOf(
+            Triple(TAB_SPRINGBOARD, ivTabSpringboard, tvTabSpringboard to indTabSpringboard),
+            Triple(TAB_APPS, ivTabApps, tvTabApps to indTabApps),
+            Triple(TAB_COLLECTIONS, ivTabCollections, tvTabCollections to indTabCollections),
+            Triple(TAB_BOOKS, ivTabBooks, tvTabBooks to indTabBooks),
+            Triple(TAB_SETTINGS, ivTabSettings, tvTabSettings to indTabSettings)
         )
-        for ((tv, idx) in tabs) {
+        for ((idx, iv, pair) in dockTabs) {
+            val (tv, ind) = pair
             val active = activeTab == idx
-            tv.typeface = if (active) palette.typefaceBold else palette.typeface
-            tv.setTextColor(if (active) palette.accent else palette.textSecondary)
-            val baseSp = if (idx == TAB_SETTINGS) 18f else 12f
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSp * palette.fontScale.coerceAtMost(1.15f))
+            if (useIcons) {
+                iv.visibility = View.VISIBLE
+                tv.visibility = View.GONE
+                val tintColor = if (active) palette.accent else palette.textSecondary
+                ImageViewCompat.setImageTintList(iv, ColorStateList.valueOf(tintColor))
+                iv.alpha = if (active) 1f else 0.60f
+                ind.visibility = if (active) View.VISIBLE else View.GONE
+                ind.background = GradientDrawable().apply {
+                    cornerRadius = dp(2).toFloat()
+                    setColor(palette.accent)
+                }
+            } else {
+                iv.visibility = View.GONE
+                tv.visibility = View.VISIBLE
+                ind.visibility = View.GONE
+                tv.typeface = if (active) palette.typefaceBold else palette.typeface
+                tv.setTextColor(if (active) palette.accent else palette.textSecondary)
+                val baseSp = if (idx == TAB_SETTINGS) 18f else 12f
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSp * palette.fontScale.coerceAtMost(1.15f))
+            }
+        }
+
+        // E-Ink switch: minimalist monochrome icon OR text label
+        val einkMode = PrefsManager.getEInkMode(this)
+        val einkIconRes = when (einkMode) {
+            PrefsManager.EINK_WHITE -> R.drawable.ic_dock_eink_white
+            PrefsManager.EINK_BLACK -> R.drawable.ic_dock_eink_black
+            else -> R.drawable.ic_dock_eink_std
+        }
+        val einkText = when (einkMode) {
+            PrefsManager.EINK_WHITE -> "BLANC"
+            PrefsManager.EINK_BLACK -> "NOIR"
+            else -> "E-INK"
+        }
+        val einkColor = if (palette.isEInkMax) palette.accentText else palette.textPrimary
+        if (useIcons) {
+            ivEInkSwitch.visibility = View.VISIBLE
+            tvEInkSwitch.visibility = View.GONE
+            ivEInkSwitch.setImageResource(einkIconRes)
+            ImageViewCompat.setImageTintList(ivEInkSwitch, ColorStateList.valueOf(einkColor))
+        } else {
+            ivEInkSwitch.visibility = View.GONE
+            tvEInkSwitch.visibility = View.VISIBLE
+            tvEInkSwitch.text = einkText
+            tvEInkSwitch.setTextColor(einkColor)
+            tvEInkSwitch.typeface = palette.typefaceBold
         }
     }
 
@@ -951,6 +1127,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderSpringboard() {
         val query = etSpringboard.text.toString()
         val actions = buildSpringboardActions(query)
+        dailyWisdomCard.visibility = if (PrefsManager.isShowWisdom(this) && query.isBlank()) View.VISIBLE else View.GONE
         tvSpringboardSection.text = if (query.isBlank()) "DERNIÈRES APPLICATIONS OUVERTES" else "ACTIONS INTELLIGENTES"
         springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
     }
@@ -1996,30 +2173,35 @@ class MainActivity : AppCompatActivity() {
     // ==================== RED DOT MENU (WITH CONTACTS!) & 2ND BUTTON MENU ====================
 
     private fun openRedDotMenu() {
+        // Pure text only — no icons or symbols, v2 hold-drag-release style
         val items = mutableListOf<QuickMenuAction>()
-        items.add(QuickMenuAction("👤  Contacts") { showTab(TAB_CONTACTS) })
-        items.add(QuickMenuAction("☎  Téléphone") {
+        items.add(QuickMenuAction("Contacts") { showTab(TAB_CONTACTS) })
+        items.add(QuickMenuAction("Téléphone") {
             try { startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) {}
         })
-        items.add(QuickMenuAction("📷  Appareil photo") {
+        items.add(QuickMenuAction("Messages") { sendSms("", "") })
+        items.add(QuickMenuAction("Appareil photo") {
             try { startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) } catch (_: Exception) {}
         })
-        items.add(QuickMenuAction("♪  Lecteur de musique") { openMusicPlayerApp() })
-        items.add(QuickMenuAction("✎  Nouvelle note") {
+        items.add(QuickMenuAction("Lecteur de musique") { openMusicPlayerApp() })
+        items.add(QuickMenuAction("Nouvelle note") {
             activeCollSub = COLL_NOTES
             showTab(TAB_COLLECTIONS)
             etCollInput.requestFocus()
         })
-        items.add(QuickMenuAction("📖  Livres EPUB") { showTab(TAB_BOOKS) })
-        items.add(QuickMenuAction("◐  Basculer Mode E-Ink") { cycleEInkMode() })
+        items.add(QuickMenuAction("Livres EPUB") { showTab(TAB_BOOKS) })
+        items.add(QuickMenuAction("E-Ink Blanc") { setEInkMode(PrefsManager.EINK_WHITE) })
+        items.add(QuickMenuAction("E-Ink Noir") { setEInkMode(PrefsManager.EINK_BLACK) })
+        items.add(QuickMenuAction("Mode Standard") { setEInkMode(PrefsManager.EINK_OFF) })
 
         val pinnedKeys = PrefsManager.getPinnedApps(this)
         val pinnedApps = allApps.filter { pinnedKeys.contains(it.uniqueKey()) }
         for (app in pinnedApps) {
-            items.add(QuickMenuAction("●  ${app.label}") { AppRepository.launchApp(this, app) })
+            items.add(QuickMenuAction(app.label) { AppRepository.launchApp(this, app) })
         }
 
-        showFloatingActionMenu("BULLE ROUGE — ACCÈS RAPIDE", items, palette.accent)
+        val alignLeft = PrefsManager.isDotOnLeft(this)
+        showFloatingActionMenu(items, palette.accent, alignLeft)
     }
 
     private fun openSecondDotMenu() {
@@ -2027,54 +2209,86 @@ class MainActivity : AppCompatActivity() {
         val keys = PrefsManager.getSecondDotApps(this)
         val pinnedApps = allApps.filter { keys.contains(it.uniqueKey()) }
         for (app in pinnedApps) {
-            items.add(QuickMenuAction("◆  ${app.label}") { AppRepository.launchApp(this, app) })
+            items.add(QuickMenuAction(app.label) { AppRepository.launchApp(this, app) })
         }
-        items.add(QuickMenuAction("＋  Gérer les raccourcis (◆)") { showSecondDotAppsPicker() })
-        showFloatingActionMenu("RACCOURCIS PERSONNELS (◆)", items, palette.secondAccent)
+        items.add(QuickMenuAction("Gérer les raccourcis") { showSecondDotAppsPicker() })
+        val alignLeft = !PrefsManager.isDotOnLeft(this)
+        showFloatingActionMenu(items, palette.secondAccent, alignLeft)
     }
 
-    private fun showFloatingActionMenu(headerTitle: String, items: List<QuickMenuAction>, accentColor: Int) {
+    private fun showFloatingActionMenu(items: List<QuickMenuAction>, accentColor: Int, alignLeft: Boolean) {
+        activeFloatingActions = items
+        activeFloatingAccent = accentColor
+        floatingMenuItemViews.clear()
+        hoveredMenuIdx = -1
+
         llRedDotMenu.removeAllViews()
         redDotScrim.setBackgroundColor(palette.scrim)
         styleBox(llRedDotMenu, palette.bg, true, 16f, borderOverride = accentColor)
 
-        val header = TextView(this).apply {
-            text = headerTitle
-            typeface = palette.typefaceBold
-            setTextColor(accentColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * palette.fontScale)
-            letterSpacing = 0.08f
-            setPadding(dp(8), dp(4), dp(8), dp(10))
-        }
-        llRedDotMenu.addView(header)
+        val lpScroll = redDotScrollView.layoutParams as FrameLayout.LayoutParams
+        lpScroll.gravity = Gravity.BOTTOM or (if (alignLeft) Gravity.START else Gravity.END)
+        redDotScrollView.layoutParams = lpScroll
 
-        for (action in items) {
+        items.forEachIndexed { idx, action ->
             val btn = TextView(this).apply {
                 text = action.label
                 typeface = palette.typefaceBold
                 setTextColor(palette.textPrimary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * palette.fontScale)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f * palette.fontScale)
                 letterSpacing = palette.letterSpacingExtra
-                setPadding(dp(14), dp(12), dp(14), dp(12))
+                setPadding(dp(16), dp(10), dp(16), dp(10))
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 )
-                lp.bottomMargin = dp(6)
+                if (idx < items.lastIndex) lp.bottomMargin = dp(5)
                 layoutParams = lp
-                styleBox(this, palette.surface, !palette.flatUi, 10f)
+                styleBox(this, palette.surface, !palette.flatUi || palette.isEInkMax, 10f)
                 setOnClickListener {
                     closeRedDotMenu()
                     action.execute()
                 }
             }
+            floatingMenuItemViews.add(btn)
             llRedDotMenu.addView(btn)
         }
         redDotScrim.visibility = View.VISIBLE
     }
 
+    private fun updateFloatingMenuHover(rawX: Float, rawY: Float) {
+        var found = -1
+        val loc = IntArray(2)
+        for (i in floatingMenuItemViews.indices) {
+            val v = floatingMenuItemViews[i]
+            v.getLocationOnScreen(loc)
+            if (rawX >= loc[0] - dp(24) && rawX <= loc[0] + v.width + dp(24) &&
+                rawY >= loc[1] && rawY <= loc[1] + v.height
+            ) {
+                found = i
+                break
+            }
+        }
+        if (found != hoveredMenuIdx) {
+            hoveredMenuIdx = found
+            if (found != -1) vibrateSoft()
+            for (i in floatingMenuItemViews.indices) {
+                val tv = floatingMenuItemViews[i]
+                val sel = i == hoveredMenuIdx
+                tv.setTextColor(if (sel) palette.accentText else palette.textPrimary)
+                styleBox(
+                    tv,
+                    if (sel) activeFloatingAccent else palette.surface,
+                    !palette.flatUi || palette.isEInkMax,
+                    10f
+                )
+            }
+        }
+    }
+
     private fun closeRedDotMenu() {
         redDotScrim.visibility = View.GONE
+        hoveredMenuIdx = -1
     }
 
     // ==================== SETTINGS (THEMES, MATRIX/CYBERPUNK, COLORS, WALLPAPER, ICONS, LAYOUT) ====================
@@ -2087,6 +2301,21 @@ class MainActivity : AppCompatActivity() {
         btnSetFlatUi.setOnClickListener {
             PrefsManager.setFlatUi(this, !PrefsManager.isFlatUi(this))
             applyThemeToUi()
+        }
+        btnSetDockStyle.setOnClickListener {
+            PrefsManager.setDockUseIcons(this, !PrefsManager.isDockUseIcons(this))
+            applyThemeToUi()
+        }
+        btnSetImmersiveFullscreen.setOnClickListener {
+            val next = !PrefsManager.isImmersiveFullscreen(this)
+            PrefsManager.setImmersiveFullscreen(this, next)
+            enableImmersiveFullscreen()
+            renderSettingsTexts()
+            Toast.makeText(
+                this,
+                if (next) "Plein écran immersif activé (glissez depuis un bord pour afficher les barres)" else "Barres système réaffichées",
+                Toast.LENGTH_SHORT
+            ).show()
         }
         btnSetCustomAccent.setOnClickListener {
             showColorPickerDialog("Couleur d'accentuation", PrefsManager.getCustomAccentColor(this)) { c ->
@@ -2519,6 +2748,8 @@ class MainActivity : AppCompatActivity() {
         btnSetFontStyle.text = "Police : $fontName"
         btnSetTextSize.text = "Taille du texte : $sizeName"
         btnSetFlatUi.text = "Style d'interface : ${if (PrefsManager.isFlatUi(this)) "Uniforme (sans contours)" else "Cartes encadrées"}"
+        btnSetDockStyle.text = "Menu du bas : ${if (PrefsManager.isDockUseIcons(this)) "Icônes minimalistes (monochrome)" else "Texte"}"
+        btnSetImmersiveFullscreen.text = "Plein écran immersif : ${if (PrefsManager.isImmersiveFullscreen(this)) "Activé (barres masquées)" else "Désactivé (barres affichées)"}"
         btnSetCustomAccent.text = "Couleur d'accentuation : $accentStr"
         btnSetCustomTextColor.text = "Couleur du texte : $textStr"
         btnSetCustomBgColor.text = "Couleur de fond unie : $bgStr"
@@ -2676,7 +2907,7 @@ class MainActivity : AppCompatActivity() {
         settingHeaders.forEach { styleText(it, 11f, true, palette.accent) }
 
         val settingBtns = listOf(
-            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi,
+            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetImmersiveFullscreen,
             btnSetCustomAccent, btnSetCustomTextColor, btnSetCustomBgColor,
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
@@ -2703,8 +2934,6 @@ class MainActivity : AppCompatActivity() {
             }
         )
         styleBox(btnEInkSwitch, if (palette.isEInkMax) palette.accent else palette.surface, !flat, 8f)
-        btnEInkSwitch.setTextColor(if (palette.isEInkMax) palette.accentText else palette.textPrimary)
-        btnEInkSwitch.typeface = palette.typefaceBold
 
         btnRedDot.setTextColor(palette.accent)
         btnSecondDot.setTextColor(palette.secondAccent)

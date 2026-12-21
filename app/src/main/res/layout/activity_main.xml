@@ -32,6 +32,7 @@
 
     <!-- Main Foreground Column -->
     <LinearLayout
+        android:id="@+id/mainForegroundColumn"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
@@ -252,25 +253,16 @@
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
-                <!-- Smart Actions / Recent Apps List -->
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rvSpringboard"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:clipToPadding="false"
-                    android:paddingBottom="6dp" />
-
-                <!-- Springboard Input Box (thumb zone) -->
+                <!-- Springboard Input Box directly below header (never covered by soft keyboard) -->
                 <LinearLayout
                     android:id="@+id/springboardBox"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingHorizontal="12dp"
-                    android:paddingVertical="4dp">
+                    android:paddingVertical="3dp">
 
                     <EditText
                         android:id="@+id/etSpringboard"
@@ -293,6 +285,15 @@
                         android:textSize="15sp"
                         android:visibility="gone" />
                 </LinearLayout>
+
+                <!-- Smart Actions / Recent Apps List -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvSpringboard"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:clipToPadding="false"
+                    android:paddingBottom="6dp" />
             </LinearLayout>
 
             <!-- ==================== PAGE 1: APPLICATIONS ==================== -->
@@ -889,6 +890,22 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:textSize="14sp" />
 
                     <TextView
+                        android:id="@+id/btnSetDockStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnSetImmersiveFullscreen"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
                         android:id="@+id/btnSetCustomAccent"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -1250,7 +1267,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
             android:layout_width="match_parent"
             android:layout_height="1dp" />
 
-        <!-- Bottom Navigation Dock -->
+        <!-- Bottom Navigation Dock (Minimalist Monochrome Icons OR Text) -->
         <LinearLayout
             android:id="@+id/bottomDockBar"
             android:layout_width="match_parent"
@@ -1269,60 +1286,185 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <TextView
+            <FrameLayout
                 android:id="@+id/tabSpringboard"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="Accueil"
-                android:textSize="12sp" />
+                android:layout_weight="1">
 
-            <TextView
+                <ImageView
+                    android:id="@+id/ivTabSpringboard"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_dock_home" />
+
+                <TextView
+                    android:id="@+id/tvTabSpringboard"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="Accueil"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <View
+                    android:id="@+id/indTabSpringboard"
+                    android:layout_width="18dp"
+                    android:layout_height="2.5dp"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:layout_marginBottom="5dp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
                 android:id="@+id/tabApps"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="Applis"
-                android:textSize="12sp" />
+                android:layout_weight="1">
 
-            <TextView
+                <ImageView
+                    android:id="@+id/ivTabApps"
+                    android:layout_width="21dp"
+                    android:layout_height="21dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_dock_apps" />
+
+                <TextView
+                    android:id="@+id/tvTabApps"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="Applis"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <View
+                    android:id="@+id/indTabApps"
+                    android:layout_width="18dp"
+                    android:layout_height="2.5dp"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:layout_marginBottom="5dp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
                 android:id="@+id/tabCollections"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="Notes"
-                android:textSize="12sp" />
+                android:layout_weight="1">
 
-            <TextView
+                <ImageView
+                    android:id="@+id/ivTabCollections"
+                    android:layout_width="21dp"
+                    android:layout_height="21dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_dock_notes" />
+
+                <TextView
+                    android:id="@+id/tvTabCollections"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="Notes"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <View
+                    android:id="@+id/indTabCollections"
+                    android:layout_width="18dp"
+                    android:layout_height="2.5dp"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:layout_marginBottom="5dp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
                 android:id="@+id/tabBooks"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="Livres"
-                android:textSize="12sp" />
+                android:layout_weight="1">
 
-            <TextView
+                <ImageView
+                    android:id="@+id/ivTabBooks"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_dock_books" />
+
+                <TextView
+                    android:id="@+id/tvTabBooks"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="Livres"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <View
+                    android:id="@+id/indTabBooks"
+                    android:layout_width="18dp"
+                    android:layout_height="2.5dp"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:layout_marginBottom="5dp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
                 android:id="@+id/btnEInkSwitch"
                 android:layout_width="wrap_content"
-                android:layout_height="34dp"
+                android:layout_height="36dp"
+                android:minWidth="40dp"
                 android:layout_marginHorizontal="2dp"
-                android:gravity="center"
-                android:paddingHorizontal="6dp"
-                android:text="E-INK"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:paddingHorizontal="6dp">
 
-            <TextView
+                <ImageView
+                    android:id="@+id/ivEInkSwitch"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_dock_eink_std" />
+
+                <TextView
+                    android:id="@+id/tvEInkSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:text="E-INK"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
                 android:id="@+id/tabSettings"
-                android:layout_width="34dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="⚙"
-                android:textSize="18sp" />
+                android:layout_width="40dp"
+                android:layout_height="match_parent">
+
+                <ImageView
+                    android:id="@+id/ivTabSettings"
+                    android:layout_width="21dp"
+                    android:layout_height="21dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_dock_settings" />
+
+                <TextView
+                    android:id="@+id/tvTabSettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="⚙"
+                    android:textSize="18sp"
+                    android:visibility="gone" />
+
+                <View
+                    android:id="@+id/indTabSettings"
+                    android:layout_width="18dp"
+                    android:layout_height="2.5dp"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:layout_marginBottom="5dp"
+                    android:visibility="gone" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/btnRedDot"
@@ -1335,7 +1477,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Red Dot / 2nd Button Floating Menu Overlay -->
+    <!-- Red Dot / 2nd Button Floating Menu Overlay (v2 Hold-Drag-Release, Pure Text) -->
     <FrameLayout
         android:id="@+id/redDotScrim"
         android:layout_width="match_parent"
@@ -1345,18 +1487,20 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
         android:visibility="gone">
 
         <ScrollView
-            android:layout_width="match_parent"
+            android:id="@+id/redDotScrollView"
+            android:layout_width="255dp"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:layout_marginHorizontal="16dp"
-            android:layout_marginBottom="68dp">
+            android:layout_gravity="bottom|end"
+            android:layout_marginHorizontal="14dp"
+            android:layout_marginBottom="68dp"
+            android:scrollbars="none">
 
             <LinearLayout
                 android:id="@+id/llRedDotMenu"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="12dp" />
+                android:padding="10dp" />
         </ScrollView>
     </FrameLayout>
 
