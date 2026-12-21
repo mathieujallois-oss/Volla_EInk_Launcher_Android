@@ -6,9 +6,11 @@ import org.json.JSONObject
 
 object PrefsManager {
     private const val PREFS = "volla_eink_prefs"
-    private const val KEY_EINK_MODE = "eink_mode_v2" // 0=OFF, 1=WHITE, 2=BLACK
+    private const val KEY_EINK_MODE = "eink_mode_v2"
     private const val KEY_DARK_THEME = "dark_theme"
     private const val KEY_DOT_LEFT = "red_dot_left"
+    private const val KEY_FONT_STYLE = "font_style_idx"
+    private const val KEY_TEXT_SIZE = "text_size_idx"
     private const val KEY_SEARCH_ENGINE = "search_engine"
     private const val KEY_ZODIAC_IDX = "zodiac_sign_idx"
     private const val KEY_SHOW_WISDOM = "show_daily_wisdom"
@@ -19,10 +21,29 @@ object PrefsManager {
     private const val KEY_NOTES = "notes_json"
     private const val KEY_RSS_FEEDS = "rss_feeds_json"
     private const val KEY_PINNED_APPS = "pinned_red_dot_apps"
+    private const val KEY_LOCAL_RECENTS = "local_recent_apps"
+    private const val KEY_BOOKS = "epub_library_v1"
+    private const val KEY_TTS_RATE = "tts_speed_rate"
+    private const val KEY_TTS_VOICE = "tts_voice_name"
 
     const val EINK_OFF = 0
     const val EINK_WHITE = 1
     const val EINK_BLACK = 2
+
+    val FONT_LABELS = arrayOf(
+        "Moderne (Sans-serif)",
+        "Classique (Serif / Livre)",
+        "Épuré (Fin / Light)",
+        "Technique (Monospace)"
+    )
+
+    val TEXT_SIZE_LABELS = arrayOf(
+        "Compacte (88%)",
+        "Normale (100%)",
+        "Grande (115%)",
+        "Très grande (130%)"
+    )
+    val TEXT_SIZE_SCALES = floatArrayOf(0.88f, 1.00f, 1.15f, 1.30f)
 
     val SEARCH_ENGINES = arrayOf("DuckDuckGo", "Qwant", "Startpage")
 
@@ -33,6 +54,18 @@ object PrefsManager {
     fun setEInkMode(context: Context, mode: Int) {
         prefs(context).edit().putInt(KEY_EINK_MODE, mode.coerceIn(0, 2)).apply()
     }
+
+    fun getFontStyle(context: Context): Int = prefs(context).getInt(KEY_FONT_STYLE, 0).coerceIn(0, FONT_LABELS.lastIndex)
+    fun setFontStyle(context: Context, idx: Int) {
+        prefs(context).edit().putInt(KEY_FONT_STYLE, idx.coerceIn(0, FONT_LABELS.lastIndex)).apply()
+    }
+
+    fun getTextSizeIndex(context: Context): Int = prefs(context).getInt(KEY_TEXT_SIZE, 1).coerceIn(0, TEXT_SIZE_LABELS.lastIndex)
+    fun setTextSizeIndex(context: Context, idx: Int) {
+        prefs(context).edit().putInt(KEY_TEXT_SIZE, idx.coerceIn(0, TEXT_SIZE_LABELS.lastIndex)).apply()
+    }
+
+    fun getTextScale(context: Context): Float = TEXT_SIZE_SCALES[getTextSizeIndex(context)]
 
     fun isDarkTheme(context: Context): Boolean = prefs(context).getBoolean(KEY_DARK_THEME, true)
     fun setDarkTheme(context: Context, dark: Boolean) {
@@ -116,6 +149,28 @@ object PrefsManager {
         "Qwant" -> "https://www.qwant.com/?q=$queryEncoded"
         "Startpage" -> "https://www.startpage.com/do/search?q=$queryEncoded"
         else -> "https://duckduckgo.com/?q=$queryEncoded"
+    }
+
+    fun getLocalRecentApps(context: Context): MutableList<String> {
+        val raw = prefs(context).getString(KEY_LOCAL_RECENTS, null) ?: return mutableListOf()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<String>()
+            for (i in 0 until arr.length()) list.add(arr.getString(i))
+            list
+        } catch (_: Exception) {
+            mutableListOf()
+        }
+    }
+
+    fun recordAppOpened(context: Context, uniqueKey: String) {
+        val list = getLocalRecentApps(context)
+        list.remove(uniqueKey)
+        list.add(0, uniqueKey)
+        while (list.size > 20) list.removeAt(list.lastIndex)
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        prefs(context).edit().putString(KEY_LOCAL_RECENTS, arr.toString()).apply()
     }
 
     fun getPinnedApps(context: Context): MutableList<String> {
@@ -203,5 +258,56 @@ object PrefsManager {
         val arr = JSONArray()
         feeds.forEach { arr.put(it) }
         prefs(context).edit().putString(KEY_RSS_FEEDS, arr.toString()).apply()
+    }
+
+    fun loadBooks(context: Context): MutableList<EpubBookMeta> {
+        val raw = prefs(context).getString(KEY_BOOKS, null) ?: return mutableListOf()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<EpubBookMeta>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                list.add(
+                    EpubBookMeta(
+                        id = o.optString("id", "b_$i"),
+                        fileName = o.optString("file", ""),
+                        title = o.optString("title", "Livre EPUB"),
+                        author = o.optString("author", ""),
+                        chapterCount = o.optInt("chapters", 1),
+                        lastChapter = o.optInt("lastChap", 0),
+                        lastParagraph = o.optInt("lastPara", 0)
+                    )
+                )
+            }
+            list
+        } catch (_: Exception) {
+            mutableListOf()
+        }
+    }
+
+    fun saveBooks(context: Context, books: List<EpubBookMeta>) {
+        val arr = JSONArray()
+        for (b in books) {
+            val o = JSONObject()
+            o.put("id", b.id)
+            o.put("file", b.fileName)
+            o.put("title", b.title)
+            o.put("author", b.author)
+            o.put("chapters", b.chapterCount)
+            o.put("lastChap", b.lastChapter)
+            o.put("lastPara", b.lastParagraph)
+            arr.put(o)
+        }
+        prefs(context).edit().putString(KEY_BOOKS, arr.toString()).apply()
+    }
+
+    fun getTtsRate(context: Context): Float = prefs(context).getFloat(KEY_TTS_RATE, 1.0f).coerceIn(0.6f, 2.0f)
+    fun setTtsRate(context: Context, rate: Float) {
+        prefs(context).edit().putFloat(KEY_TTS_RATE, rate.coerceIn(0.6f, 2.0f)).apply()
+    }
+
+    fun getTtsVoice(context: Context): String? = prefs(context).getString(KEY_TTS_VOICE, null)
+    fun setTtsVoice(context: Context, voiceName: String?) {
+        prefs(context).edit().putString(KEY_TTS_VOICE, voiceName).apply()
     }
 }

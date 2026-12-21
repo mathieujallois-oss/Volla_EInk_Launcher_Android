@@ -16,10 +16,24 @@ import org.xmlpull.v1.XmlPullParser
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+
+object AlphabetHelper {
+    val ALL_LETTERS: List<String> = listOf("#") + ('A'..'Z').map { it.toString() }
+
+    fun bucketLetter(label: String): String {
+        val trimmed = label.trim()
+        if (trimmed.isEmpty()) return "#"
+        val normalized = Normalizer.normalize(trimmed, Normalizer.Form.NFD)
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+        val first = normalized.firstOrNull()?.uppercaseChar() ?: return "#"
+        return if (first in 'A'..'Z') first.toString() else "#"
+    }
+}
 
 object AppRepository {
 
@@ -58,11 +72,12 @@ object AppRepository {
                 )
             }
         }
-        return result.sortedBy { it.label.lowercase() }
+        return result.sortedBy { it.label.lowercase(Locale.FRANCE) }
     }
 
     fun launchApp(context: Context, app: AppItem): Boolean {
         return try {
+            PrefsManager.recordAppOpened(context, app.uniqueKey())
             val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
             launcherApps.startMainActivity(app.componentName, app.userHandle, null, null)
             true
@@ -82,25 +97,64 @@ object AppRepository {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    fun getFrequentApps(context: Context, allApps: List<AppItem>, limit: Int = 12): List<AppItem> {
-        if (!hasUsageStatsPermission(context)) return allApps.take(limit)
-        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-            ?: return allApps.take(limit)
-        val end = System.currentTimeMillis()
-        val start = end - 1000L * 60L * 60L * 24L * 7L
-        val stats = try {
-            usm.queryUsageStats(UsageStatsManager.INTERVAL_WEEKLY, start, end)
-        } catch (_: Exception) {
-            emptyList()
-        }
-        if (stats.isNullOrEmpty()) return allApps.take(limit)
+    /**
+     * Returns most recently opened apps (sorted strictly by lastTimeUsed descending),
+     * combining Android UsageStatsManager and local MRU history.
+     */
+    fun getRecentlyOpenedApps(context: Context, allApps: List<AppItem>, limit: Int = 12): List<AppItem> {
+        val result = mutableListOf<AppItem>()
+        val addedKeys = mutableSetOf<String>()
 
-        val scores = mutableMapOf<String, Long>()
-        for (st in stats) {
-            if (st.packageName == context.packageName) continue
-            scores[st.packageName] = (scores[st.packageName] ?: 0L) + st.totalTimeInForeground + (st.lastTimeUsed / 1_000_000L)
+        // 1. System UsageStats sorted strictly by lastTimeUsed descending
+        if (hasUsageStatsPermission(context)) {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            if (usm != null) {
+                val end = System.currentTimeMillis()
+                val stats = try {
+                    val recent24 = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, end - 1000L * 60L * 60L * 48L, end)
+                    if (!recent24.isNullOrEmpty()) recent24
+                    else usm.queryUsageStats(UsageStatsManager.INTERVAL_WEEKLY, end - 1000L * 60L * 60L * 24L * 7L, end)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (!stats.isNullOrEmpty()) {
+                    val lastUsedByPkg = mutableMapOf<String, Long>()
+                    for (st in stats) {
+                        if (st.lastTimeUsed <= 0L || st.packageName == context.packageName) continue
+                        val prev = lastUsedByPkg[st.packageName] ?: 0L
+                        if (st.lastTimeUsed > prev) lastUsedByPkg[st.packageName] = st.lastTimeUsed
+                    }
+                    val byPkg = allApps.groupBy { it.packageName }
+                    val orderedPkgs = lastUsedByPkg.entries.sortedByDescending { it.value }.map { it.key }
+                    for (pkg in orderedPkgs) {
+                        val matches = byPkg[pkg] ?: continue
+                        for (app in matches) {
+                            if (addedKeys.add(app.uniqueKey())) {
+                                result.add(app)
+                                if (result.size >= limit) return result
+                            }
+                        }
+                    }
+                }
+            }
         }
-        return allApps.sortedByDescending { scores[it.packageName] ?: 0L }.take(limit)
+
+        // 2. Supplement with local MRU launches
+        val byKey = allApps.associateBy { it.uniqueKey() }
+        for (k in PrefsManager.getLocalRecentApps(context)) {
+            val app = byKey[k] ?: continue
+            if (addedKeys.add(app.uniqueKey())) {
+                result.add(app)
+                if (result.size >= limit) return result
+            }
+        }
+
+        // 3. Fill remainder with alphabetical apps if fresh install
+        for (app in allApps) {
+            if (result.size >= limit) break
+            if (addedKeys.add(app.uniqueKey())) result.add(app)
+        }
+        return result
     }
 }
 
@@ -176,7 +230,7 @@ object WeatherRepository {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
-                setRequestProperty("User-Agent", "SpringboardLauncher/2.0")
+                setRequestProperty("User-Agent", "SpringboardLauncher/3.0")
             }
         } catch (_: Exception) {
             return null
@@ -199,7 +253,7 @@ object ContactsRepository {
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
             PackageManager.PERMISSION_GRANTED
 
-    fun loadContacts(context: Context, limit: Int = 120): List<ContactItem> {
+    fun loadContacts(context: Context, limit: Int = 300): List<ContactItem> {
         if (!hasPermission(context)) return emptyList()
         val result = mutableListOf<ContactItem>()
         val seen = mutableSetOf<String>()
@@ -208,7 +262,7 @@ object ContactsRepository {
             ContactsContract.CommonDataKinds.Phone.NUMBER,
             ContactsContract.CommonDataKinds.Phone.STARRED
         )
-        val sortOrder = "${ContactsContract.CommonDataKinds.Phone.STARRED} DESC, ${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+        val sortOrder = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} COLLATE NOCASE ASC"
         try {
             context.contentResolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
@@ -225,14 +279,14 @@ object ContactsRepository {
                     val num = if (idxNum >= 0) cursor.getString(idxNum) ?: "" else ""
                     val star = if (idxStar >= 0) cursor.getInt(idxStar) == 1 else false
                     if (name.isBlank() || num.isBlank()) continue
-                    val key = "${name.lowercase()}_${num.replace(" ", "")}"
+                    val key = "${name.lowercase(Locale.FRANCE)}_${num.replace(" ", "")}"
                     if (seen.add(key)) {
                         result.add(ContactItem(name, num, star))
                     }
                 }
             }
         } catch (_: Exception) {}
-        return result
+        return result.sortedBy { it.name.lowercase(Locale.FRANCE) }
     }
 }
 
@@ -253,7 +307,7 @@ object RssRepository {
             connectTimeout = 6000
             readTimeout = 6000
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "SpringboardLauncher/2.0")
+            setRequestProperty("User-Agent", "SpringboardLauncher/3.0")
         }
         val list = mutableListOf<RssArticle>()
         val sourceHost = try {

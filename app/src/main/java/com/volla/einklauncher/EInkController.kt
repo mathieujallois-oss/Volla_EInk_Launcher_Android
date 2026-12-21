@@ -2,6 +2,7 @@ package com.volla.einklauncher
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.provider.Settings
 
 object EInkController {
@@ -31,10 +32,22 @@ object EInkController {
         }
     }
 
+    fun resolveTypefaces(context: Context): Pair<Typeface, Typeface> {
+        return when (PrefsManager.getFontStyle(context)) {
+            1 -> Typeface.create(Typeface.SERIF, Typeface.NORMAL) to Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            2 -> Typeface.create("sans-serif-light", Typeface.NORMAL) to Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            3 -> Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL) to Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            else -> Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL) to Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+    }
+
     fun buildPalette(context: Context): Palette {
         val density = context.resources.displayMetrics.density
         val einkMode = PrefsManager.getEInkMode(context)
         val dark = PrefsManager.isDarkTheme(context)
+        val (tfNormal, tfBold) = resolveTypefaces(context)
+        val scale = PrefsManager.getTextScale(context)
+
         return when (einkMode) {
             PrefsManager.EINK_WHITE -> Palette(
                 einkMode = PrefsManager.EINK_WHITE,
@@ -49,7 +62,10 @@ object EInkController {
                 accent = 0xFF000000.toInt(),
                 accentText = 0xFFFFFFFF.toInt(),
                 scrim = 0xD9FFFFFF.toInt(),
-                strokeWidthPx = (1.6f * density).toInt().coerceAtLeast(2)
+                strokeWidthPx = (1.6f * density).toInt().coerceAtLeast(2),
+                typeface = tfNormal,
+                typefaceBold = tfBold,
+                fontScale = scale
             )
             PrefsManager.EINK_BLACK -> Palette(
                 einkMode = PrefsManager.EINK_BLACK,
@@ -64,7 +80,10 @@ object EInkController {
                 accent = 0xFFFFFFFF.toInt(),
                 accentText = 0xFF000000.toInt(),
                 scrim = 0xDD000000.toInt(),
-                strokeWidthPx = (1.6f * density).toInt().coerceAtLeast(2)
+                strokeWidthPx = (1.6f * density).toInt().coerceAtLeast(2),
+                typeface = tfNormal,
+                typefaceBold = tfBold,
+                fontScale = scale
             )
             else -> if (dark) {
                 Palette(
@@ -80,7 +99,10 @@ object EInkController {
                     accent = 0xFFD62828.toInt(),
                     accentText = 0xFFFFFFFF.toInt(),
                     scrim = 0xCC000000.toInt(),
-                    strokeWidthPx = (1.0f * density).toInt().coerceAtLeast(1)
+                    strokeWidthPx = (1.0f * density).toInt().coerceAtLeast(1),
+                    typeface = tfNormal,
+                    typefaceBold = tfBold,
+                    fontScale = scale
                 )
             } else {
                 Palette(
@@ -96,7 +118,10 @@ object EInkController {
                     accent = 0xFFD62828.toInt(),
                     accentText = 0xFFFFFFFF.toInt(),
                     scrim = 0xB3000000.toInt(),
-                    strokeWidthPx = (1.0f * density).toInt().coerceAtLeast(1)
+                    strokeWidthPx = (1.0f * density).toInt().coerceAtLeast(1),
+                    typeface = tfNormal,
+                    typefaceBold = tfBold,
+                    fontScale = scale
                 )
             }
         }

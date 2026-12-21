@@ -23,8 +23,7 @@
         android:layout_weight="1"
         android:maxLines="1"
         android:ellipsize="end"
-        android:textSize="15sp"
-        android:fontFamily="sans-serif" />
+        android:textSize="15sp" />
 
     <TextView
         android:id="@+id/tvAppTag"
@@ -33,6 +32,5 @@
         android:paddingHorizontal="6dp"
         android:paddingVertical="2dp"
         android:textSize="10sp"
-        android:fontFamily="sans-serif-medium"
         android:visibility="gone" />
 </LinearLayout>

@@ -1,6 +1,7 @@
 package com.volla.einklauncher
 
 import android.content.ComponentName
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
 
@@ -46,10 +47,32 @@ data class WeatherSnapshot(
     val updatedAt: String
 )
 
+data class EpubBookMeta(
+    val id: String,
+    val fileName: String,
+    val title: String,
+    val author: String,
+    val chapterCount: Int,
+    var lastChapter: Int = 0,
+    var lastParagraph: Int = 0
+)
+
+data class EpubChapter(
+    val title: String,
+    val paragraphs: List<String>
+)
+
+data class ParsedEpub(
+    val title: String,
+    val author: String,
+    val chapters: List<EpubChapter>
+)
+
 data class SpringboardAction(
     val glyph: String,
     val title: String,
     val subtitle: String,
+    val icon: Drawable? = null,
     val onExecute: () -> Unit
 )
 
@@ -66,5 +89,8 @@ data class Palette(
     val accent: Int,
     val accentText: Int,
     val scrim: Int,
-    val strokeWidthPx: Int
+    val strokeWidthPx: Int,
+    val typeface: Typeface,
+    val typefaceBold: Typeface,
+    val fontScale: Float
 )

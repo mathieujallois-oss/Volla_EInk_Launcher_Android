@@ -4,14 +4,14 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <!-- MAIN FULLSCREEN SHELL (CONTENT TOP, CONTROLS & NAVIGATION AT BOTTOM) -->
+    <!-- MAIN FULLSCREEN SHELL -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
         android:paddingTop="18dp">
 
-        <!-- ==================== TAB 0: VOLLA SPRINGBOARD (ACCUEIL) ==================== -->
+        <!-- ==================== TAB 0: ACCUEIL (SPRINGBOARD + RÉCENTES) ==================== -->
         <LinearLayout
             android:id="@+id/pageSpringboard"
             android:layout_width="match_parent"
@@ -20,7 +20,7 @@
             android:orientation="vertical"
             android:paddingHorizontal="16dp">
 
-            <!-- Top Header: Clickable Clock & Date (left) + Weather Icon & Temp (right) -->
+            <!-- Header: Clock, Date & Weather -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -39,10 +39,9 @@
                         android:id="@+id/tvClock"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="21:20"
-                        android:textSize="52sp"
-                        android:includeFontPadding="false"
-                        android:fontFamily="sans-serif-thin" />
+                        android:text="21:49"
+                        android:textSize="50sp"
+                        android:includeFontPadding="false" />
 
                     <TextView
                         android:id="@+id/tvDate"
@@ -50,16 +49,14 @@
                         android:layout_height="wrap_content"
                         android:paddingVertical="4dp"
                         android:text="Lundi 21 décembre"
-                        android:textSize="14.5sp"
-                        android:fontFamily="sans-serif-medium" />
+                        android:textSize="14.5sp" />
                 </LinearLayout>
 
-                <!-- Weather Tile (Tap = Open Weather / Forecast, Long-Press = Change City) -->
                 <LinearLayout
                     android:id="@+id/weatherBox"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:minWidth="92dp"
+                    android:minWidth="90dp"
                     android:orientation="vertical"
                     android:gravity="center"
                     android:paddingHorizontal="12dp"
@@ -70,15 +67,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="☁"
-                        android:textSize="26sp" />
+                        android:textSize="24sp" />
 
                     <TextView
                         android:id="@+id/tvWeatherTemp"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="--°C"
-                        android:textSize="15sp"
-                        android:fontFamily="sans-serif-medium" />
+                        android:textSize="14.5sp" />
 
                     <TextView
                         android:id="@+id/tvWeatherCity"
@@ -91,14 +87,14 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Daily Horoscope + French Quote Card (auto-hidden while typing) -->
+            <!-- Horoscope + French Quote Card -->
             <LinearLayout
                 android:id="@+id/dailyWisdomCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="12dp"
-                android:layout_marginBottom="10dp">
+                android:padding="11dp"
+                android:layout_marginBottom="8dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -114,8 +110,7 @@
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="2dp"
                         android:text="♐ Sagittaire ▾"
-                        android:textSize="11sp"
-                        android:fontFamily="sans-serif-medium" />
+                        android:textSize="11sp" />
 
                     <TextView
                         android:id="@+id/tvHoroscopeHeader"
@@ -141,7 +136,7 @@
                     android:id="@+id/wisdomDivider"
                     android:layout_width="match_parent"
                     android:layout_height="0.8dp"
-                    android:layout_marginVertical="8dp" />
+                    android:layout_marginVertical="7dp" />
 
                 <TextView
                     android:id="@+id/tvQuoteText"
@@ -149,28 +144,25 @@
                     android:layout_height="wrap_content"
                     android:lineSpacingExtra="2dp"
                     android:textSize="12.5sp"
-                    android:fontFamily="serif"
                     android:textStyle="italic" />
 
                 <TextView
                     android:id="@+id/tvQuoteAuthor"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:gravity="end"
-                    android:textSize="11sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
-            <!-- Frequent Apps / Smart Springboard Results -->
+            <!-- Recently Opened Apps / Smart Springboard Results -->
             <TextView
                 android:id="@+id/tvSpringboardSection"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="APPLICATIONS FRÉQUENTES"
+                android:text="DERNIÈRES APPLICATIONS OUVERTES"
                 android:textSize="10.5sp"
-                android:letterSpacing="0.1"
-                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.08"
                 android:layout_marginBottom="6dp" />
 
             <androidx.recyclerview.widget.RecyclerView
@@ -181,51 +173,42 @@
                 android:clipToPadding="false"
                 android:paddingBottom="6dp" />
 
-            <!-- BOTTOM-REACHABLE Intelligent Springboard Text Field (leaves space for Red Dot) -->
+            <!-- Bottom-reachable Springboard Text Input -->
             <LinearLayout
-                android:id="@+id/springboardInputRow"
+                android:id="@+id/springboardBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:paddingTop="6dp"
-                android:paddingBottom="8dp">
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="2dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="8dp">
 
-                <LinearLayout
-                    android:id="@+id/springboardBox"
+                <EditText
+                    android:id="@+id/etSpringboard"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="46dp"
                     android:layout_weight="1"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="2dp">
+                    android:background="@android:color/transparent"
+                    android:hint="@string/springboard_hint"
+                    android:imeOptions="actionGo"
+                    android:inputType="textCapSentences"
+                    android:singleLine="true"
+                    android:textSize="14.5sp" />
 
-                    <EditText
-                        android:id="@+id/etSpringboard"
-                        android:layout_width="0dp"
-                        android:layout_height="46dp"
-                        android:layout_weight="1"
-                        android:background="@android:color/transparent"
-                        android:hint="@string/springboard_hint"
-                        android:imeOptions="actionGo"
-                        android:inputType="textCapSentences"
-                        android:singleLine="true"
-                        android:textSize="14.5sp" />
-
-                    <TextView
-                        android:id="@+id/btnClearSpringboard"
-                        android:layout_width="32dp"
-                        android:layout_height="32dp"
-                        android:gravity="center"
-                        android:text="✕"
-                        android:textSize="15sp"
-                        android:visibility="gone" />
-                </LinearLayout>
+                <TextView
+                    android:id="@+id/btnClearSpringboard"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:gravity="center"
+                    android:text="✕"
+                    android:textSize="15sp"
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- ==================== TAB 1: VOLLA COLLECTIONS (CONTROLS AT BOTTOM) ==================== -->
+        <!-- ==================== TAB 1: COLLECTIONS (CONTACTS WINDOWS PHONE, NOTES, RSS) ==================== -->
         <LinearLayout
             android:id="@+id/pageCollections"
             android:layout_width="match_parent"
@@ -251,9 +234,9 @@
                 android:gravity="center"
                 android:layout_marginBottom="8dp"
                 android:textSize="12.5sp"
-                android:fontFamily="sans-serif-medium"
                 android:visibility="gone" />
 
+            <!-- Input bar (Contacts filter + A-Z button, or Notes / RSS add) -->
             <LinearLayout
                 android:id="@+id/collInputBar"
                 android:layout_width="match_parent"
@@ -280,13 +263,11 @@
                     android:gravity="center"
                     android:paddingHorizontal="14dp"
                     android:text="Ajouter"
-                    android:textSize="12.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <!-- Sub-tabs at bottom for thumb access -->
             <LinearLayout
-                android:id="@+id/collSubTabsRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
@@ -300,8 +281,7 @@
                     android:layout_marginEnd="6dp"
                     android:gravity="center"
                     android:text="Contacts"
-                    android:textSize="12.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="12.5sp" />
 
                 <TextView
                     android:id="@+id/subNotes"
@@ -311,8 +291,7 @@
                     android:layout_marginEnd="6dp"
                     android:gravity="center"
                     android:text="Notes"
-                    android:textSize="12.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="12.5sp" />
 
                 <TextView
                     android:id="@+id/subNews"
@@ -321,12 +300,11 @@
                     android:layout_weight="1"
                     android:gravity="center"
                     android:text="Actualités"
-                    android:textSize="12.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="12.5sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- ==================== TAB 2: APPLICATIONS (FILTER & SEARCH AT BOTTOM) ==================== -->
+        <!-- ==================== TAB 2: APPLICATIONS (WINDOWS PHONE ALPHABET JUMP LIST) ==================== -->
         <LinearLayout
             android:id="@+id/pageApps"
             android:layout_width="match_parent"
@@ -347,22 +325,10 @@
 
             <!-- Filter Chips at bottom -->
             <LinearLayout
-                android:id="@+id/appFilterChipsRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginBottom="8dp">
-
-                <TextView
-                    android:id="@+id/chipAppFreq"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="6dp"
-                    android:gravity="center"
-                    android:text="Fréquentes"
-                    android:textSize="11.5sp"
-                    android:fontFamily="sans-serif-medium" />
 
                 <TextView
                     android:id="@+id/chipAppAll"
@@ -372,8 +338,17 @@
                     android:layout_marginEnd="6dp"
                     android:gravity="center"
                     android:text="A–Z"
-                    android:textSize="11.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="11.5sp" />
+
+                <TextView
+                    android:id="@+id/chipAppFreq"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="6dp"
+                    android:gravity="center"
+                    android:text="Récentes"
+                    android:textSize="11.5sp" />
 
                 <TextView
                     android:id="@+id/chipAppPersonal"
@@ -383,8 +358,7 @@
                     android:layout_marginEnd="6dp"
                     android:gravity="center"
                     android:text="Perso"
-                    android:textSize="11.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="11.5sp" />
 
                 <TextView
                     android:id="@+id/chipAppWork"
@@ -393,41 +367,272 @@
                     android:layout_weight="1"
                     android:gravity="center"
                     android:text="Pro"
-                    android:textSize="11.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="11.5sp" />
             </LinearLayout>
 
-            <!-- Search Input at bottom -->
+            <!-- Search Input + Windows Phone Letter Jump Button at bottom -->
             <LinearLayout
-                android:id="@+id/appSearchBox"
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:paddingHorizontal="12dp"
                 android:layout_marginBottom="8dp">
 
-                <EditText
-                    android:id="@+id/etAppFilter"
+                <LinearLayout
+                    android:id="@+id/appSearchBox"
                     android:layout_width="0dp"
-                    android:layout_height="match_parent"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
-                    android:background="@android:color/transparent"
-                    android:hint="@string/app_filter_hint"
-                    android:singleLine="true"
-                    android:textSize="14sp" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="12dp"
+                    android:layout_marginEnd="8dp">
+
+                    <EditText
+                        android:id="@+id/etAppFilter"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@android:color/transparent"
+                        android:hint="@string/app_filter_hint"
+                        android:singleLine="true"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnClearAppFilter"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:gravity="center"
+                        android:text="✕"
+                        android:visibility="gone" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/btnClearAppFilter"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
+                    android:id="@+id/btnAppAlphaJump"
+                    android:layout_width="52dp"
+                    android:layout_height="44dp"
                     android:gravity="center"
-                    android:text="✕"
-                    android:visibility="gone" />
+                    android:text="A–Z"
+                    android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- ==================== TAB 3: SETTINGS ==================== -->
+        <!-- ==================== TAB 3: LECTEUR EPUB + AUDIO VOIX GOOGLE (TTS) ==================== -->
+        <LinearLayout
+            android:id="@+id/pageBooks"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:visibility="gone">
+
+            <!-- SUB-VIEW A: BIBLIOTHÈQUE EPUB -->
+            <LinearLayout
+                android:id="@+id/bookLibraryContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvBooksHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="8dp"
+                    android:text="BIBLIOTHÈQUE EPUB &amp; AUDIO GOOGLE"
+                    android:textSize="11.5sp"
+                    android:letterSpacing="0.08" />
+
+                <TextView
+                    android:id="@+id/tvBooksEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:paddingVertical="36dp"
+                    android:text="Aucun livre EPUB importé.\nAppuyez sur « + Importer un EPUB » en bas pour ajouter vos livres et les écouter avec la voix Google."
+                    android:textSize="13.5sp"
+                    android:visibility="gone" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvBookLibrary"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:clipToPadding="false"
+                    android:paddingBottom="8dp" />
+
+                <TextView
+                    android:id="@+id/btnImportEpub"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:gravity="center"
+                    android:layout_marginBottom="8dp"
+                    android:text="+ Importer un livre EPUB"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <!-- SUB-VIEW B: LECTEUR EPUB + CONTRÔLES AUDIO TTS -->
+            <LinearLayout
+                android:id="@+id/bookReaderContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <!-- Reader Top Bar -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingVertical="6dp">
+
+                    <TextView
+                        android:id="@+id/btnBackToLibrary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:text="← Livres"
+                        android:textSize="12.5sp" />
+
+                    <TextView
+                        android:id="@+id/tvReaderTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginHorizontal="8dp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:id="@+id/btnReaderChapters"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:text="Chap. ▾"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/readerDivider"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="6dp" />
+
+                <!-- Scrollable Paragraphs (tap any paragraph to start TTS from there) -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvReaderParagraphs"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:clipToPadding="false"
+                    android:paddingBottom="8dp" />
+
+                <!-- Bottom Thumb Audio TTS Controls -->
+                <LinearLayout
+                    android:id="@+id/ttsControlBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="8dp"
+                    android:layout_marginBottom="8dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginBottom="6dp">
+
+                        <TextView
+                            android:id="@+id/btnTtsPrev"
+                            android:layout_width="40dp"
+                            android:layout_height="38dp"
+                            android:gravity="center"
+                            android:text="⏮"
+                            android:textSize="15sp"
+                            android:layout_marginEnd="6dp" />
+
+                        <TextView
+                            android:id="@+id/btnTtsPlayPause"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="▶ Lire (Voix Google)"
+                            android:textSize="13sp"
+                            android:layout_marginEnd="6dp" />
+
+                        <TextView
+                            android:id="@+id/btnTtsNext"
+                            android:layout_width="40dp"
+                            android:layout_height="38dp"
+                            android:gravity="center"
+                            android:text="⏭"
+                            android:textSize="15sp"
+                            android:layout_marginEnd="6dp" />
+
+                        <TextView
+                            android:id="@+id/btnTtsSpeed"
+                            android:layout_width="48dp"
+                            android:layout_height="38dp"
+                            android:gravity="center"
+                            android:text="1.0x"
+                            android:textSize="12sp"
+                            android:layout_marginEnd="6dp" />
+
+                        <TextView
+                            android:id="@+id/btnTtsVoice"
+                            android:layout_width="50dp"
+                            android:layout_height="38dp"
+                            android:gravity="center"
+                            android:text="Voix"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:id="@+id/btnChapterPrev"
+                            android:layout_width="wrap_content"
+                            android:layout_height="32dp"
+                            android:gravity="center"
+                            android:paddingHorizontal="10dp"
+                            android:text="◀ Préc."
+                            android:textSize="11.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvChapterProgress"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="Chapitre 1 / 1"
+                            android:textSize="11.5sp" />
+
+                        <TextView
+                            android:id="@+id/btnChapterNext"
+                            android:layout_width="wrap_content"
+                            android:layout_height="32dp"
+                            android:gravity="center"
+                            android:paddingHorizontal="10dp"
+                            android:text="Suiv. ▶"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ==================== TAB 4: RÉGLAGES (POLICES, TAILLES, E-INK, MÉTÉO) ==================== -->
         <ScrollView
             android:id="@+id/pageSettings"
             android:layout_width="match_parent"
@@ -448,14 +653,31 @@
                     android:id="@+id/tvSetTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="AFFICHAGE, E-INK &amp; ERGONOMIE"
+                    android:text="AFFICHAGE, TYPOGRAPHIE &amp; E-INK"
                     android:textSize="11.5sp"
-                    android:letterSpacing="0.12"
-                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="0.1"
                     android:layout_marginBottom="10dp" />
 
                 <TextView
                     android:id="@+id/btnSetEInkMax"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="14dp"
+                    android:layout_marginBottom="8dp"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/btnSetFontStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="14dp"
+                    android:layout_marginBottom="8dp"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/btnSetTextSize"
                     android:layout_width="match_parent"
                     android:layout_height="46dp"
                     android:gravity="center_vertical"
@@ -521,10 +743,9 @@
                     android:id="@+id/tvSetSystemHeader"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="E-INK SYSTÈME &amp; AUTORISATIONS"
+                    android:text="SYSTÈME, VOIX GOOGLE &amp; AUTORISATIONS"
                     android:textSize="11.5sp"
-                    android:letterSpacing="0.12"
-                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="0.1"
                     android:layout_marginBottom="8dp" />
 
                 <TextView
@@ -537,14 +758,22 @@
                     android:lineSpacingExtra="3dp" />
 
                 <TextView
+                    android:id="@+id/btnOpenTtsSettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:gravity="center"
+                    android:layout_marginBottom="8dp"
+                    android:text="Réglages Synthèse vocale Google (TTS)"
+                    android:textSize="12.5sp" />
+
+                <TextView
                     android:id="@+id/btnCopyAdbEInk"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:gravity="center"
                     android:layout_marginBottom="8dp"
                     android:text="Copier la commande monochrome système (ADB / Shizuku)"
-                    android:textSize="12.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="12.5sp" />
 
                 <TextView
                     android:id="@+id/btnOpenDisplaySettings"
@@ -553,8 +782,7 @@
                     android:gravity="center"
                     android:layout_marginBottom="8dp"
                     android:text="Ouvrir Affichage / Mode Lecture / NXTPAPER"
-                    android:textSize="12.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="12.5sp" />
 
                 <TextView
                     android:id="@+id/btnOpenUsagePerm"
@@ -562,9 +790,8 @@
                     android:layout_height="44dp"
                     android:gravity="center"
                     android:layout_marginBottom="8dp"
-                    android:text="Autoriser l'accès d'utilisation (Applis fréquentes)"
-                    android:textSize="12.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:text="Autoriser l'accès d'utilisation (Applis récentes)"
+                    android:textSize="12.5sp" />
 
                 <TextView
                     android:id="@+id/btnSetDefaultHome"
@@ -573,8 +800,7 @@
                     android:gravity="center"
                     android:layout_marginBottom="8dp"
                     android:text="Définir Springboard comme Launcher par défaut"
-                    android:textSize="12.5sp"
-                    android:fontFamily="sans-serif-medium" />
+                    android:textSize="12.5sp" />
             </LinearLayout>
         </ScrollView>
 
@@ -587,77 +813,127 @@
         <LinearLayout
             android:id="@+id/bottomDockBar"
             android:layout_width="match_parent"
-            android:layout_height="60dp"
+            android:layout_height="58dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingHorizontal="10dp"
+            android:paddingHorizontal="6dp"
             android:paddingBottom="4dp">
 
             <TextView
                 android:id="@+id/tabSpringboard"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_weight="1"
+                android:layout_height="42dp"
+                android:layout_weight="1.1"
                 android:gravity="center"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:text="Accueil"
-                android:textSize="12.5sp"
-                android:fontFamily="sans-serif-medium" />
+                android:textSize="11.5sp" />
 
             <TextView
                 android:id="@+id/tabCollections"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_weight="1"
+                android:layout_height="42dp"
+                android:layout_weight="1.05"
                 android:gravity="center"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:text="Collect."
-                android:textSize="12.5sp"
-                android:fontFamily="sans-serif-medium" />
+                android:textSize="11.5sp" />
 
             <TextView
                 android:id="@+id/tabApps"
                 android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_weight="1"
+                android:layout_height="42dp"
+                android:layout_weight="0.95"
                 android:gravity="center"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:text="Applis"
-                android:textSize="12.5sp"
-                android:fontFamily="sans-serif-medium" />
+                android:textSize="11.5sp" />
+
+            <TextView
+                android:id="@+id/tabBooks"
+                android:layout_width="0dp"
+                android:layout_height="42dp"
+                android:layout_weight="0.95"
+                android:gravity="center"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:text="Livres"
+                android:textSize="11.5sp" />
 
             <TextView
                 android:id="@+id/tabSettings"
-                android:layout_width="40dp"
-                android:layout_height="44dp"
+                android:layout_width="34dp"
+                android:layout_height="42dp"
                 android:gravity="center"
                 android:text="⚙"
-                android:textSize="18sp" />
+                android:textSize="17sp" />
 
-            <!-- E-Ink 3-Mode Switch: STD / BLANC / NOIR -->
             <TextView
                 android:id="@+id/btnEInkSwitch"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:minWidth="86dp"
+                android:layout_width="58dp"
+                android:layout_height="34dp"
                 android:gravity="center"
-                android:paddingHorizontal="10dp"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="3dp"
+                android:maxLines="1"
                 android:text="E-INK"
-                android:textSize="11sp"
-                android:letterSpacing="0.04"
-                android:fontFamily="sans-serif-medium" />
+                android:textSize="10.5sp" />
 
-            <!-- Signature Volla Red Dot integrated neatly in thumb zone! -->
             <TextView
                 android:id="@+id/btnRedDot"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginStart="6dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="4dp"
                 android:gravity="center"
                 android:text="●"
-                android:textSize="15sp" />
+                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- ==================== VOLLA RED DOT QUICK MENU OVERLAY ==================== -->
+    <!-- ==================== WINDOWS PHONE ALPHABET JUMP GRID OVERLAY ==================== -->
+    <FrameLayout
+        android:id="@+id/overlayAlphabetGrid"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:padding="20dp">
+
+            <TextView
+                android:id="@+id/tvAlphaTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                android:text="ALLER À LA LETTRE"
+                android:textSize="12sp"
+                android:letterSpacing="0.14" />
+
+            <GridLayout
+                android:id="@+id/gridAlphaTiles"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:columnCount="4" />
+
+            <TextView
+                android:id="@+id/btnCloseAlpha"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:paddingHorizontal="24dp"
+                android:text="Fermer"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- ==================== VOLLA RED DOT QUICK MENU OVERLAY (PURE TEXT) ==================== -->
     <FrameLayout
         android:id="@+id/redDotScrim"
         android:layout_width="match_parent"
@@ -666,11 +942,11 @@
 
         <LinearLayout
             android:id="@+id/llRedDotMenu"
-            android:layout_width="260dp"
+            android:layout_width="250dp"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
-            android:layout_marginHorizontal="16dp"
-            android:layout_marginBottom="72dp"
+            android:layout_marginHorizontal="14dp"
+            android:layout_marginBottom="70dp"
             android:orientation="vertical"
             android:padding="10dp" />
     </FrameLayout>
