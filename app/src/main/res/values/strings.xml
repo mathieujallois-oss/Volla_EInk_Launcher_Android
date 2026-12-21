@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Springboard</string>
+    <string name="springboard_hint">Appeler @nom, noter, ouvrir ou chercher…</string>
+    <string name="note_hint">Écrire une note rapide…</string>
+    <string name="rss_hint">Coller une URL de flux RSS / Atom…</string>
+    <string name="app_filter_hint">Filtrer les applications…</string>
+</resources>

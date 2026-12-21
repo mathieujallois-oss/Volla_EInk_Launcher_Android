@@ -1,0 +1,59 @@
+package com.volla.einklauncher
+
+import android.content.ComponentName
+import android.graphics.drawable.Drawable
+import android.os.UserHandle
+
+data class AppItem(
+    val label: String,
+    val packageName: String,
+    val componentName: ComponentName,
+    val userHandle: UserHandle,
+    val userSerial: Long,
+    val isWorkProfile: Boolean,
+    val icon: Drawable
+) {
+    fun uniqueKey(): String = "$packageName|${componentName.className}|$userSerial"
+}
+
+data class ContactItem(
+    val name: String,
+    val phone: String,
+    val starred: Boolean
+)
+
+data class NoteItem(
+    val id: String,
+    var text: String,
+    var pinned: Boolean,
+    val createdAt: String
+)
+
+data class RssArticle(
+    val title: String,
+    val source: String,
+    val link: String,
+    val pubDate: String
+)
+
+data class SpringboardAction(
+    val glyph: String,
+    val title: String,
+    val subtitle: String,
+    val onExecute: () -> Unit
+)
+
+data class Palette(
+    val isEInkMax: Boolean,
+    val isDark: Boolean,
+    val bg: Int,
+    val surface: Int,
+    val border: Int,
+    val textPrimary: Int,
+    val textSecondary: Int,
+    val textMuted: Int,
+    val accent: Int,
+    val accentText: Int,
+    val scrim: Int,
+    val strokeWidthPx: Int
+)
