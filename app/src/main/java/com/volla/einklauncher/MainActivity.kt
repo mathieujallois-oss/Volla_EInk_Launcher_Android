@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.provider.Settings
@@ -52,7 +53,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var rootContainer: FrameLayout
-    private lateinit var topDivider: View
+    private lateinit var bottomDivider: View
+    private lateinit var bottomDockBar: LinearLayout
     private lateinit var tabSpringboard: TextView
     private lateinit var tabCollections: TextView
     private lateinit var tabApps: TextView
@@ -66,6 +68,19 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvClock: TextView
     private lateinit var tvDate: TextView
+    private lateinit var weatherBox: View
+    private lateinit var tvWeatherIcon: TextView
+    private lateinit var tvWeatherTemp: TextView
+    private lateinit var tvWeatherCity: TextView
+
+    private lateinit var dailyWisdomCard: View
+    private lateinit var tvHoroscopeSign: TextView
+    private lateinit var tvHoroscopeHeader: TextView
+    private lateinit var tvHoroscopePreview: TextView
+    private lateinit var wisdomDivider: View
+    private lateinit var tvQuoteText: TextView
+    private lateinit var tvQuoteAuthor: TextView
+
     private lateinit var springboardBox: View
     private lateinit var etSpringboard: EditText
     private lateinit var btnClearSpringboard: TextView
@@ -96,6 +111,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetEInkMax: TextView
     private lateinit var btnSetTheme: TextView
     private lateinit var btnSetDotSide: TextView
+    private lateinit var btnSetWeatherCity: TextView
+    private lateinit var btnSetZodiac: TextView
+    private lateinit var btnSetShowWisdom: TextView
     private lateinit var btnSetSearchEngine: TextView
     private lateinit var btnCopyAdbEInk: TextView
     private lateinit var btnOpenDisplaySettings: TextView
@@ -114,15 +132,17 @@ class MainActivity : AppCompatActivity() {
     private var activeTab = 0 // 0=Springboard, 1=Collections, 2=Apps, 3=Settings
     private var activeCollSub = 0 // 0=Contacts, 1=Notes, 2=News
     private var activeAppFilterMode = 0 // 0=Freq, 1=A-Z, 2=Personal, 3=Work
+    private var quoteOffset = 0
 
     private var allApps: List<AppItem> = emptyList()
     private var frequentApps: List<AppItem> = emptyList()
     private var contacts: List<ContactItem> = emptyList()
     private var notes: MutableList<NoteItem> = mutableListOf()
     private var rssArticles: List<RssArticle> = emptyList()
+    private var currentWeather: WeatherSnapshot? = null
     private var rssLoading = false
+    private var lastWeatherFetchMs = 0L
 
-    // Red Dot gesture state
     private data class QuickMenuAction(val label: String, val execute: () -> Unit)
     private var redDotActions: List<QuickMenuAction> = emptyList()
     private val redDotItemViews = mutableListOf<TextView>()
@@ -147,7 +167,8 @@ class MainActivity : AppCompatActivity() {
 
         palette = EInkController.buildPalette(this)
         bindViews()
-        setupNavigation()
+        setupBottomBar()
+        setupHomeHeaderAndWisdom()
         setupSpringboard()
         setupCollections()
         setupApps()
@@ -156,9 +177,13 @@ class MainActivity : AppCompatActivity() {
         setupBackHandler()
 
         notes = PrefsManager.loadNotes(this)
+        currentWeather = PrefsManager.loadCachedWeather(this)
         loadDeviceData()
         applyThemeToUi()
+        renderWeatherWidget()
+        renderDailyWisdom()
         showTab(0)
+        refreshWeatherAsync(force = false)
     }
 
     override fun onResume() {
@@ -167,7 +192,9 @@ class MainActivity : AppCompatActivity() {
         updateClock()
         mainHandler.post(clockRunnable)
         loadDeviceData()
+        renderDailyWisdom()
         applyThemeToUi()
+        refreshWeatherAsync(force = false)
     }
 
     override fun onPause() {
@@ -209,7 +236,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindViews() {
         rootContainer = findViewById(R.id.rootContainer)
-        topDivider = findViewById(R.id.topDivider)
+        bottomDivider = findViewById(R.id.bottomDivider)
+        bottomDockBar = findViewById(R.id.bottomDockBar)
         tabSpringboard = findViewById(R.id.tabSpringboard)
         tabCollections = findViewById(R.id.tabCollections)
         tabApps = findViewById(R.id.tabApps)
@@ -223,6 +251,19 @@ class MainActivity : AppCompatActivity() {
 
         tvClock = findViewById(R.id.tvClock)
         tvDate = findViewById(R.id.tvDate)
+        weatherBox = findViewById(R.id.weatherBox)
+        tvWeatherIcon = findViewById(R.id.tvWeatherIcon)
+        tvWeatherTemp = findViewById(R.id.tvWeatherTemp)
+        tvWeatherCity = findViewById(R.id.tvWeatherCity)
+
+        dailyWisdomCard = findViewById(R.id.dailyWisdomCard)
+        tvHoroscopeSign = findViewById(R.id.tvHoroscopeSign)
+        tvHoroscopeHeader = findViewById(R.id.tvHoroscopeHeader)
+        tvHoroscopePreview = findViewById(R.id.tvHoroscopePreview)
+        wisdomDivider = findViewById(R.id.wisdomDivider)
+        tvQuoteText = findViewById(R.id.tvQuoteText)
+        tvQuoteAuthor = findViewById(R.id.tvQuoteAuthor)
+
         springboardBox = findViewById(R.id.springboardBox)
         etSpringboard = findViewById(R.id.etSpringboard)
         btnClearSpringboard = findViewById(R.id.btnClearSpringboard)
@@ -253,6 +294,9 @@ class MainActivity : AppCompatActivity() {
         btnSetEInkMax = findViewById(R.id.btnSetEInkMax)
         btnSetTheme = findViewById(R.id.btnSetTheme)
         btnSetDotSide = findViewById(R.id.btnSetDotSide)
+        btnSetWeatherCity = findViewById(R.id.btnSetWeatherCity)
+        btnSetZodiac = findViewById(R.id.btnSetZodiac)
+        btnSetShowWisdom = findViewById(R.id.btnSetShowWisdom)
         btnSetSearchEngine = findViewById(R.id.btnSetSearchEngine)
         btnCopyAdbEInk = findViewById(R.id.btnCopyAdbEInk)
         btnOpenDisplaySettings = findViewById(R.id.btnOpenDisplaySettings)
@@ -264,7 +308,8 @@ class MainActivity : AppCompatActivity() {
         btnRedDot = findViewById(R.id.btnRedDot)
     }
 
-    private fun setupNavigation() {
+    // ==================== BOTTOM NAVIGATION & E-INK (WHITE / BLACK / STD) ====================
+    private fun setupBottomBar() {
         tabSpringboard.setOnClickListener { showTab(0) }
         tabCollections.setOnClickListener { showTab(1) }
         tabApps.setOnClickListener { showTab(2) }
@@ -272,26 +317,290 @@ class MainActivity : AppCompatActivity() {
 
         btnEInkSwitch.setOnClickListener {
             vibrateSoft()
-            toggleEInkMaxMode()
+            cycleEInkMode()
         }
         btnEInkSwitch.setOnLongClickListener {
             vibrateSoft()
-            openDisplaySettings()
+            showEInkModePicker()
             true
         }
     }
 
-    private fun toggleEInkMaxMode() {
-        val next = !PrefsManager.isEInkMax(this)
-        PrefsManager.setEInkMax(this, next)
-        val systemApplied = EInkController.applySystemMonochrome(this, next)
+    private fun cycleEInkMode() {
+        val next = (PrefsManager.getEInkMode(this) + 1) % 3
+        setEInkMode(next)
+    }
+
+    private fun setEInkMode(mode: Int) {
+        PrefsManager.setEInkMode(this, mode)
+        val enableMono = mode != PrefsManager.EINK_OFF
+        val sysOk = EInkController.applySystemMonochrome(this, enableMono)
         applyThemeToUi()
-        val msg = when {
-            next && systemApplied -> "Mode E-Ink Max activé (interface + écran système)"
-            next -> "Mode E-Ink Max activé (appui long pour réglages écran / NXTPAPER)"
-            else -> "Mode E-Ink Max désactivé"
+        val label = when (mode) {
+            PrefsManager.EINK_WHITE -> if (sysOk) "E-Ink Blanc (tout en blanc + monochrome système)" else "E-Ink Blanc activé"
+            PrefsManager.EINK_BLACK -> if (sysOk) "E-Ink Noir (tout en noir + monochrome système)" else "E-Ink Noir activé"
+            else -> "Mode standard activé"
         }
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showEInkModePicker() {
+        val options = arrayOf(
+            "Standard (thème Volla)",
+            "☀ E-Ink Blanc (fond blanc, encre noire)",
+            "☾ E-Ink Noir (fond noir, encre blanche)",
+            "Ouvrir Affichage / NXTPAPER"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Mode d'affichage E-Ink")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> setEInkMode(PrefsManager.EINK_OFF)
+                    1 -> setEInkMode(PrefsManager.EINK_WHITE)
+                    2 -> setEInkMode(PrefsManager.EINK_BLACK)
+                    3 -> openDisplaySettings()
+                }
+            }
+            .show()
+    }
+
+    // ==================== CLOCK, DATE, WEATHER, HOROSCOPE & QUOTE ====================
+    private fun setupHomeHeaderAndWisdom() {
+        tvClock.setOnClickListener {
+            vibrateSoft()
+            openClockApp()
+        }
+
+        tvDate.setOnClickListener {
+            vibrateSoft()
+            openCalendarApp()
+        }
+
+        weatherBox.setOnClickListener {
+            vibrateSoft()
+            if (!launchInstalledWeatherApp()) {
+                showWeatherDetailDialog()
+            }
+        }
+        weatherBox.setOnLongClickListener {
+            vibrateSoft()
+            showWeatherDetailDialog()
+            true
+        }
+
+        tvHoroscopeSign.setOnClickListener {
+            vibrateSoft()
+            showZodiacPicker()
+        }
+
+        tvHoroscopePreview.setOnClickListener {
+            vibrateSoft()
+            showFullHoroscopeDialog()
+        }
+
+        tvQuoteText.setOnClickListener {
+            vibrateSoft()
+            quoteOffset++
+            renderDailyWisdom()
+        }
+        tvQuoteAuthor.setOnClickListener {
+            vibrateSoft()
+            quoteOffset++
+            renderDailyWisdom()
+        }
+    }
+
+    private fun openClockApp() {
+        val intents = listOf(
+            Intent(AlarmClock.ACTION_SHOW_ALARMS),
+            Intent(AlarmClock.ACTION_SET_ALARM),
+            packageManager.getLaunchIntentForPackage("com.google.android.deskclock"),
+            packageManager.getLaunchIntentForPackage("com.android.deskclock")
+        )
+        for (it in intents) {
+            if (it != null) {
+                try {
+                    startActivity(it)
+                    return
+                } catch (_: Exception) {}
+            }
+        }
+        val clockApp = allApps.firstOrNull {
+            it.label.contains("horloge", true) ||
+                it.label.contains("clock", true) ||
+                it.packageName.contains("deskclock", true) ||
+                it.packageName.contains("clock", true)
+        }
+        if (clockApp != null && AppRepository.launchApp(this, clockApp)) return
+        Toast.makeText(this, "Application Horloge introuvable", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openCalendarApp() {
+        try {
+            val builder = CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
+            android.content.ContentUris.appendId(builder, System.currentTimeMillis())
+            startActivity(Intent(Intent.ACTION_VIEW).setData(builder.build()))
+            return
+        } catch (_: Exception) {}
+
+        val calApp = allApps.firstOrNull {
+            !it.isWorkProfile && (
+                it.label.contains("agenda", true) ||
+                    it.label.contains("calendrier", true) ||
+                    it.label.contains("calendar", true) ||
+                    it.packageName.contains("calendar", true)
+                )
+        } ?: allApps.firstOrNull {
+            it.label.contains("agenda", true) || it.packageName.contains("calendar", true)
+        }
+        if (calApp != null && AppRepository.launchApp(this, calApp)) return
+        Toast.makeText(this, "Application Agenda introuvable", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun launchInstalledWeatherApp(): Boolean {
+        val weatherApp = allApps.firstOrNull {
+            it.label.contains("météo", true) ||
+                it.label.contains("meteo", true) ||
+                it.label.contains("weather", true) ||
+                it.packageName.contains("weather", true) ||
+                it.packageName.contains("meteo", true)
+        }
+        return weatherApp != null && AppRepository.launchApp(this, weatherApp)
+    }
+
+    private fun refreshWeatherAsync(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastWeatherFetchMs < 20 * 60 * 1000L && currentWeather != null) return
+        lastWeatherFetchMs = now
+        val city = PrefsManager.getWeatherCity(this)
+        val lat = PrefsManager.getWeatherLat(this)
+        val lon = PrefsManager.getWeatherLon(this)
+        executor.execute {
+            val fetched = WeatherRepository.fetchWeather(city, lat, lon)
+            if (fetched != null) {
+                PrefsManager.saveCachedWeather(this, fetched)
+                mainHandler.post {
+                    currentWeather = fetched
+                    renderWeatherWidget()
+                }
+            }
+        }
+    }
+
+    private fun renderWeatherWidget() {
+        val w = currentWeather
+        if (w == null) {
+            tvWeatherIcon.text = "☁"
+            tvWeatherTemp.text = "--°C"
+            tvWeatherCity.text = PrefsManager.getWeatherCity(this)
+        } else {
+            tvWeatherIcon.text = WeatherRepository.weatherGlyph(w.weatherCode)
+            tvWeatherTemp.text = "${w.tempC}°C"
+            tvWeatherCity.text = w.city
+        }
+    }
+
+    private fun showWeatherDetailDialog() {
+        val w = currentWeather
+        val city = PrefsManager.getWeatherCity(this)
+        val msg = if (w != null) {
+            "${WeatherRepository.weatherGlyph(w.weatherCode)}  ${WeatherRepository.weatherLabelFr(w.weatherCode)}\n\n" +
+                "Température actuelle : ${w.tempC}°C\n" +
+                "Min / Max du jour : ${w.minC}°C / ${w.maxC}°C\n" +
+                "Vent : ${w.windKmh} km/h\n" +
+                "Mis à jour à ${w.updatedAt}"
+        } else {
+            "Aucune donnée météo en cache pour $city.\nVérifiez votre connexion puis appuyez sur Actualiser."
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Météo — $city")
+            .setMessage(msg)
+            .setPositiveButton("Actualiser") { _, _ ->
+                Toast.makeText(this, "Mise à jour météo…", Toast.LENGTH_SHORT).show()
+                refreshWeatherAsync(force = true)
+            }
+            .setNeutralButton("Changer de ville") { _, _ ->
+                showChangeCityDialog()
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun showChangeCityDialog() {
+        val input = EditText(this).apply {
+            setText(PrefsManager.getWeatherCity(this@MainActivity))
+            hint = "Nom de la ville (ex : Beauvais, Paris…)"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Ville pour la Météo")
+            .setView(input)
+            .setPositiveButton("Valider") { _, _ ->
+                val query = input.text.toString().trim()
+                if (query.isEmpty()) return@setPositiveButton
+                Toast.makeText(this, "Recherche de $query…", Toast.LENGTH_SHORT).show()
+                executor.execute {
+                    val geo = WeatherRepository.geocodeCity(query)
+                    if (geo != null) {
+                        PrefsManager.setWeatherLocation(this, geo.first, geo.second, geo.third)
+                        val fetched = WeatherRepository.fetchWeather(geo.first, geo.second, geo.third)
+                        if (fetched != null) PrefsManager.saveCachedWeather(this, fetched)
+                        mainHandler.post {
+                            currentWeather = fetched
+                            renderWeatherWidget()
+                            renderSettingsTexts()
+                            Toast.makeText(this, "Météo réglée sur ${geo.first}", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        mainHandler.post {
+                            Toast.makeText(this, "Ville introuvable (vérifiez la connexion)", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun renderDailyWisdom() {
+        val typing = etSpringboard.text?.isNotEmpty() == true
+        val show = PrefsManager.isShowWisdom(this) && !typing
+        dailyWisdomCard.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
+
+        val h = DailyContent.getTodayHoroscope(PrefsManager.getZodiacIndex(this))
+        tvHoroscopeSign.text = "${h.signLabel} ▾"
+        tvHoroscopePreview.text = h.summary
+
+        val q = DailyContent.getTodayQuote(quoteOffset)
+        tvQuoteText.text = "« ${q.text} »"
+        tvQuoteAuthor.text = "— ${q.author}"
+    }
+
+    private fun showZodiacPicker() {
+        AlertDialog.Builder(this)
+            .setTitle("Choisir votre signe astrologique")
+            .setItems(DailyContent.ZODIAC_SIGNS) { _, which ->
+                PrefsManager.setZodiacIndex(this, which)
+                renderDailyWisdom()
+                renderSettingsTexts()
+            }
+            .show()
+    }
+
+    private fun showFullHoroscopeDialog() {
+        val h = DailyContent.getTodayHoroscope(PrefsManager.getZodiacIndex(this))
+        val msg = "${h.summary}\n\n" +
+            "♥ Relations :\n${h.love}\n\n" +
+            "◆ Activité & Travail :\n${h.work}\n\n" +
+            "✦ Conseil du jour :\n${h.advice}"
+        AlertDialog.Builder(this)
+            .setTitle("Horoscope — ${h.signLabel}")
+            .setMessage(msg)
+            .setNeutralButton("Changer de signe") { _, _ -> showZodiacPicker() }
+            .setPositiveButton("Fermer", null)
+            .show()
     }
 
     private fun showTab(tab: Int) {
@@ -302,7 +611,10 @@ class MainActivity : AppCompatActivity() {
         pageSettings.visibility = if (tab == 3) View.VISIBLE else View.GONE
         updateTabStyles()
         when (tab) {
-            0 -> renderSpringboard()
+            0 -> {
+                renderDailyWisdom()
+                renderSpringboard()
+            }
             1 -> renderCollections()
             2 -> renderAppsList()
             3 -> renderSettingsTexts()
@@ -330,6 +642,7 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 btnClearSpringboard.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+                renderDailyWisdom()
                 renderSpringboard()
             }
             override fun afterTextChanged(s: Editable?) {}
@@ -369,14 +682,12 @@ class MainActivity : AppCompatActivity() {
         val actions = mutableListOf<SpringboardAction>()
         val lower = raw.lowercase(Locale.FRANCE)
 
-        // 1. Phone number detected
         val digitsOnly = raw.replace(Regex("[\\s.\\-()]"), "")
         if (digitsOnly.matches(Regex("^\\+?\\d{4,15}$"))) {
             actions.add(SpringboardAction("☎", "Appeler $raw", "Ouvrir le composeur téléphonique") { dialNumber(raw) })
             actions.add(SpringboardAction("✉", "Envoyer un SMS à $raw", "Nouveau message texte") { sendSms(raw, "") })
         }
 
-        // 2. Contact match (@nom or direct contact search)
         val contactQuery = if (raw.startsWith("@")) raw.substring(1).trim() else raw
         if (contactQuery.length >= 2) {
             val matchedContacts = contacts.filter {
@@ -394,7 +705,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 3. Matching applications (Personal + Work Profile)
         val matchedApps = allApps.filter { it.label.contains(raw, ignoreCase = true) }.take(4)
         for (app in matchedApps) {
             actions.add(
@@ -410,19 +720,17 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // 4. URL / RSS Feed detection
         val looksLikeUrl = lower.startsWith("http://") || lower.startsWith("https://") ||
             Regex("^[a-z0-9\\-]+\\.[a-z]{2,}(/.*)?$").matches(lower)
         if (looksLikeUrl) {
             val fullUrl = if (lower.startsWith("http")) raw else "https://$raw"
             actions.add(SpringboardAction("↗", "Ouvrir l'adresse", fullUrl) { openUrl(fullUrl) })
-            actions.add(SpringboardAction("◈", "S'abonner au flux RSS", "Ajouter aux Actualités Volla") {
+            actions.add(SpringboardAction("◈", "S'abonner au flux RSS", "Ajouter aux Actualités") {
                 addRssFeedUrl(fullUrl)
                 etSpringboard.setText("")
             })
         }
 
-        // 5. Quick Note creation (core Volla Springboard flow)
         actions.add(
             SpringboardAction("✎", "Créer une note", "« $raw »") {
                 addQuickNote(raw)
@@ -430,20 +738,18 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        // 6. Calendar event
         actions.add(
-            SpringboardAction("◷", "Créer un événement Calendrier", raw) {
+            SpringboardAction("◷", "Créer un événement Agenda", raw) {
                 val intent = Intent(Intent.ACTION_INSERT).apply {
                     data = CalendarContract.Events.CONTENT_URI
                     putExtra(CalendarContract.Events.TITLE, raw)
                 }
                 try { startActivity(intent) } catch (_: Exception) {
-                    Toast.makeText(this, "Aucune appli Calendrier trouvée", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Aucune appli Agenda trouvée", Toast.LENGTH_SHORT).show()
                 }
             }
         )
 
-        // 7. Private Web Search
         val engine = PrefsManager.getSearchEngine(this)
         actions.add(
             SpringboardAction("⌕", "Rechercher sur $engine", "Recherche web privée") {
@@ -456,7 +762,7 @@ class MainActivity : AppCompatActivity() {
         return actions
     }
 
-    // ==================== COLLECTIONS (CONTACTS, NOTES, ACTUALITÉS RSS) ====================
+    // ==================== COLLECTIONS ====================
     private fun setupCollections() {
         rvCollections.layoutManager = LinearLayoutManager(this)
         collectionAdapter = CollectionAdapter(emptyList(), palette)
@@ -488,7 +794,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderCollections() {
         updateCollectionSubTabs()
         when (activeCollSub) {
-            0 -> { // Contacts
+            0 -> {
                 collInputBar.visibility = View.GONE
                 if (!ContactsRepository.hasPermission(this)) {
                     btnCollHelper.visibility = View.VISIBLE
@@ -513,7 +819,7 @@ class MainActivity : AppCompatActivity() {
                     collectionAdapter.update(rows, palette)
                 }
             }
-            1 -> { // Notes
+            1 -> {
                 collInputBar.visibility = View.VISIBLE
                 etCollInput.setHint(R.string.note_hint)
                 btnCollAdd.text = "Noter"
@@ -544,7 +850,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 collectionAdapter.update(rows, palette)
             }
-            else -> { // RSS News
+            else -> {
                 collInputBar.visibility = View.VISIBLE
                 etCollInput.setHint(R.string.rss_hint)
                 btnCollAdd.text = "Suivre"
@@ -612,7 +918,7 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "Note enregistrée", Toast.LENGTH_SHORT).show()
     }
 
-    // ==================== APPS VIEW (FREQUENT + WORK PROFILE) ====================
+    // ==================== APPS VIEW ====================
     private fun setupApps() {
         rvApps.layoutManager = LinearLayoutManager(this)
         appListAdapter = AppListAdapter(
@@ -684,22 +990,31 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== SETTINGS ====================
     private fun setupSettings() {
-        btnSetEInkMax.setOnClickListener { toggleEInkMaxMode() }
+        btnSetEInkMax.setOnClickListener { showEInkModePicker() }
 
         btnSetTheme.setOnClickListener {
             val next = !PrefsManager.isDarkTheme(this)
             PrefsManager.setDarkTheme(this, next)
-            if (PrefsManager.isEInkMax(this)) {
-                PrefsManager.setEInkMax(this, false)
-                EInkController.applySystemMonochrome(this, false)
+            if (PrefsManager.getEInkMode(this) != PrefsManager.EINK_OFF) {
+                setEInkMode(PrefsManager.EINK_OFF)
+            } else {
+                applyThemeToUi()
             }
-            applyThemeToUi()
         }
 
         btnSetDotSide.setOnClickListener {
             val next = !PrefsManager.isDotOnLeft(this)
             PrefsManager.setDotOnLeft(this, next)
             applyThemeToUi()
+        }
+
+        btnSetWeatherCity.setOnClickListener { showChangeCityDialog() }
+        btnSetZodiac.setOnClickListener { showZodiacPicker() }
+
+        btnSetShowWisdom.setOnClickListener {
+            PrefsManager.setShowWisdom(this, !PrefsManager.isShowWisdom(this))
+            renderDailyWisdom()
+            renderSettingsTexts()
         }
 
         btnSetSearchEngine.setOnClickListener {
@@ -716,35 +1031,37 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnOpenDisplaySettings.setOnClickListener { openDisplaySettings() }
-
-        btnOpenUsagePerm.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-        }
-
-        btnSetDefaultHome.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-        }
+        btnOpenUsagePerm.setOnClickListener { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        btnSetDefaultHome.setOnClickListener { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
     }
 
     private fun renderSettingsTexts() {
-        val eink = PrefsManager.isEInkMax(this)
+        val einkMode = PrefsManager.getEInkMode(this)
+        val einkLabel = when (einkMode) {
+            PrefsManager.EINK_WHITE -> "E-Ink BLANC ☀ (tout en blanc)"
+            PrefsManager.EINK_BLACK -> "E-Ink NOIR ☾ (tout en noir)"
+            else -> "Standard (Volla)"
+        }
         val dark = PrefsManager.isDarkTheme(this)
         val dotLeft = PrefsManager.isDotOnLeft(this)
         val hasSys = EInkController.hasSystemSecureWrite(this)
 
-        btnSetEInkMax.text = "Mode E-Ink Max : ${if (eink) "ACTIVÉ (Papier haut contraste)" else "Désactivé"}"
-        btnSetTheme.text = "Thème standard : ${if (dark) "Sombre (Noir pur)" else "Clair (Papier)"}"
-        btnSetDotSide.text = "Position du Point Rouge : ${if (dotLeft) "Bas Gauche" else "Bas Droite"}"
+        btnSetEInkMax.text = "Mode E-Ink : $einkLabel"
+        btnSetTheme.text = "Thème standard : ${if (dark) "Sombre" else "Clair"}"
+        btnSetDotSide.text = "Barre du bas — Point Rouge : ${if (dotLeft) "À gauche" else "À droite"}"
+        btnSetWeatherCity.text = "Ville Météo : ${PrefsManager.getWeatherCity(this)}"
+        btnSetZodiac.text = "Signe astrologique : ${DailyContent.ZODIAC_SIGNS[PrefsManager.getZodiacIndex(this)]}"
+        btnSetShowWisdom.text = "Horoscope & Citation sur l'accueil : ${if (PrefsManager.isShowWisdom(this)) "Oui" else "Non"}"
         btnSetSearchEngine.text = "Recherche web privée : ${PrefsManager.getSearchEngine(this)}"
 
         tvEInkSystemHint.text = if (hasSys) {
-            "✓ Permission monochrome système active : le switch E-INK MAX bascule tout le smartphone en niveaux de gris matériel."
+            "✓ Permission monochrome système active : E-Ink Blanc ou Noir passe aussi tout Android en niveaux de gris matériel."
         } else {
-            "Le switch E-INK MAX passe instantanément tout le lanceur en papier noir & blanc sans animation. Pour étendre le monochrome à TOUTES les applis Android, exécutez une fois la commande ci-dessous (via ADB ou Shizuku), ou ouvrez les réglages Affichage / NXTPAPER."
+            "Le bouton E-INK en bas bascule entre Standard, E-Ink Blanc ☀ et E-Ink Noir ☾. Pour passer également TOUTES les autres applis Android en monochrome matériel, accordez la permission via ADB/Shizuku ci-dessous ou ouvrez Affichage / NXTPAPER."
         }
     }
 
-    // ==================== SIGNATURE VOLLA RED DOT (TOUCH-DRAG-RELEASE) ====================
+    // ==================== VOLLA RED DOT (TOUCH-DRAG-RELEASE FROM BOTTOM DOCK) ====================
     @SuppressLint("ClickableViewAccessibility")
     private fun setupRedDotGesture() {
         redDotScrim.setOnClickListener { closeRedDotMenu() }
@@ -762,7 +1079,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dist = kotlin.math.hypot((event.rawX - dotDownX).toDouble(), (event.rawY - dotDownY).toDouble())
-                    if (dist > dp(18)) dotDragged = true
+                    if (dist > dp(16)) dotDragged = true
                     if (dotDragged) {
                         updateRedDotHover(event.rawX, event.rawY)
                     }
@@ -790,9 +1107,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun openRedDotMenu() {
         val actions = mutableListOf<QuickMenuAction>()
-        actions.add(QuickMenuAction(if (PrefsManager.isEInkMax(this)) "☀ Quitter E-Ink Max" else "◐ Passer en E-Ink Max") {
-            toggleEInkMaxMode()
-        })
+        actions.add(QuickMenuAction("☀ E-Ink Blanc (Papier)") { setEInkMode(PrefsManager.EINK_WHITE) })
+        actions.add(QuickMenuAction("☾ E-Ink Noir (Encre)") { setEInkMode(PrefsManager.EINK_BLACK) })
+        actions.add(QuickMenuAction("○ Mode Standard") { setEInkMode(PrefsManager.EINK_OFF) })
         actions.add(QuickMenuAction("☎ Téléphone") { dialNumber("") })
         actions.add(QuickMenuAction("✉ Messages") { sendSms("", "") })
         actions.add(QuickMenuAction("◎ Appareil photo") {
@@ -805,7 +1122,6 @@ class MainActivity : AppCompatActivity() {
             etCollInput.requestFocus()
         })
 
-        // Append user-pinned apps
         val appByKey = allApps.associateBy { it.uniqueKey() }
         for (key in PrefsManager.getPinnedApps(this)) {
             val app = appByKey[key] ?: continue
@@ -830,12 +1146,13 @@ class MainActivity : AppCompatActivity() {
         actions.forEachIndexed { idx, act ->
             val tv = TextView(this).apply {
                 text = act.label
-                textSize = 14.5f
+                textSize = 14f
                 setTextColor(palette.textPrimary)
-                setPadding(dp(14), dp(12), dp(14), dp(12))
+                setPadding(dp(14), dp(11), dp(14), dp(11))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(10).toFloat()
                     setColor(palette.surface)
+                    if (palette.isEInkMax) setStroke(palette.strokeWidthPx, palette.border)
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -879,6 +1196,7 @@ class MainActivity : AppCompatActivity() {
                 tv.background = GradientDrawable().apply {
                     cornerRadius = dp(10).toFloat()
                     setColor(if (sel) palette.accent else palette.surface)
+                    if (palette.isEInkMax) setStroke(palette.strokeWidthPx, palette.border)
                 }
             }
         }
@@ -889,14 +1207,34 @@ class MainActivity : AppCompatActivity() {
         hoveredMenuIdx = -1
     }
 
-    // ==================== THEME & E-INK MAX STYLING ====================
+    // ==================== THEME & E-INK (WHITE / BLACK / STD) STYLING ====================
     private fun applyThemeToUi() {
         palette = EInkController.buildPalette(this)
         rootContainer.setBackgroundColor(palette.bg)
-        topDivider.setBackgroundColor(palette.border)
+        bottomDivider.setBackgroundColor(palette.border)
+        bottomDockBar.setBackgroundColor(palette.bg)
 
+        // Header: Clock, Date, Weather
         tvClock.setTextColor(palette.textPrimary)
-        tvDate.setTextColor(palette.textMuted)
+        tvDate.setTextColor(palette.textSecondary)
+        styleBox(weatherBox, 14)
+        tvWeatherIcon.setTextColor(palette.textPrimary)
+        tvWeatherTemp.setTextColor(palette.textPrimary)
+        tvWeatherCity.setTextColor(palette.textMuted)
+
+        // Daily Wisdom Card (Horoscope + French Quote)
+        styleBox(dailyWisdomCard, 14)
+        tvHoroscopeSign.setTextColor(palette.accentText)
+        tvHoroscopeSign.background = GradientDrawable().apply {
+            cornerRadius = dp(10).toFloat()
+            setColor(palette.accent)
+        }
+        tvHoroscopeHeader.setTextColor(palette.textMuted)
+        tvHoroscopePreview.setTextColor(palette.textPrimary)
+        wisdomDivider.setBackgroundColor(palette.border)
+        tvQuoteText.setTextColor(palette.textPrimary)
+        tvQuoteAuthor.setTextColor(palette.textMuted)
+
         tvSpringboardSection.setTextColor(palette.textMuted)
 
         styleBox(springboardBox, 16)
@@ -920,25 +1258,28 @@ class MainActivity : AppCompatActivity() {
         styleBox(btnCollHelper, 12)
         btnCollHelper.setTextColor(palette.textPrimary)
 
-        // E-Ink Max Switch Pill
-        btnEInkSwitch.text = if (palette.isEInkMax) "E-INK MAX ●" else "E-INK MAX"
-        btnEInkSwitch.setTextColor(if (palette.isEInkMax) palette.accentText else palette.textPrimary)
+        // Reorder bottom dock if Red Dot is set to left side
+        reorderBottomDock(PrefsManager.isDotOnLeft(this))
+
+        // E-Ink Switch label & styling (STD / ☀ BLANC / ☾ NOIR)
+        btnEInkSwitch.text = when (palette.einkMode) {
+            PrefsManager.EINK_WHITE -> "☀ BLANC"
+            PrefsManager.EINK_BLACK -> "☾ NOIR"
+            else -> "E-INK"
+        }
+        val einkActive = palette.isEInkMax
+        btnEInkSwitch.setTextColor(if (einkActive) palette.accentText else palette.textPrimary)
         btnEInkSwitch.background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(if (palette.isEInkMax) palette.accent else palette.surface)
-            setStroke(palette.strokeWidthPx, if (palette.isEInkMax) palette.accent else palette.border)
+            cornerRadius = dp(18).toFloat()
+            setColor(if (einkActive) palette.accent else palette.surface)
+            setStroke(palette.strokeWidthPx, if (einkActive) palette.accent else palette.border)
         }
 
-        // Signature Volla Red Dot (pure black stark circle in E-Ink Max, signature Volla red otherwise)
-        val dotLeft = PrefsManager.isDotOnLeft(this)
-        val lpDot = btnRedDot.layoutParams as FrameLayout.LayoutParams
-        lpDot.gravity = Gravity.BOTTOM or (if (dotLeft) Gravity.START else Gravity.END)
-        btnRedDot.layoutParams = lpDot
+        // Signature Volla Red Dot in Bottom Dock
         btnRedDot.setTextColor(palette.accentText)
         btnRedDot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(palette.accent)
-            if (palette.isEInkMax) setStroke(dp(2), 0xFF000000.toInt())
         }
 
         // Settings cards
@@ -947,7 +1288,8 @@ class MainActivity : AppCompatActivity() {
         styleBox(tvEInkSystemHint, 12)
         tvEInkSystemHint.setTextColor(palette.textSecondary)
         for (btn in listOf(
-            btnSetEInkMax, btnSetTheme, btnSetDotSide, btnSetSearchEngine,
+            btnSetEInkMax, btnSetTheme, btnSetDotSide, btnSetWeatherCity,
+            btnSetZodiac, btnSetShowWisdom, btnSetSearchEngine,
             btnCopyAdbEInk, btnOpenDisplaySettings, btnOpenUsagePerm, btnSetDefaultHome
         )) {
             styleBox(btn, 12)
@@ -963,6 +1305,27 @@ class MainActivity : AppCompatActivity() {
         if (activeTab == 2) renderAppsList()
     }
 
+    private fun reorderBottomDock(dotLeft: Boolean) {
+        val currentFirstIsDot = bottomDockBar.getChildAt(0) == btnRedDot
+        if (currentFirstIsDot == dotLeft) return
+        bottomDockBar.removeAllViews()
+        if (dotLeft) {
+            bottomDockBar.addView(btnRedDot)
+            bottomDockBar.addView(btnEInkSwitch)
+            bottomDockBar.addView(tabSpringboard)
+            bottomDockBar.addView(tabCollections)
+            bottomDockBar.addView(tabApps)
+            bottomDockBar.addView(tabSettings)
+        } else {
+            bottomDockBar.addView(tabSpringboard)
+            bottomDockBar.addView(tabCollections)
+            bottomDockBar.addView(tabApps)
+            bottomDockBar.addView(tabSettings)
+            bottomDockBar.addView(btnEInkSwitch)
+            bottomDockBar.addView(btnRedDot)
+        }
+    }
+
     private fun styleBox(v: View, radiusDp: Int) {
         v.background = GradientDrawable().apply {
             cornerRadius = dp(radiusDp).toFloat()
@@ -974,7 +1337,14 @@ class MainActivity : AppCompatActivity() {
     private fun updateTabStyles() {
         val tabs = listOf(tabSpringboard, tabCollections, tabApps, tabSettings)
         tabs.forEachIndexed { idx, tv ->
-            tv.setTextColor(if (idx == activeTab) palette.accent else palette.textMuted)
+            val sel = idx == activeTab
+            tv.setTextColor(if (sel) palette.accentText else palette.textMuted)
+            tv.background = if (sel) {
+                GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+                    setColor(palette.accent)
+                }
+            } else null
         }
     }
 

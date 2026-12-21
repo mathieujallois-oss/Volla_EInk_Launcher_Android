@@ -1,8 +1,6 @@
-# Springboard — Launcher style Volla OS + Switch E-Ink Max (Plein écran)
+# Springboard v2 — Launcher Volla OS (Ergonomie basse + E-Ink Blanc/Noir + Météo + Horoscope & Citation)
 
-Launcher Android plein écran immersif inspiré du **Volla Phone** :
-- **Mode plein écran sans barres système** (geste de glissement pour afficher temporairement).
-- **Switch E-Ink Max** directement accessible en haut à droite (et dans le Point Rouge) : bascule l'interface en papier blanc pur `#FFFFFF` / encre noire `#000000` avec icônes en niveaux de gris, et active également le monochrome matériel sur tout le système si `WRITE_SECURE_SETTINGS` est accordé via ADB/Shizuku.
-- **Springboard intelligent** : appels `@nom`, SMS, création de notes, calendrier, ouverture d'applis (perso + profil pro), abonnement RSS et recherche privée (DuckDuckGo / Qwant / Startpage).
-- **Point Rouge Volla** (geste toucher → glisser → relâcher, positionnable à gauche ou à droite).
-- **Collections** : Contacts, Notes épinglables et lecteur d'Actualités RSS/Atom intégré.
+- **Ergonomie 100 % zone du pouce (bas d'écran)** : barre de navigation, switch E-Ink, Point Rouge, filtres d'applications et champ Springboard placés en bas de l'écran.
+- **Switch E-Ink à 3 modes** : Standard, **☀ E-Ink Blanc** (tout en blanc, encre noire) et **☾ E-Ink Noir** (tout en noir, encre blanche).
+- **Horloge, Date & Météo interactifs** : clic sur l'heure → Horloge, clic sur la date → Agenda, icône Météo en direct (Open-Meteo) → appli Météo ou bulletin détaillé + choix de ville.
+- **Horoscope du jour & Citation célèbre en français** intégrés sur l'accueil (12 signes astrologiques, fonctionnement hors ligne).

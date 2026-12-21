@@ -11,9 +11,15 @@ import android.os.UserManager
 import android.provider.ContactsContract
 import android.util.Xml
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
 
 object AppRepository {
 
@@ -98,6 +104,95 @@ object AppRepository {
     }
 }
 
+object WeatherRepository {
+
+    fun weatherGlyph(code: Int): String = when (code) {
+        0 -> "☀"
+        1, 2 -> "⛅"
+        3 -> "☁"
+        45, 48 -> "〰"
+        51, 53, 55, 61, 63, 65, 80, 81, 82 -> "☂"
+        71, 73, 75, 77, 85, 86 -> "❄"
+        95, 96, 99 -> "⚡"
+        else -> "☁"
+    }
+
+    fun weatherLabelFr(code: Int): String = when (code) {
+        0 -> "Ciel dégagé"
+        1 -> "Peu nuageux"
+        2 -> "Partiellement nuageux"
+        3 -> "Couvert"
+        45, 48 -> "Brouillard"
+        51, 53, 55 -> "Bruine"
+        61, 63, 65 -> "Pluie"
+        71, 73, 75, 77 -> "Neige"
+        80, 81, 82 -> "Averses"
+        85, 86 -> "Averses de neige"
+        95, 96, 99 -> "Orage"
+        else -> "Variable"
+    }
+
+    fun geocodeCity(cityQuery: String): Triple<String, Double, Double>? {
+        val enc = URLEncoder.encode(cityQuery.trim(), "UTF-8")
+        val url = "https://geocoding-api.open-meteo.com/v1/search?name=$enc&count=1&language=fr&format=json"
+        val body = httpGet(url) ?: return null
+        return try {
+            val root = JSONObject(body)
+            val arr = root.optJSONArray("results") ?: return null
+            if (arr.length() == 0) return null
+            val first = arr.getJSONObject(0)
+            val name = first.optString("name", cityQuery.trim())
+            val lat = first.getDouble("latitude")
+            val lon = first.getDouble("longitude")
+            Triple(name, lat, lon)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun fetchWeather(city: String, lat: Double, lon: Double): WeatherSnapshot? {
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+            "&current_weather=true&daily=temperature_2m_max,temperature_2m_min&timezone=auto"
+        val body = httpGet(url) ?: return null
+        return try {
+            val root = JSONObject(body)
+            val cur = root.getJSONObject("current_weather")
+            val temp = cur.getDouble("temperature").roundToInt()
+            val wind = cur.optDouble("windspeed", 0.0).roundToInt()
+            val code = cur.optInt("weathercode", 0)
+            val daily = root.optJSONObject("daily")
+            val minT = daily?.optJSONArray("temperature_2m_min")?.optDouble(0, temp.toDouble())?.roundToInt() ?: temp
+            val maxT = daily?.optJSONArray("temperature_2m_max")?.optDouble(0, temp.toDouble())?.roundToInt() ?: temp
+            val updated = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
+            WeatherSnapshot(city, temp, minT, maxT, wind, code, updated)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun httpGet(urlStr: String): String? {
+        val conn = try {
+            (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "SpringboardLauncher/2.0")
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        return try {
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
+
 object ContactsRepository {
 
     fun hasPermission(context: Context): Boolean =
@@ -158,7 +253,7 @@ object RssRepository {
             connectTimeout = 6000
             readTimeout = 6000
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "SpringboardLauncher/1.0")
+            setRequestProperty("User-Agent", "SpringboardLauncher/2.0")
         }
         val list = mutableListOf<RssArticle>()
         val sourceHost = try {

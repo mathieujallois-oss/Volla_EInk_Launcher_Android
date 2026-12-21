@@ -36,6 +36,16 @@ data class RssArticle(
     val pubDate: String
 )
 
+data class WeatherSnapshot(
+    val city: String,
+    val tempC: Int,
+    val minC: Int,
+    val maxC: Int,
+    val windKmh: Int,
+    val weatherCode: Int,
+    val updatedAt: String
+)
+
 data class SpringboardAction(
     val glyph: String,
     val title: String,
@@ -44,6 +54,7 @@ data class SpringboardAction(
 )
 
 data class Palette(
+    val einkMode: Int, // 0=OFF, 1=WHITE, 2=BLACK
     val isEInkMax: Boolean,
     val isDark: Boolean,
     val bg: Int,
