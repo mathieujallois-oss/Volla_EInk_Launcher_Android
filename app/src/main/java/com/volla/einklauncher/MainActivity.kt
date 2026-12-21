@@ -1,21 +1,27 @@
 package com.volla.einklauncher
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -27,26 +33,29 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.MotionEvent
+import android.view.KeyEvent
 import android.view.View
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URLEncoder
@@ -59,187 +68,247 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val REQ_CONTACTS = 8011
+        private const val TAB_SPRINGBOARD = 0
+        private const val TAB_APPS = 1
+        private const val TAB_COLLECTIONS = 2
+        private const val TAB_BOOKS = 3
+        private const val TAB_SETTINGS = 4
+        private const val TAB_CONTACTS = 5
+
+        private const val APP_FILTER_ALL = 0
+        private const val APP_FILTER_FREQ = 1
+        private const val APP_FILTER_PERSONAL = 2
+        private const val APP_FILTER_WORK = 3
+
+        private const val COLL_NOTES = 0
+        private const val COLL_NEWS = 1
+
+        private const val REQ_CONTACTS = 1001
         private const val GOOGLE_TTS_PKG = "com.google.android.tts"
-        private val TTS_SPEEDS = floatArrayOf(0.8f, 0.9f, 1.0f, 1.15f, 1.3f, 1.5f, 1.8f)
+        private val TTS_SPEEDS = floatArrayOf(0.85f, 1.0f, 1.15f, 1.30f, 1.50f)
     }
 
+    private data class QuickMenuAction(val label: String, val execute: () -> Unit)
+
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private lateinit var palette: Palette
+    private var activeTab = TAB_SPRINGBOARD
+    private var previousTabBeforeContacts = TAB_SPRINGBOARD
+    private var activeAppFilterMode = APP_FILTER_ALL
+    private var activeCollSub = COLL_NOTES
+
+    // Data
+    private var allApps: List<AppItem> = emptyList()
+    private var contacts: List<ContactItem> = emptyList()
+    private var notes: MutableList<NoteItem> = mutableListOf()
+    private var rssArticles: List<RssArticle> = emptyList()
+    private var books: MutableList<EpubBookMeta> = mutableListOf()
+    private var weatherSnapshot: WeatherSnapshot? = null
+    private var quoteDayOffset = 0
+
+    // EPUB & TTS State
+    private var openBookMeta: EpubBookMeta? = null
+    private var openBookParsed: ParsedEpub? = null
+    private var currentChapterIdx = 0
+    private var currentParagraphIdx = 0
+    private var currentPages: List<EpubPageSlice> = emptyList()
+    private var currentPageIdx = 0
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var ttsPlaying = false
+
+    // Adapters & LayoutManagers
+    private lateinit var springboardAdapter: SpringboardAdapter
+    private lateinit var appListAdapter: AppListAdapter
+    private lateinit var appGridPagerAdapter: AppGridPagerAdapter
+    private lateinit var collectionAdapter: CollectionAdapter
+    private lateinit var contactsAdapter: CollectionAdapter
+    private lateinit var bookLibraryAdapter: CollectionAdapter
+    private lateinit var epubParagraphAdapter: EpubParagraphAdapter
+
+    private lateinit var appsLinearLM: LinearLayoutManager
+    private lateinit var contactsLM: LinearLayoutManager
+    private lateinit var readerLM: LinearLayoutManager
+    private val appHeaderPositions = LinkedHashMap<String, Int>()
+    private val contactHeaderPositions = LinkedHashMap<String, Int>()
+
+    // Views — Root & Backgrounds
     private lateinit var rootContainer: FrameLayout
-    private lateinit var bottomDivider: View
-    private lateinit var bottomDockBar: LinearLayout
-    private lateinit var tabSpringboard: TextView
-    private lateinit var tabCollections: TextView
-    private lateinit var tabApps: TextView
-    private lateinit var tabBooks: TextView
-    private lateinit var tabSettings: TextView
-    private lateinit var btnEInkSwitch: TextView
+    private lateinit var ivWallpaper: ImageView
+    private lateinit var vWallpaperScrim: View
+    private lateinit var matrixRainView: MatrixRainView
+    private lateinit var cyberpunkBgView: CyberpunkBgView
+    private var cachedWallpaperBitmap: Bitmap? = null
 
+    // Pages
     private lateinit var pageSpringboard: View
-    private lateinit var pageCollections: View
     private lateinit var pageApps: View
+    private lateinit var pageCollections: View
     private lateinit var pageBooks: View
-    private lateinit var pageSettings: View
+    private lateinit var pageSettings: ScrollView
+    private lateinit var pageContacts: View
 
+    // Springboard Views
     private lateinit var tvClock: TextView
     private lateinit var tvDate: TextView
     private lateinit var weatherBox: View
     private lateinit var tvWeatherIcon: TextView
     private lateinit var tvWeatherTemp: TextView
     private lateinit var tvWeatherCity: TextView
-
+    private lateinit var musicShortcutBar: View
+    private lateinit var btnMusicOpen: TextView
+    private lateinit var btnMusicPrev: TextView
+    private lateinit var btnMusicPlayPause: TextView
+    private lateinit var btnMusicNext: TextView
     private lateinit var dailyWisdomCard: View
-    private lateinit var tvHoroscopeSign: TextView
-    private lateinit var tvHoroscopeHeader: TextView
-    private lateinit var tvHoroscopePreview: TextView
-    private lateinit var wisdomDivider: View
     private lateinit var tvQuoteText: TextView
     private lateinit var tvQuoteAuthor: TextView
-
+    private lateinit var wisdomDivider: View
+    private lateinit var tvHoroscopeHeader: TextView
+    private lateinit var tvHoroscopeSign: TextView
+    private lateinit var tvHoroscopePreview: TextView
+    private lateinit var tvSpringboardSection: TextView
+    private lateinit var rvSpringboard: RecyclerView
     private lateinit var springboardBox: View
     private lateinit var etSpringboard: EditText
     private lateinit var btnClearSpringboard: TextView
-    private lateinit var tvSpringboardSection: TextView
-    private lateinit var rvSpringboard: RecyclerView
 
-    private lateinit var subContacts: TextView
-    private lateinit var subNotes: TextView
-    private lateinit var subNews: TextView
-    private lateinit var collInputBar: View
-    private lateinit var etCollInput: EditText
-    private lateinit var btnCollAdd: TextView
-    private lateinit var btnCollHelper: TextView
-    private lateinit var rvCollections: RecyclerView
-    private lateinit var collLayoutManager: LinearLayoutManager
-
+    // Apps Views
+    private lateinit var chipAppAll: TextView
+    private lateinit var chipAppFreq: TextView
+    private lateinit var chipAppPersonal: TextView
+    private lateinit var chipAppWork: TextView
+    private lateinit var btnAppLayoutToggle: TextView
+    private lateinit var btnAppAlphaJump: TextView
+    private lateinit var rvApps: RecyclerView
+    private lateinit var appsPagedContainer: View
+    private lateinit var vpAppsPages: ViewPager2
+    private lateinit var tvAppsPageIndicator: TextView
     private lateinit var appSearchBox: View
     private lateinit var etAppFilter: EditText
     private lateinit var btnClearAppFilter: TextView
-    private lateinit var btnAppAlphaJump: TextView
-    private lateinit var chipAppFreq: TextView
-    private lateinit var chipAppAll: TextView
-    private lateinit var chipAppPersonal: TextView
-    private lateinit var chipAppWork: TextView
-    private lateinit var rvApps: RecyclerView
-    private lateinit var appsLayoutManager: LinearLayoutManager
 
-    // EPUB & Google TTS views
+    // Collections Views (Notes & News)
+    private lateinit var subNotes: TextView
+    private lateinit var subNews: TextView
+    private lateinit var btnCollHelper: TextView
+    private lateinit var rvCollections: RecyclerView
+    private lateinit var collInputBar: View
+    private lateinit var etCollInput: EditText
+    private lateinit var btnCollAdd: TextView
+
+    // Contacts Page Views (opened via Red Dot)
+    private lateinit var btnContactsBack: TextView
+    private lateinit var tvContactsTitle: TextView
+    private lateinit var btnContactsAlphaJump: TextView
+    private lateinit var rvContacts: RecyclerView
+    private lateinit var contactSearchBox: View
+    private lateinit var etContactFilter: EditText
+    private lateinit var btnClearContactFilter: TextView
+
+    // Books Views
     private lateinit var bookLibraryContainer: View
     private lateinit var tvBooksHeader: TextView
     private lateinit var tvBooksEmpty: TextView
     private lateinit var rvBookLibrary: RecyclerView
     private lateinit var btnImportEpub: TextView
-
     private lateinit var bookReaderContainer: View
     private lateinit var btnBackToLibrary: TextView
     private lateinit var tvReaderTitle: TextView
+    private lateinit var btnReaderModeToggle: TextView
     private lateinit var btnReaderChapters: TextView
     private lateinit var readerDivider: View
     private lateinit var rvReaderParagraphs: RecyclerView
-    private lateinit var readerLayoutManager: LinearLayoutManager
+    private lateinit var pagedReaderContainer: View
+    private lateinit var tvPagedContent: TextView
+    private lateinit var zonePagePrev: View
+    private lateinit var zonePageNext: View
+    private lateinit var btnChapterPrev: TextView
+    private lateinit var tvChapterProgress: TextView
+    private lateinit var btnChapterNext: TextView
     private lateinit var ttsControlBar: View
     private lateinit var btnTtsPrev: TextView
     private lateinit var btnTtsPlayPause: TextView
     private lateinit var btnTtsNext: TextView
     private lateinit var btnTtsSpeed: TextView
     private lateinit var btnTtsVoice: TextView
-    private lateinit var btnChapterPrev: TextView
-    private lateinit var tvChapterProgress: TextView
-    private lateinit var btnChapterNext: TextView
 
-    // Settings views
+    // Settings Views
     private lateinit var tvSetTitle: TextView
-    private lateinit var tvSetSystemHeader: TextView
-    private lateinit var tvEInkSystemHint: TextView
+    private lateinit var btnSetTheme: TextView
     private lateinit var btnSetEInkMax: TextView
     private lateinit var btnSetFontStyle: TextView
     private lateinit var btnSetTextSize: TextView
-    private lateinit var btnSetTheme: TextView
+    private lateinit var btnSetFlatUi: TextView
+    private lateinit var btnSetCustomAccent: TextView
+    private lateinit var btnSetCustomTextColor: TextView
+    private lateinit var btnSetCustomBgColor: TextView
+    private lateinit var btnSetWallpaperImage: TextView
+    private lateinit var btnSetWallpaperBlur: TextView
+    private lateinit var btnSetThemeAnim: TextView
+    private lateinit var tvSetAppsHeader: TextView
+    private lateinit var btnSetAppLayout: TextView
+    private lateinit var btnSetGridSize: TextView
+    private lateinit var btnSetShowIcons: TextView
+    private lateinit var btnSetIconPack: TextView
+    private lateinit var btnSetHiddenApps: TextView
     private lateinit var btnSetDotSide: TextView
+    private lateinit var btnSetSecondDot: TextView
+    private lateinit var btnSetSecondDotApps: TextView
+    private lateinit var btnSetMusicShortcut: TextView
+    private lateinit var btnSetMusicApp: TextView
+    private lateinit var tvSetReadingHeader: TextView
+    private lateinit var btnSetEpubMode: TextView
+    private lateinit var btnSetEpubVolumeKeys: TextView
     private lateinit var btnSetWeatherCity: TextView
     private lateinit var btnSetZodiac: TextView
     private lateinit var btnSetShowWisdom: TextView
     private lateinit var btnSetSearchEngine: TextView
+    private lateinit var tvSetSystemHeader: TextView
+    private lateinit var btnSetDefaultHome: TextView
+    private lateinit var btnOpenUsagePerm: TextView
+    private lateinit var btnOpenDisplaySettings: TextView
     private lateinit var btnOpenTtsSettings: TextView
     private lateinit var btnCopyAdbEInk: TextView
-    private lateinit var btnOpenDisplaySettings: TextView
-    private lateinit var btnOpenUsagePerm: TextView
-    private lateinit var btnSetDefaultHome: TextView
+    private lateinit var tvEInkSystemHint: TextView
 
-    // Windows Phone Alphabet Jump Grid Overlay
-    private lateinit var overlayAlphabetGrid: FrameLayout
-    private lateinit var tvAlphaTitle: TextView
-    private lateinit var gridAlphaTiles: GridLayout
-    private lateinit var btnCloseAlpha: TextView
-
-    // Red Dot views
+    // Bottom Dock & Overlays
+    private lateinit var bottomDivider: View
+    private lateinit var bottomDockBar: LinearLayout
+    private lateinit var btnSecondDot: TextView
+    private lateinit var tabSpringboard: TextView
+    private lateinit var tabApps: TextView
+    private lateinit var tabCollections: TextView
+    private lateinit var tabBooks: TextView
+    private lateinit var btnEInkSwitch: TextView
+    private lateinit var tabSettings: TextView
+    private lateinit var btnRedDot: TextView
     private lateinit var redDotScrim: FrameLayout
     private lateinit var llRedDotMenu: LinearLayout
-    private lateinit var btnRedDot: TextView
+    private lateinit var overlayAlphabetGrid: FrameLayout
+    private lateinit var tvAlphaTitle: TextView
+    private lateinit var btnCloseAlpha: TextView
+    private lateinit var gridAlphaTiles: GridLayout
 
-    private lateinit var springboardAdapter: SpringboardAdapter
-    private lateinit var appListAdapter: AppListAdapter
-    private lateinit var collectionAdapter: CollectionAdapter
-    private lateinit var bookLibraryAdapter: CollectionAdapter
-    private lateinit var epubParagraphAdapter: EpubParagraphAdapter
+    private val pickEpubLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importEpubFromUri(uri)
+    }
 
-    private lateinit var palette: Palette
-    private var activeTab = 0 // 0=Accueil, 1=Collections, 2=Applis, 3=Livres, 4=Settings
-    private var activeCollSub = 0 // 0=Contacts, 1=Notes, 2=News
-    private var activeAppFilterMode = 0 // 0=A-Z, 1=Récentes, 2=Perso, 3=Pro
-    private var quoteOffset = 0
+    private val pickWallpaperLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) importWallpaperFromUri(uri)
+    }
 
-    private var allApps: List<AppItem> = emptyList()
-    private var recentApps: List<AppItem> = emptyList()
-    private var appHeaderPositions: Map<String, Int> = emptyMap()
-    private var contactHeaderPositions: Map<String, Int> = emptyMap()
-    private var contacts: List<ContactItem> = emptyList()
-    private var notes: MutableList<NoteItem> = mutableListOf()
-    private var rssArticles: List<RssArticle> = emptyList()
-    private var currentWeather: WeatherSnapshot? = null
-    private var rssLoading = false
-    private var lastWeatherFetchMs = 0L
-
-    // EPUB & TTS state
-    private var books: MutableList<EpubBookMeta> = mutableListOf()
-    private var openBookMeta: EpubBookMeta? = null
-    private var openParsedEpub: ParsedEpub? = null
-    private var currentChapterIdx = 0
-    private var currentParagraphIdx = 0
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var ttsPlaying = false
-    private var ttsEngineName = "Google"
-
-    // Red Dot gesture state
-    private data class QuickMenuAction(val label: String, val execute: () -> Unit)
-    private var redDotActions: List<QuickMenuAction> = emptyList()
-    private val redDotItemViews = mutableListOf<TextView>()
-    private var hoveredMenuIdx = -1
-    private var dotDownX = 0f
-    private var dotDownY = 0f
-    private var dotDragged = false
-
-    private val executor = Executors.newSingleThreadExecutor()
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
         override fun run() {
             updateClock()
-            mainHandler.postDelayed(this, 15000)
-        }
-    }
-
-    private val pickEpubLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val uri = result.data?.data ?: return@registerForActivityResult
-            importEpubFromUri(uri)
+            mainHandler.postDelayed(this, 15_000L)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableImmersiveFullscreen()
         setContentView(R.layout.activity_main)
 
         palette = EInkController.buildPalette(this)
@@ -247,46 +316,37 @@ class MainActivity : AppCompatActivity() {
         setupBottomBar()
         setupHomeHeaderAndWisdom()
         setupSpringboard()
-        setupCollections()
         setupApps()
+        setupCollections()
+        setupContactsPage()
         setupBooksAndTts()
         setupSettings()
         setupAlphabetOverlay()
-        setupRedDotGesture()
         setupBackHandler()
 
-        notes = PrefsManager.loadNotes(this)
-        books = PrefsManager.loadBooks(this)
-        currentWeather = PrefsManager.loadCachedWeather(this)
-        loadDeviceData()
         applyThemeToUi()
-        renderWeatherWidget()
-        renderDailyWisdom()
-        showTab(0)
-        refreshWeatherAsync(force = false)
+        showTab(TAB_SPRINGBOARD)
+        loadDeviceData()
+        refreshWeatherAsync(false)
     }
 
     override fun onResume() {
         super.onResume()
         enableImmersiveFullscreen()
         updateClock()
+        mainHandler.removeCallbacks(clockRunnable)
         mainHandler.post(clockRunnable)
+        if (matrixRainView.visibility == View.VISIBLE && PrefsManager.isThemeAnimEnabled(this)) {
+            matrixRainView.setActive(true)
+        }
         loadDeviceData()
-        renderDailyWisdom()
-        applyThemeToUi()
-        refreshWeatherAsync(force = false)
     }
 
     override fun onPause() {
         super.onPause()
         mainHandler.removeCallbacks(clockRunnable)
-    }
-
-    override fun onDestroy() {
-        stopTtsPlayback()
-        try { tts?.shutdown() } catch (_: Exception) {}
-        tts = null
-        super.onDestroy()
+        matrixRainView.setActive(false)
+        saveOpenBookProgress()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -294,51 +354,65 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus) enableImmersiveFullscreen()
     }
 
-    private fun enableImmersiveFullscreen() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    override fun onDestroy() {
+        stopTtsPlayback()
+        tts?.shutdown()
+        tts = null
+        ioExecutor.shutdownNow()
+        super.onDestroy()
     }
 
-    private fun setupBackHandler() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                when {
-                    overlayAlphabetGrid.visibility == View.VISIBLE -> overlayAlphabetGrid.visibility = View.GONE
-                    redDotScrim.visibility == View.VISIBLE -> closeRedDotMenu()
-                    activeTab == 3 && bookReaderContainer.visibility == View.VISIBLE -> closeBookReader()
-                    activeTab != 0 -> showTab(0)
-                    etSpringboard.text.isNotEmpty() -> etSpringboard.setText("")
-                    else -> { /* Stay on launcher home */ }
-                }
+    // ==================== VOLUME KEYS FOR EPUB READING ====================
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (shouldInterceptVolumeKeysForEpub() && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) {
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                epubGoNext()
+            } else {
+                epubGoPrev()
             }
-        })
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (shouldInterceptVolumeKeysForEpub() && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun shouldInterceptVolumeKeysForEpub(): Boolean {
+        return activeTab == TAB_BOOKS &&
+            bookReaderContainer.visibility == View.VISIBLE &&
+            openBookParsed != null &&
+            PrefsManager.isEpubVolumeTurn(this)
+    }
+
+    private fun enableImmersiveFullscreen() {
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !palette.isDark
+        controller.isAppearanceLightNavigationBars = !palette.isDark
+        controller.show(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+    }
+
+    // ==================== VIEW BINDING ====================
 
     private fun bindViews() {
         rootContainer = findViewById(R.id.rootContainer)
-        bottomDivider = findViewById(R.id.bottomDivider)
-        bottomDockBar = findViewById(R.id.bottomDockBar)
-        tabSpringboard = findViewById(R.id.tabSpringboard)
-        tabCollections = findViewById(R.id.tabCollections)
-        tabApps = findViewById(R.id.tabApps)
-        tabBooks = findViewById(R.id.tabBooks)
-        tabSettings = findViewById(R.id.tabSettings)
-        btnEInkSwitch = findViewById(R.id.btnEInkSwitch)
+        ivWallpaper = findViewById(R.id.ivWallpaper)
+        vWallpaperScrim = findViewById(R.id.vWallpaperScrim)
+        matrixRainView = findViewById(R.id.matrixRainView)
+        cyberpunkBgView = findViewById(R.id.cyberpunkBgView)
 
         pageSpringboard = findViewById(R.id.pageSpringboard)
-        pageCollections = findViewById(R.id.pageCollections)
         pageApps = findViewById(R.id.pageApps)
+        pageCollections = findViewById(R.id.pageCollections)
         pageBooks = findViewById(R.id.pageBooks)
         pageSettings = findViewById(R.id.pageSettings)
+        pageContacts = findViewById(R.id.pageContacts)
 
         tvClock = findViewById(R.id.tvClock)
         tvDate = findViewById(R.id.tvDate)
@@ -347,324 +421,429 @@ class MainActivity : AppCompatActivity() {
         tvWeatherTemp = findViewById(R.id.tvWeatherTemp)
         tvWeatherCity = findViewById(R.id.tvWeatherCity)
 
+        musicShortcutBar = findViewById(R.id.musicShortcutBar)
+        btnMusicOpen = findViewById(R.id.btnMusicOpen)
+        btnMusicPrev = findViewById(R.id.btnMusicPrev)
+        btnMusicPlayPause = findViewById(R.id.btnMusicPlayPause)
+        btnMusicNext = findViewById(R.id.btnMusicNext)
+
         dailyWisdomCard = findViewById(R.id.dailyWisdomCard)
-        tvHoroscopeSign = findViewById(R.id.tvHoroscopeSign)
-        tvHoroscopeHeader = findViewById(R.id.tvHoroscopeHeader)
-        tvHoroscopePreview = findViewById(R.id.tvHoroscopePreview)
-        wisdomDivider = findViewById(R.id.wisdomDivider)
         tvQuoteText = findViewById(R.id.tvQuoteText)
         tvQuoteAuthor = findViewById(R.id.tvQuoteAuthor)
+        wisdomDivider = findViewById(R.id.wisdomDivider)
+        tvHoroscopeHeader = findViewById(R.id.tvHoroscopeHeader)
+        tvHoroscopeSign = findViewById(R.id.tvHoroscopeSign)
+        tvHoroscopePreview = findViewById(R.id.tvHoroscopePreview)
 
+        tvSpringboardSection = findViewById(R.id.tvSpringboardSection)
+        rvSpringboard = findViewById(R.id.rvSpringboard)
         springboardBox = findViewById(R.id.springboardBox)
         etSpringboard = findViewById(R.id.etSpringboard)
         btnClearSpringboard = findViewById(R.id.btnClearSpringboard)
-        tvSpringboardSection = findViewById(R.id.tvSpringboardSection)
-        rvSpringboard = findViewById(R.id.rvSpringboard)
 
-        subContacts = findViewById(R.id.subContacts)
-        subNotes = findViewById(R.id.subNotes)
-        subNews = findViewById(R.id.subNews)
-        collInputBar = findViewById(R.id.collInputBar)
-        etCollInput = findViewById(R.id.etCollInput)
-        btnCollAdd = findViewById(R.id.btnCollAdd)
-        btnCollHelper = findViewById(R.id.btnCollHelper)
-        rvCollections = findViewById(R.id.rvCollections)
-
+        chipAppAll = findViewById(R.id.chipAppAll)
+        chipAppFreq = findViewById(R.id.chipAppFreq)
+        chipAppPersonal = findViewById(R.id.chipAppPersonal)
+        chipAppWork = findViewById(R.id.chipAppWork)
+        btnAppLayoutToggle = findViewById(R.id.btnAppLayoutToggle)
+        btnAppAlphaJump = findViewById(R.id.btnAppAlphaJump)
+        rvApps = findViewById(R.id.rvApps)
+        appsPagedContainer = findViewById(R.id.appsPagedContainer)
+        vpAppsPages = findViewById(R.id.vpAppsPages)
+        tvAppsPageIndicator = findViewById(R.id.tvAppsPageIndicator)
         appSearchBox = findViewById(R.id.appSearchBox)
         etAppFilter = findViewById(R.id.etAppFilter)
         btnClearAppFilter = findViewById(R.id.btnClearAppFilter)
-        btnAppAlphaJump = findViewById(R.id.btnAppAlphaJump)
-        chipAppFreq = findViewById(R.id.chipAppFreq)
-        chipAppAll = findViewById(R.id.chipAppAll)
-        chipAppPersonal = findViewById(R.id.chipAppPersonal)
-        chipAppWork = findViewById(R.id.chipAppWork)
-        rvApps = findViewById(R.id.rvApps)
+
+        subNotes = findViewById(R.id.subNotes)
+        subNews = findViewById(R.id.subNews)
+        btnCollHelper = findViewById(R.id.btnCollHelper)
+        rvCollections = findViewById(R.id.rvCollections)
+        collInputBar = findViewById(R.id.collInputBar)
+        etCollInput = findViewById(R.id.etCollInput)
+        btnCollAdd = findViewById(R.id.btnCollAdd)
+
+        btnContactsBack = findViewById(R.id.btnContactsBack)
+        tvContactsTitle = findViewById(R.id.tvContactsTitle)
+        btnContactsAlphaJump = findViewById(R.id.btnContactsAlphaJump)
+        rvContacts = findViewById(R.id.rvContacts)
+        contactSearchBox = findViewById(R.id.contactSearchBox)
+        etContactFilter = findViewById(R.id.etContactFilter)
+        btnClearContactFilter = findViewById(R.id.btnClearContactFilter)
 
         bookLibraryContainer = findViewById(R.id.bookLibraryContainer)
         tvBooksHeader = findViewById(R.id.tvBooksHeader)
         tvBooksEmpty = findViewById(R.id.tvBooksEmpty)
         rvBookLibrary = findViewById(R.id.rvBookLibrary)
         btnImportEpub = findViewById(R.id.btnImportEpub)
-
         bookReaderContainer = findViewById(R.id.bookReaderContainer)
         btnBackToLibrary = findViewById(R.id.btnBackToLibrary)
         tvReaderTitle = findViewById(R.id.tvReaderTitle)
+        btnReaderModeToggle = findViewById(R.id.btnReaderModeToggle)
         btnReaderChapters = findViewById(R.id.btnReaderChapters)
         readerDivider = findViewById(R.id.readerDivider)
         rvReaderParagraphs = findViewById(R.id.rvReaderParagraphs)
+        pagedReaderContainer = findViewById(R.id.pagedReaderContainer)
+        tvPagedContent = findViewById(R.id.tvPagedContent)
+        zonePagePrev = findViewById(R.id.zonePagePrev)
+        zonePageNext = findViewById(R.id.zonePageNext)
+        btnChapterPrev = findViewById(R.id.btnChapterPrev)
+        tvChapterProgress = findViewById(R.id.tvChapterProgress)
+        btnChapterNext = findViewById(R.id.btnChapterNext)
         ttsControlBar = findViewById(R.id.ttsControlBar)
         btnTtsPrev = findViewById(R.id.btnTtsPrev)
         btnTtsPlayPause = findViewById(R.id.btnTtsPlayPause)
         btnTtsNext = findViewById(R.id.btnTtsNext)
         btnTtsSpeed = findViewById(R.id.btnTtsSpeed)
         btnTtsVoice = findViewById(R.id.btnTtsVoice)
-        btnChapterPrev = findViewById(R.id.btnChapterPrev)
-        tvChapterProgress = findViewById(R.id.tvChapterProgress)
-        btnChapterNext = findViewById(R.id.btnChapterNext)
 
         tvSetTitle = findViewById(R.id.tvSetTitle)
-        tvSetSystemHeader = findViewById(R.id.tvSetSystemHeader)
-        tvEInkSystemHint = findViewById(R.id.tvEInkSystemHint)
+        btnSetTheme = findViewById(R.id.btnSetTheme)
         btnSetEInkMax = findViewById(R.id.btnSetEInkMax)
         btnSetFontStyle = findViewById(R.id.btnSetFontStyle)
         btnSetTextSize = findViewById(R.id.btnSetTextSize)
-        btnSetTheme = findViewById(R.id.btnSetTheme)
+        btnSetFlatUi = findViewById(R.id.btnSetFlatUi)
+        btnSetCustomAccent = findViewById(R.id.btnSetCustomAccent)
+        btnSetCustomTextColor = findViewById(R.id.btnSetCustomTextColor)
+        btnSetCustomBgColor = findViewById(R.id.btnSetCustomBgColor)
+        btnSetWallpaperImage = findViewById(R.id.btnSetWallpaperImage)
+        btnSetWallpaperBlur = findViewById(R.id.btnSetWallpaperBlur)
+        btnSetThemeAnim = findViewById(R.id.btnSetThemeAnim)
+        tvSetAppsHeader = findViewById(R.id.tvSetAppsHeader)
+        btnSetAppLayout = findViewById(R.id.btnSetAppLayout)
+        btnSetGridSize = findViewById(R.id.btnSetGridSize)
+        btnSetShowIcons = findViewById(R.id.btnSetShowIcons)
+        btnSetIconPack = findViewById(R.id.btnSetIconPack)
+        btnSetHiddenApps = findViewById(R.id.btnSetHiddenApps)
         btnSetDotSide = findViewById(R.id.btnSetDotSide)
+        btnSetSecondDot = findViewById(R.id.btnSetSecondDot)
+        btnSetSecondDotApps = findViewById(R.id.btnSetSecondDotApps)
+        btnSetMusicShortcut = findViewById(R.id.btnSetMusicShortcut)
+        btnSetMusicApp = findViewById(R.id.btnSetMusicApp)
+        tvSetReadingHeader = findViewById(R.id.tvSetReadingHeader)
+        btnSetEpubMode = findViewById(R.id.btnSetEpubMode)
+        btnSetEpubVolumeKeys = findViewById(R.id.btnSetEpubVolumeKeys)
         btnSetWeatherCity = findViewById(R.id.btnSetWeatherCity)
         btnSetZodiac = findViewById(R.id.btnSetZodiac)
         btnSetShowWisdom = findViewById(R.id.btnSetShowWisdom)
         btnSetSearchEngine = findViewById(R.id.btnSetSearchEngine)
+        tvSetSystemHeader = findViewById(R.id.tvSetSystemHeader)
+        btnSetDefaultHome = findViewById(R.id.btnSetDefaultHome)
+        btnOpenUsagePerm = findViewById(R.id.btnOpenUsagePerm)
+        btnOpenDisplaySettings = findViewById(R.id.btnOpenDisplaySettings)
         btnOpenTtsSettings = findViewById(R.id.btnOpenTtsSettings)
         btnCopyAdbEInk = findViewById(R.id.btnCopyAdbEInk)
-        btnOpenDisplaySettings = findViewById(R.id.btnOpenDisplaySettings)
-        btnOpenUsagePerm = findViewById(R.id.btnOpenUsagePerm)
-        btnSetDefaultHome = findViewById(R.id.btnSetDefaultHome)
+        tvEInkSystemHint = findViewById(R.id.tvEInkSystemHint)
 
-        overlayAlphabetGrid = findViewById(R.id.overlayAlphabetGrid)
-        tvAlphaTitle = findViewById(R.id.tvAlphaTitle)
-        gridAlphaTiles = findViewById(R.id.gridAlphaTiles)
-        btnCloseAlpha = findViewById(R.id.btnCloseAlpha)
+        bottomDivider = findViewById(R.id.bottomDivider)
+        bottomDockBar = findViewById(R.id.bottomDockBar)
+        btnSecondDot = findViewById(R.id.btnSecondDot)
+        tabSpringboard = findViewById(R.id.tabSpringboard)
+        tabApps = findViewById(R.id.tabApps)
+        tabCollections = findViewById(R.id.tabCollections)
+        tabBooks = findViewById(R.id.tabBooks)
+        btnEInkSwitch = findViewById(R.id.btnEInkSwitch)
+        tabSettings = findViewById(R.id.tabSettings)
+        btnRedDot = findViewById(R.id.btnRedDot)
 
         redDotScrim = findViewById(R.id.redDotScrim)
         llRedDotMenu = findViewById(R.id.llRedDotMenu)
-        btnRedDot = findViewById(R.id.btnRedDot)
+        overlayAlphabetGrid = findViewById(R.id.overlayAlphabetGrid)
+        tvAlphaTitle = findViewById(R.id.tvAlphaTitle)
+        btnCloseAlpha = findViewById(R.id.btnCloseAlpha)
+        gridAlphaTiles = findViewById(R.id.gridAlphaTiles)
     }
 
-    // ==================== BOTTOM NAVIGATION & E-INK ====================
-    private fun setupBottomBar() {
-        tabSpringboard.setOnClickListener { showTab(0) }
-        tabCollections.setOnClickListener { showTab(1) }
-        tabApps.setOnClickListener { showTab(2) }
-        tabBooks.setOnClickListener { showTab(3) }
-        tabSettings.setOnClickListener { showTab(4) }
+    // ==================== DATA LOADING ====================
 
-        btnEInkSwitch.setOnClickListener {
-            vibrateSoft()
-            cycleEInkMode()
+    private fun loadDeviceData() {
+        notes = PrefsManager.loadNotes(this)
+        books = PrefsManager.loadBooks(this)
+        weatherSnapshot = PrefsManager.loadCachedWeather(this)
+        renderWeatherWidget()
+        renderDailyWisdom()
+
+        ioExecutor.execute {
+            val loadedApps = AppRepository.loadAllApps(this)
+            val loadedContacts = if (ContactsRepository.hasPermission(this)) {
+                ContactsRepository.loadContacts(this)
+            } else emptyList()
+
+            mainHandler.post {
+                allApps = loadedApps
+                contacts = loadedContacts
+                renderSpringboard()
+                renderAppsList()
+                renderCollections()
+                if (activeTab == TAB_CONTACTS) renderContactsList()
+                renderBooksTab()
+                updateMusicShortcutLabel()
+            }
         }
+    }
+
+    private fun visibleApps(): List<AppItem> {
+        val hidden = PrefsManager.getHiddenApps(this)
+        return allApps.filter { !hidden.contains(it.uniqueKey()) }
+    }
+
+    // ==================== BOTTOM BAR & NAVIGATION ====================
+
+    private fun setupBottomBar() {
+        tabSpringboard.setOnClickListener { showTab(TAB_SPRINGBOARD) }
+        tabApps.setOnClickListener { showTab(TAB_APPS) }
+        tabCollections.setOnClickListener { showTab(TAB_COLLECTIONS) }
+        tabBooks.setOnClickListener { showTab(TAB_BOOKS) }
+        tabSettings.setOnClickListener { showTab(TAB_SETTINGS) }
+
+        btnEInkSwitch.setOnClickListener { cycleEInkMode() }
         btnEInkSwitch.setOnLongClickListener {
-            vibrateSoft()
             showEInkModePicker()
             true
         }
-    }
 
-    private fun cycleEInkMode() {
-        val next = (PrefsManager.getEInkMode(this) + 1) % 3
-        setEInkMode(next)
-    }
-
-    private fun setEInkMode(mode: Int) {
-        PrefsManager.setEInkMode(this, mode)
-        val enableMono = mode != PrefsManager.EINK_OFF
-        val sysOk = EInkController.applySystemMonochrome(this, enableMono)
-        applyThemeToUi()
-        val label = when (mode) {
-            PrefsManager.EINK_WHITE -> if (sysOk) "E-Ink Blanc + monochrome système" else "E-Ink Blanc activé"
-            PrefsManager.EINK_BLACK -> if (sysOk) "E-Ink Noir + monochrome système" else "E-Ink Noir activé"
-            else -> "Mode standard activé"
-        }
-        Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
-    }
-
-    private fun showEInkModePicker() {
-        val options = arrayOf(
-            "Standard (thème Volla)",
-            "E-Ink Blanc (tout en blanc)",
-            "E-Ink Noir (tout en noir)",
-            "Ouvrir Affichage / NXTPAPER"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Mode d'affichage E-Ink")
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> setEInkMode(PrefsManager.EINK_OFF)
-                    1 -> setEInkMode(PrefsManager.EINK_WHITE)
-                    2 -> setEInkMode(PrefsManager.EINK_BLACK)
-                    3 -> openDisplaySettings()
-                }
-            }
-            .show()
-    }
-
-    // ==================== WINDOWS PHONE ALPHABET JUMP OVERLAY ====================
-    private fun setupAlphabetOverlay() {
-        overlayAlphabetGrid.setOnClickListener { overlayAlphabetGrid.visibility = View.GONE }
-        btnCloseAlpha.setOnClickListener { overlayAlphabetGrid.visibility = View.GONE }
-    }
-
-    private fun showAlphabetJumpGrid(
-        title: String,
-        headerMap: Map<String, Int>,
-        onJumpToIndex: (Int) -> Unit
-    ) {
-        tvAlphaTitle.text = title
-        tvAlphaTitle.setTextColor(palette.textMuted)
-        tvAlphaTitle.typeface = palette.typefaceBold
-
-        btnCloseAlpha.setTextColor(palette.textPrimary)
-        btnCloseAlpha.typeface = palette.typefaceBold
-        styleBox(btnCloseAlpha, 12)
-
-        gridAlphaTiles.removeAllViews()
-        val tileSize = dp(60)
-        val margin = dp(5)
-
-        for (letter in AlphabetHelper.ALL_LETTERS) {
-            val targetPos = headerMap[letter]
-            val available = targetPos != null
-            val tile = TextView(this).apply {
-                text = letter
-                gravity = Gravity.CENTER
-                typeface = palette.typefaceBold
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f * palette.fontScale)
-                setTextColor(if (available) palette.accentText else palette.textMuted)
-                alpha = if (available) 1f else 0.30f
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(6).toFloat()
-                    setColor(if (available) palette.accent else palette.surface)
-                    setStroke(palette.strokeWidthPx, if (available) palette.accent else palette.border)
-                }
-                layoutParams = GridLayout.LayoutParams().apply {
-                    width = tileSize
-                    height = tileSize
-                    setMargins(margin, margin, margin, margin)
-                }
-                isEnabled = available
-                setOnClickListener {
-                    if (targetPos != null) {
-                        vibrateSoft()
-                        overlayAlphabetGrid.visibility = View.GONE
-                        onJumpToIndex(targetPos)
-                    }
-                }
-            }
-            gridAlphaTiles.addView(tile)
-        }
-
-        overlayAlphabetGrid.setBackgroundColor(palette.bg)
-        overlayAlphabetGrid.visibility = View.VISIBLE
-    }
-
-    // ==================== CLOCK, DATE, WEATHER, HOROSCOPE & QUOTE ====================
-    private fun setupHomeHeaderAndWisdom() {
-        tvClock.setOnClickListener { vibrateSoft(); openClockApp() }
-        tvDate.setOnClickListener { vibrateSoft(); openCalendarApp() }
-
-        weatherBox.setOnClickListener {
+        btnRedDot.setOnClickListener {
             vibrateSoft()
-            if (!launchInstalledWeatherApp()) showWeatherDetailDialog()
+            openRedDotMenu()
         }
-        weatherBox.setOnLongClickListener {
+
+        btnSecondDot.setOnClickListener {
             vibrateSoft()
-            showWeatherDetailDialog()
+            openSecondDotMenu()
+        }
+        btnSecondDot.setOnLongClickListener {
+            vibrateSoft()
+            showSecondDotAppsPicker()
             true
         }
 
-        tvHoroscopeSign.setOnClickListener { vibrateSoft(); showZodiacPicker() }
-        tvHoroscopePreview.setOnClickListener { vibrateSoft(); showFullHoroscopeDialog() }
-        tvQuoteText.setOnClickListener { vibrateSoft(); quoteOffset++; renderDailyWisdom() }
-        tvQuoteAuthor.setOnClickListener { vibrateSoft(); quoteOffset++; renderDailyWisdom() }
+        redDotScrim.setOnClickListener { closeRedDotMenu() }
     }
 
-    private fun openClockApp() {
-        val intents = listOf(
-            Intent(AlarmClock.ACTION_SHOW_ALARMS),
-            Intent(AlarmClock.ACTION_SET_ALARM),
-            packageManager.getLaunchIntentForPackage("com.google.android.deskclock"),
-            packageManager.getLaunchIntentForPackage("com.android.deskclock")
+    private fun reorderBottomDock() {
+        val redOnLeft = PrefsManager.isDotOnLeft(this)
+        val showSecond = PrefsManager.isSecondDotEnabled(this)
+        btnSecondDot.visibility = if (showSecond) View.VISIBLE else View.GONE
+
+        bottomDockBar.removeAllViews()
+        val ordered = if (redOnLeft) {
+            listOf(btnRedDot, tabSpringboard, tabApps, tabCollections, tabBooks, btnEInkSwitch, tabSettings, btnSecondDot)
+        } else {
+            listOf(btnSecondDot, tabSpringboard, tabApps, tabCollections, tabBooks, btnEInkSwitch, tabSettings, btnRedDot)
+        }
+        ordered.forEach { bottomDockBar.addView(it) }
+    }
+
+    private fun showTab(tab: Int) {
+        closeRedDotMenu()
+        overlayAlphabetGrid.visibility = View.GONE
+        if (tab != TAB_CONTACTS) {
+            previousTabBeforeContacts = tab
+        }
+        activeTab = tab
+
+        pageSpringboard.visibility = if (tab == TAB_SPRINGBOARD) View.VISIBLE else View.GONE
+        pageApps.visibility = if (tab == TAB_APPS) View.VISIBLE else View.GONE
+        pageCollections.visibility = if (tab == TAB_COLLECTIONS) View.VISIBLE else View.GONE
+        pageBooks.visibility = if (tab == TAB_BOOKS) View.VISIBLE else View.GONE
+        pageSettings.visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
+        pageContacts.visibility = if (tab == TAB_CONTACTS) View.VISIBLE else View.GONE
+
+        when (tab) {
+            TAB_SPRINGBOARD -> renderSpringboard()
+            TAB_APPS -> renderAppsList()
+            TAB_COLLECTIONS -> {
+                renderCollections()
+                if (activeCollSub == COLL_NEWS && rssArticles.isEmpty()) refreshRssFeeds()
+            }
+            TAB_BOOKS -> renderBooksTab()
+            TAB_SETTINGS -> renderSettingsTexts()
+            TAB_CONTACTS -> openContactsListInternal()
+        }
+        updateTabStyles()
+    }
+
+    private fun updateTabStyles() {
+        val tabs = listOf(
+            tabSpringboard to TAB_SPRINGBOARD,
+            tabApps to TAB_APPS,
+            tabCollections to TAB_COLLECTIONS,
+            tabBooks to TAB_BOOKS,
+            tabSettings to TAB_SETTINGS
         )
-        for (it in intents) {
-            if (it != null) {
-                try { startActivity(it); return } catch (_: Exception) {}
+        for ((tv, idx) in tabs) {
+            val active = activeTab == idx
+            tv.typeface = if (active) palette.typefaceBold else palette.typeface
+            tv.setTextColor(if (active) palette.accent else palette.textSecondary)
+            val baseSp = if (idx == TAB_SETTINGS) 18f else 12f
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSp * palette.fontScale.coerceAtMost(1.15f))
+        }
+    }
+
+    private fun setupBackHandler() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    redDotScrim.visibility == View.VISIBLE -> closeRedDotMenu()
+                    overlayAlphabetGrid.visibility == View.VISIBLE -> overlayAlphabetGrid.visibility = View.GONE
+                    activeTab == TAB_BOOKS && bookReaderContainer.visibility == View.VISIBLE -> closeBookReader()
+                    activeTab == TAB_CONTACTS -> showTab(previousTabBeforeContacts)
+                    activeTab != TAB_SPRINGBOARD -> showTab(TAB_SPRINGBOARD)
+                    etSpringboard.text.isNotEmpty() -> etSpringboard.setText("")
+                }
+            }
+        })
+    }
+
+    // ==================== HOME HEADER, WEATHER, MUSIC & WISDOM ====================
+
+    private fun setupHomeHeaderAndWisdom() {
+        tvClock.setOnClickListener { openClockApp() }
+        tvDate.setOnClickListener { openCalendarApp() }
+        weatherBox.setOnClickListener { showWeatherDetailDialog() }
+        weatherBox.setOnLongClickListener {
+            showChangeCityDialog()
+            true
+        }
+
+        // Music player shortcut controls
+        btnMusicOpen.setOnClickListener { openMusicPlayerApp() }
+        btnMusicOpen.setOnLongClickListener {
+            showMusicAppPicker()
+            true
+        }
+        btnMusicPrev.setOnClickListener {
+            vibrateSoft()
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+        }
+        btnMusicPlayPause.setOnClickListener {
+            vibrateSoft()
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        }
+        btnMusicNext.setOnClickListener {
+            vibrateSoft()
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+        }
+
+        tvQuoteText.setOnClickListener {
+            quoteDayOffset++
+            renderDailyWisdom()
+        }
+        tvHoroscopeSign.setOnClickListener { showZodiacPicker() }
+        tvHoroscopePreview.setOnClickListener { showFullHoroscopeDialog() }
+    }
+
+    private fun updateClock() {
+        val now = Date()
+        tvClock.text = SimpleDateFormat("HH:mm", Locale.FRANCE).format(now)
+        val rawDate = SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(now)
+        tvDate.text = rawDate.replaceFirstChar { it.uppercase(Locale.FRANCE) }
+    }
+
+    private fun updateMusicShortcutLabel() {
+        musicShortcutBar.visibility = if (PrefsManager.isShowMusicShortcut(this)) View.VISIBLE else View.GONE
+        val pkg = PrefsManager.getMusicAppPackage(this)
+        val appName = if (pkg.isNotBlank()) {
+            allApps.firstOrNull { it.packageName == pkg }?.label ?: "Lecteur de musique"
+        } else {
+            "Lecteur de musique"
+        }
+        btnMusicOpen.text = "♪  $appName"
+    }
+
+    private fun openMusicPlayerApp() {
+        val customPkg = PrefsManager.getMusicAppPackage(this)
+        if (customPkg.isNotBlank()) {
+            val match = allApps.firstOrNull { it.packageName == customPkg }
+            if (match != null && AppRepository.launchApp(this, match)) return
+            val launch = packageManager.getLaunchIntentForPackage(customPkg)
+            if (launch != null) {
+                startActivity(launch)
+                return
             }
         }
-        val clockApp = allApps.firstOrNull {
-            it.label.contains("horloge", true) || it.label.contains("clock", true) || it.packageName.contains("clock", true)
-        }
-        if (clockApp != null && AppRepository.launchApp(this, clockApp)) return
-        Toast.makeText(this, "Application Horloge introuvable", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun openCalendarApp() {
         try {
-            val builder = CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
-            android.content.ContentUris.appendId(builder, System.currentTimeMillis())
-            startActivity(Intent(Intent.ACTION_VIEW).setData(builder.build()))
+            val musicIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_APP_MUSIC)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(musicIntent)
             return
         } catch (_: Exception) {}
 
-        val calApp = allApps.firstOrNull {
-            !it.isWorkProfile && (
-                it.label.contains("agenda", true) || it.label.contains("calendrier", true) ||
-                    it.label.contains("calendar", true) || it.packageName.contains("calendar", true)
-                )
-        } ?: allApps.firstOrNull {
-            it.label.contains("agenda", true) || it.packageName.contains("calendar", true)
+        // Fallback: look for popular music players installed
+        val knownPkgs = listOf(
+            "com.spotify.music", "com.google.android.apps.youtube.music",
+            "org.videolan.vlc", "in.krosbits.musicolet", "com.maxmpz.audioplayer",
+            "deezer.android.app", "com.apple.android.music", "com.sec.android.app.music"
+        )
+        val found = allApps.firstOrNull { knownPkgs.contains(it.packageName) }
+            ?: allApps.firstOrNull { it.label.contains("musi", ignoreCase = true) }
+        if (found != null) {
+            AppRepository.launchApp(this, found)
+        } else {
+            Toast.makeText(this, "Choisissez votre lecteur de musique dans les Paramètres", Toast.LENGTH_SHORT).show()
+            showMusicAppPicker()
         }
-        if (calApp != null && AppRepository.launchApp(this, calApp)) return
-        Toast.makeText(this, "Application Agenda introuvable", Toast.LENGTH_SHORT).show()
     }
 
-    private fun launchInstalledWeatherApp(): Boolean {
-        val weatherApp = allApps.firstOrNull {
-            it.label.contains("météo", true) || it.label.contains("meteo", true) ||
-                it.label.contains("weather", true) || it.packageName.contains("weather", true)
+    private fun sendMediaKey(keyCode: Int) {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val now = SystemClock.uptimeMillis()
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+            am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Impossible d'envoyer la commande média", Toast.LENGTH_SHORT).show()
         }
-        return weatherApp != null && AppRepository.launchApp(this, weatherApp)
     }
 
-    private fun refreshWeatherAsync(force: Boolean) {
-        val now = System.currentTimeMillis()
-        if (!force && now - lastWeatherFetchMs < 20 * 60 * 1000L && currentWeather != null) return
-        lastWeatherFetchMs = now
+    private fun renderWeatherWidget() {
+        val snap = weatherSnapshot
+        if (snap != null) {
+            tvWeatherIcon.text = WeatherRepository.weatherGlyph(snap.weatherCode)
+            tvWeatherTemp.text = "${snap.tempC}°C"
+            tvWeatherCity.text = snap.city
+        } else {
+            tvWeatherIcon.text = "☁"
+            tvWeatherTemp.text = "--°C"
+            tvWeatherCity.text = PrefsManager.getWeatherCity(this)
+        }
+    }
+
+    private fun refreshWeatherAsync(notifyUser: Boolean) {
         val city = PrefsManager.getWeatherCity(this)
         val lat = PrefsManager.getWeatherLat(this)
         val lon = PrefsManager.getWeatherLon(this)
-        executor.execute {
-            val fetched = WeatherRepository.fetchWeather(city, lat, lon)
-            if (fetched != null) {
-                PrefsManager.saveCachedWeather(this, fetched)
-                mainHandler.post {
-                    currentWeather = fetched
+        if (notifyUser) Toast.makeText(this, "Mise à jour météo…", Toast.LENGTH_SHORT).show()
+        ioExecutor.execute {
+            val snap = WeatherRepository.fetchWeather(city, lat, lon)
+            mainHandler.post {
+                if (snap != null) {
+                    weatherSnapshot = snap
+                    PrefsManager.saveCachedWeather(this, snap)
                     renderWeatherWidget()
                 }
             }
         }
     }
 
-    private fun renderWeatherWidget() {
-        val w = currentWeather
-        if (w == null) {
-            tvWeatherIcon.text = "☁"
-            tvWeatherTemp.text = "--°C"
-            tvWeatherCity.text = PrefsManager.getWeatherCity(this)
-        } else {
-            tvWeatherIcon.text = WeatherRepository.weatherGlyph(w.weatherCode)
-            tvWeatherTemp.text = "${w.tempC}°C"
-            tvWeatherCity.text = w.city
-        }
-    }
-
     private fun showWeatherDetailDialog() {
-        val w = currentWeather
+        val snap = weatherSnapshot
         val city = PrefsManager.getWeatherCity(this)
-        val msg = if (w != null) {
-            "${WeatherRepository.weatherGlyph(w.weatherCode)}  ${WeatherRepository.weatherLabelFr(w.weatherCode)}\n\n" +
-                "Température actuelle : ${w.tempC}°C\n" +
-                "Min / Max du jour : ${w.minC}°C / ${w.maxC}°C\n" +
-                "Vent : ${w.windKmh} km/h\n" +
-                "Mis à jour à ${w.updatedAt}"
+        val msg = if (snap != null) {
+            "${WeatherRepository.weatherGlyph(snap.weatherCode)}  ${WeatherRepository.weatherLabelFr(snap.weatherCode)}\n\n" +
+                "Température actuelle : ${snap.tempC}°C\n" +
+                "Min / Max du jour : ${snap.minC}°C / ${snap.maxC}°C\n" +
+                "Vent : ${snap.windKmh} km/h\n" +
+                "Mis à jour à ${snap.updatedAt}"
         } else {
             "Aucune donnée météo en cache pour $city."
         }
         AlertDialog.Builder(this)
             .setTitle("Météo — $city")
             .setMessage(msg)
-            .setPositiveButton("Actualiser") { _, _ ->
-                Toast.makeText(this, "Mise à jour météo…", Toast.LENGTH_SHORT).show()
-                refreshWeatherAsync(force = true)
-            }
+            .setPositiveButton("Actualiser") { _, _ -> refreshWeatherAsync(true) }
             .setNeutralButton("Changer de ville") { _, _ -> showChangeCityDialog() }
             .setNegativeButton("Fermer", null)
             .show()
@@ -672,31 +851,34 @@ class MainActivity : AppCompatActivity() {
 
     private fun showChangeCityDialog() {
         val input = EditText(this).apply {
-            setText(PrefsManager.getWeatherCity(this@MainActivity))
             hint = "Nom de la ville"
-            setSingleLine(true)
+            setText(PrefsManager.getWeatherCity(this@MainActivity))
         }
         AlertDialog.Builder(this)
             .setTitle("Ville pour la Météo")
             .setView(input)
             .setPositiveButton("Valider") { _, _ ->
-                val query = input.text.toString().trim()
-                if (query.isEmpty()) return@setPositiveButton
-                Toast.makeText(this, "Recherche de $query…", Toast.LENGTH_SHORT).show()
-                executor.execute {
-                    val geo = WeatherRepository.geocodeCity(query)
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) return@setPositiveButton
+                Toast.makeText(this, "Recherche de $name…", Toast.LENGTH_SHORT).show()
+                ioExecutor.execute {
+                    val geo = WeatherRepository.geocodeCity(name)
                     if (geo != null) {
                         PrefsManager.setWeatherLocation(this, geo.first, geo.second, geo.third)
-                        val fetched = WeatherRepository.fetchWeather(geo.first, geo.second, geo.third)
-                        if (fetched != null) PrefsManager.saveCachedWeather(this, fetched)
+                        val snap = WeatherRepository.fetchWeather(geo.first, geo.second, geo.third)
                         mainHandler.post {
-                            currentWeather = fetched
+                            if (snap != null) {
+                                weatherSnapshot = snap
+                                PrefsManager.saveCachedWeather(this, snap)
+                            }
                             renderWeatherWidget()
                             renderSettingsTexts()
                             Toast.makeText(this, "Météo réglée sur ${geo.first}", Toast.LENGTH_SHORT).show()
                         }
                     } else {
-                        mainHandler.post { Toast.makeText(this, "Ville introuvable", Toast.LENGTH_SHORT).show() }
+                        mainHandler.post {
+                            Toast.makeText(this, "Ville introuvable", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }
@@ -705,97 +887,61 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderDailyWisdom() {
-        val typing = etSpringboard.text?.isNotEmpty() == true
-        val show = PrefsManager.isShowWisdom(this) && !typing
+        val show = PrefsManager.isShowWisdom(this)
         dailyWisdomCard.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) return
-
-        val h = DailyContent.getTodayHoroscope(PrefsManager.getZodiacIndex(this))
-        tvHoroscopeSign.text = "${h.signLabel} ▾"
-        tvHoroscopePreview.text = h.summary
-
-        val q = DailyContent.getTodayQuote(quoteOffset)
+        val q = DailyContent.getTodayQuote(quoteDayOffset)
         tvQuoteText.text = "« ${q.text} »"
         tvQuoteAuthor.text = "— ${q.author}"
+        val horo = DailyContent.getTodayHoroscope(PrefsManager.getZodiacIndex(this))
+        tvHoroscopeSign.text = "${horo.signLabel} ▾"
+        tvHoroscopePreview.text = horo.summary
     }
 
     private fun showZodiacPicker() {
         AlertDialog.Builder(this)
             .setTitle("Signe astrologique")
-            .setItems(DailyContent.ZODIAC_SIGNS) { _, which ->
+            .setSingleChoiceItems(DailyContent.ZODIAC_SIGNS, PrefsManager.getZodiacIndex(this)) { d, which ->
                 PrefsManager.setZodiacIndex(this, which)
                 renderDailyWisdom()
                 renderSettingsTexts()
+                d.dismiss()
             }
             .show()
     }
 
     private fun showFullHoroscopeDialog() {
         val h = DailyContent.getTodayHoroscope(PrefsManager.getZodiacIndex(this))
-        val msg = "${h.summary}\n\n" +
-            "Relations :\n${h.love}\n\n" +
-            "Activité & Travail :\n${h.work}\n\n" +
-            "Conseil du jour :\n${h.advice}"
+        val msg = "${h.summary}\n\nActivité & Travail :\n${h.work}\n\nRelations :\n${h.love}\n\nConseil du jour :\n${h.advice}"
         AlertDialog.Builder(this)
             .setTitle("Horoscope — ${h.signLabel}")
             .setMessage(msg)
+            .setPositiveButton("OK", null)
             .setNeutralButton("Changer de signe") { _, _ -> showZodiacPicker() }
-            .setPositiveButton("Fermer", null)
             .show()
     }
 
-    // ==================== TAB SWITCHING & DATA ====================
-    private fun showTab(tab: Int) {
-        activeTab = tab
-        pageSpringboard.visibility = if (tab == 0) View.VISIBLE else View.GONE
-        pageCollections.visibility = if (tab == 1) View.VISIBLE else View.GONE
-        pageApps.visibility = if (tab == 2) View.VISIBLE else View.GONE
-        pageBooks.visibility = if (tab == 3) View.VISIBLE else View.GONE
-        pageSettings.visibility = if (tab == 4) View.VISIBLE else View.GONE
-        updateTabStyles()
-        when (tab) {
-            0 -> { renderDailyWisdom(); renderSpringboard() }
-            1 -> renderCollections()
-            2 -> renderAppsList()
-            3 -> renderBooksTab()
-            4 -> renderSettingsTexts()
-        }
-    }
+    // ==================== SPRINGBOARD ====================
 
-    private fun loadDeviceData() {
-        allApps = AppRepository.loadAllApps(this)
-        recentApps = AppRepository.getRecentlyOpenedApps(this, allApps, 12)
-        if (ContactsRepository.hasPermission(this)) {
-            contacts = ContactsRepository.loadContacts(this)
-        }
-        renderSpringboard()
-        if (activeTab == 1) renderCollections()
-        if (activeTab == 2) renderAppsList()
-    }
-
-    // ==================== SPRINGBOARD (RECENTLY OPENED APPS ON HOME) ====================
     private fun setupSpringboard() {
+        springboardAdapter = SpringboardAdapter(palette)
         rvSpringboard.layoutManager = LinearLayoutManager(this)
-        springboardAdapter = SpringboardAdapter(emptyList(), palette)
         rvSpringboard.adapter = springboardAdapter
 
         etSpringboard.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 btnClearSpringboard.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
-                renderDailyWisdom()
                 renderSpringboard()
             }
             override fun afterTextChanged(s: Editable?) {}
         })
 
         etSpringboard.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_GO) {
-                val actions = buildSpringboardActions(etSpringboard.text.toString().trim())
-                if (actions.isNotEmpty()) {
-                    actions.first().onExecute()
-                    true
-                } else false
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                val actions = buildSpringboardActions(etSpringboard.text.toString())
+                if (actions.isNotEmpty()) actions.first().onExecute()
+                true
             } else false
         }
 
@@ -803,314 +949,145 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderSpringboard() {
-        val q = etSpringboard.text?.toString()?.trim() ?: ""
-        tvSpringboardSection.text = if (q.isEmpty()) "DERNIÈRES APPLICATIONS OUVERTES" else "ACTIONS INTELLIGENTES"
-        springboardAdapter.update(buildSpringboardActions(q), palette)
+        val query = etSpringboard.text.toString()
+        val actions = buildSpringboardActions(query)
+        tvSpringboardSection.text = if (query.isBlank()) "DERNIÈRES APPLICATIONS OUVERTES" else "ACTIONS INTELLIGENTES"
+        springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
     }
 
-    private fun buildSpringboardActions(raw: String): List<SpringboardAction> {
+    private fun buildSpringboardActions(rawInput: String): List<SpringboardAction> {
+        val raw = rawInput.trim()
+        val visApps = visibleApps()
         if (raw.isEmpty()) {
-            return recentApps.take(10).map { app ->
+            return AppRepository.getRecentlyOpenedApps(this, visApps, 8).map { app ->
                 SpringboardAction(
-                    glyph = if (app.isWorkProfile) "■" else "›",
                     title = app.label,
-                    subtitle = if (app.isWorkProfile) "Dernière ouverte • PRO" else "Dernière ouverte",
+                    subtitle = if (app.isWorkProfile) "Application Pro" else null,
                     icon = app.icon,
+                    glyph = if (!PrefsManager.isShowAppIcons(this)) app.label.take(1).uppercase() else null,
                     onExecute = { AppRepository.launchApp(this, app) }
                 )
             }
         }
 
         val actions = mutableListOf<SpringboardAction>()
-        val lower = raw.lowercase(Locale.FRANCE)
+        val norm = AlphabetHelper.normalizeForSearch(raw)
 
-        val digitsOnly = raw.replace(Regex("[\\s.\\-()]"), "")
-        if (digitsOnly.matches(Regex("^\\+?\\d{4,15}$"))) {
-            actions.add(SpringboardAction("☎", "Appeler $raw", "Composeur téléphonique") { dialNumber(raw) })
-            actions.add(SpringboardAction("✉", "Envoyer un SMS à $raw", "Message texte") { sendSms(raw, "") })
-        }
-
-        val contactQuery = if (raw.startsWith("@")) raw.substring(1).trim() else raw
-        if (contactQuery.length >= 2) {
-            val matchedContacts = contacts.filter {
-                it.name.contains(contactQuery, ignoreCase = true) ||
-                    it.phone.replace(" ", "").contains(contactQuery)
-            }.take(3)
-            for (c in matchedContacts) {
-                actions.add(SpringboardAction("☎", "Appeler ${c.name}", c.phone) { dialNumber(c.phone) })
-                actions.add(SpringboardAction("✉", "SMS à ${c.name}", c.phone) { sendSms(c.phone, "") })
-            }
-            if (raw.startsWith("@") && !ContactsRepository.hasPermission(this)) {
-                actions.add(SpringboardAction("@", "Autoriser l'accès aux Contacts", "Requis pour appeler par @nom") {
+        // Contact lookup via @name or phone digits
+        if (raw.startsWith("@")) {
+            val contactQ = AlphabetHelper.normalizeForSearch(raw.drop(1))
+            if (!ContactsRepository.hasPermission(this)) {
+                actions.add(SpringboardAction("Autoriser l'accès aux Contacts", "Requis pour appeler par @nom", glyph = "@") {
                     ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS)
                 })
+            } else {
+                val matched = contacts.filter {
+                    contactQ.isEmpty() || AlphabetHelper.normalizeForSearch(it.name).contains(contactQ)
+                }.take(5)
+                for (c in matched) {
+                    actions.add(SpringboardAction("Appeler ${c.name}", c.phone, glyph = "☎") { dialNumber(c.phone) })
+                    actions.add(SpringboardAction("SMS à ${c.name}", c.phone, glyph = "✉") { sendSms(c.phone, "") })
+                }
             }
+        } else if (raw.matches(Regex("^[+0-9][0-9\\s.-]{3,}$"))) {
+            actions.add(SpringboardAction("Appeler $raw", "Téléphone", glyph = "☎") { dialNumber(raw) })
+            actions.add(SpringboardAction("Envoyer un SMS à $raw", "Message texte", glyph = "✉") { sendSms(raw, "") })
         }
 
-        val matchedApps = allApps.filter { it.label.contains(raw, ignoreCase = true) }.take(4)
+        // Matching apps (includes hidden apps only if exact query matches, otherwise visible apps first)
+        val matchedApps = visApps.filter {
+            AlphabetHelper.normalizeForSearch(it.label).contains(norm)
+        }.take(5)
         for (app in matchedApps) {
-            actions.add(
-                SpringboardAction(
-                    glyph = "›",
-                    title = "Ouvrir ${app.label}",
-                    subtitle = if (app.isWorkProfile) "Application Pro" else "Application",
-                    icon = app.icon,
-                    onExecute = {
-                        etSpringboard.setText("")
-                        AppRepository.launchApp(this, app)
-                    }
-                )
-            )
+            actions.add(SpringboardAction(
+                title = app.label,
+                subtitle = if (app.isWorkProfile) "Ouvrir [PRO]" else "Ouvrir l'application",
+                icon = app.icon,
+                glyph = "▸",
+                onExecute = {
+                    AppRepository.launchApp(this, app)
+                    etSpringboard.setText("")
+                }
+            ))
         }
 
-        val looksLikeUrl = lower.startsWith("http://") || lower.startsWith("https://") ||
-            Regex("^[a-z0-9\\-]+\\.[a-z]{2,}(/.*)?$").matches(lower)
-        if (looksLikeUrl) {
-            val fullUrl = if (lower.startsWith("http")) raw else "https://$raw"
-            actions.add(SpringboardAction("↗", "Ouvrir l'adresse", fullUrl) { openUrl(fullUrl) })
-            actions.add(SpringboardAction("◈", "S'abonner au flux RSS", "Ajouter aux Actualités") {
-                addRssFeedUrl(fullUrl)
+        // URL detection
+        if (raw.contains(".") && !raw.contains(" ")) {
+            val fullUrl = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
+            actions.add(SpringboardAction("Ouvrir l'adresse", fullUrl, glyph = "↗") {
+                openUrl(fullUrl)
                 etSpringboard.setText("")
             })
         }
 
-        actions.add(SpringboardAction("✎", "Créer une note", "« $raw »") {
+        // Quick Note & Calendar
+        actions.add(SpringboardAction("Créer une note", raw, glyph = "✎") {
             addQuickNote(raw)
             etSpringboard.setText("")
         })
 
-        actions.add(SpringboardAction("◷", "Créer un événement Agenda", raw) {
-            val intent = Intent(Intent.ACTION_INSERT).apply {
-                data = CalendarContract.Events.CONTENT_URI
-                putExtra(CalendarContract.Events.TITLE, raw)
-            }
-            try { startActivity(intent) } catch (_: Exception) {
+        actions.add(SpringboardAction("Créer un événement Agenda", raw, glyph = "📅") {
+            try {
+                val intent = Intent(Intent.ACTION_INSERT).apply {
+                    data = CalendarContract.Events.CONTENT_URI
+                    putExtra(CalendarContract.Events.TITLE, raw)
+                }
+                startActivity(intent)
+                etSpringboard.setText("")
+            } catch (_: Exception) {
                 Toast.makeText(this, "Aucune appli Agenda trouvée", Toast.LENGTH_SHORT).show()
             }
         })
 
-        val engine = PrefsManager.getSearchEngine(this)
-        actions.add(SpringboardAction("⌕", "Rechercher sur $engine", "Recherche web privée") {
-            val enc = URLEncoder.encode(raw, "UTF-8")
-            openUrl(PrefsManager.getSearchUrl(this, enc))
+        // Private Web Search
+        val engine = PrefsManager.SEARCH_ENGINES[PrefsManager.getSearchEngine(this)]
+        actions.add(SpringboardAction("Rechercher sur $engine", raw, glyph = "⌕") {
+            val encoded = URLEncoder.encode(raw, "UTF-8")
+            openUrl(PrefsManager.getSearchUrl(this, encoded))
             etSpringboard.setText("")
         })
 
         return actions
     }
 
-    // ==================== COLLECTIONS (CONTACTS WINDOWS PHONE JUMP LIST + NOTES + RSS) ====================
-    private fun setupCollections() {
-        collLayoutManager = LinearLayoutManager(this)
-        rvCollections.layoutManager = collLayoutManager
-        collectionAdapter = CollectionAdapter(emptyList(), palette) { _ ->
-            if (activeCollSub == 0 && contactHeaderPositions.isNotEmpty()) {
-                showAlphabetJumpGrid("CONTACTS — ALLER À LA LETTRE", contactHeaderPositions) { idx ->
-                    collLayoutManager.scrollToPositionWithOffset(idx, 0)
-                }
-            }
-        }
-        rvCollections.adapter = collectionAdapter
+    // ==================== APPLICATIONS (LIST, GRID SCROLL, GRID PAGED, HIDE, ICON PACK) ====================
 
-        subContacts.setOnClickListener { activeCollSub = 0; etCollInput.setText(""); renderCollections() }
-        subNotes.setOnClickListener { activeCollSub = 1; etCollInput.setText(""); renderCollections() }
-        subNews.setOnClickListener {
-            activeCollSub = 2
-            etCollInput.setText("")
-            renderCollections()
-            if (rssArticles.isEmpty() && !rssLoading) refreshRssFeeds()
-        }
-
-        etCollInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (activeTab == 1 && activeCollSub == 0) renderCollections()
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-
-        btnCollAdd.setOnClickListener {
-            if (activeCollSub == 0) {
-                if (contactHeaderPositions.isNotEmpty()) {
-                    showAlphabetJumpGrid("CONTACTS — ALLER À LA LETTRE", contactHeaderPositions) { idx ->
-                        collLayoutManager.scrollToPositionWithOffset(idx, 0)
-                    }
-                }
-                return@setOnClickListener
-            }
-            val txt = etCollInput.text.toString().trim()
-            if (txt.isEmpty()) return@setOnClickListener
-            if (activeCollSub == 1) {
-                addQuickNote(txt)
-                etCollInput.setText("")
-                renderCollections()
-            } else if (activeCollSub == 2) {
-                val url = if (txt.startsWith("http")) txt else "https://$txt"
-                addRssFeedUrl(url)
-                etCollInput.setText("")
-            }
-        }
-    }
-
-    private fun renderCollections() {
-        updateCollectionSubTabs()
-        when (activeCollSub) {
-            0 -> { // Contacts with Windows Phone Alphabet Headers + Jump Grid!
-                if (!ContactsRepository.hasPermission(this)) {
-                    collInputBar.visibility = View.GONE
-                    btnCollHelper.visibility = View.VISIBLE
-                    btnCollHelper.text = "Autoriser l'accès aux Contacts"
-                    btnCollHelper.setOnClickListener {
-                        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS)
-                    }
-                    contactHeaderPositions = emptyMap()
-                    collectionAdapter.update(emptyList(), palette)
-                } else {
-                    btnCollHelper.visibility = View.GONE
-                    collInputBar.visibility = View.VISIBLE
-                    etCollInput.setHint(R.string.contact_filter_hint)
-                    btnCollAdd.text = "A–Z"
-
-                    val q = etCollInput.text?.toString()?.trim() ?: ""
-                    val filtered = if (q.isEmpty()) contacts else contacts.filter {
-                        it.name.contains(q, ignoreCase = true) || it.phone.replace(" ", "").contains(q)
-                    }
-
-                    val rows = mutableListOf<CollectionListRow>()
-                    val headerMap = mutableMapOf<String, Int>()
-                    var lastLetter = ""
-                    for (c in filtered) {
-                        val letter = AlphabetHelper.bucketLetter(c.name)
-                        if (letter != lastLetter) {
-                            headerMap[letter] = rows.size
-                            rows.add(CollectionListRow.LetterHeader(letter))
-                            lastLetter = letter
-                        }
-                        rows.add(
-                            CollectionListRow.Item(
-                                title = if (c.starred) "★ ${c.name}" else c.name,
-                                subtitle = c.phone,
-                                onRowClick = { dialNumber(c.phone) },
-                                action1Label = "☎",
-                                onAction1 = { dialNumber(c.phone) },
-                                action2Label = "✉",
-                                onAction2 = { sendSms(c.phone, "") }
-                            )
-                        )
-                    }
-                    contactHeaderPositions = headerMap
-                    collectionAdapter.update(rows, palette)
-                }
-            }
-            1 -> {
-                collInputBar.visibility = View.VISIBLE
-                etCollInput.setHint(R.string.note_hint)
-                btnCollAdd.text = "Noter"
-                btnCollHelper.visibility = View.GONE
-                val sorted = notes.sortedByDescending { it.pinned }
-                val rows = sorted.map { note ->
-                    CollectionListRow.Item(
-                        title = if (note.pinned) "★ ${note.text}" else note.text,
-                        subtitle = note.createdAt,
-                        onRowClick = {
-                            note.pinned = !note.pinned
-                            PrefsManager.saveNotes(this, notes)
-                            renderCollections()
-                        },
-                        action1Label = if (note.pinned) "★" else "☆",
-                        onAction1 = {
-                            note.pinned = !note.pinned
-                            PrefsManager.saveNotes(this, notes)
-                            renderCollections()
-                        },
-                        action2Label = "✕",
-                        onAction2 = {
-                            notes.removeAll { it.id == note.id }
-                            PrefsManager.saveNotes(this, notes)
-                            renderCollections()
-                        }
-                    )
-                }
-                collectionAdapter.update(rows, palette)
-            }
-            else -> {
-                collInputBar.visibility = View.VISIBLE
-                etCollInput.setHint(R.string.rss_hint)
-                btnCollAdd.text = "Suivre"
-                btnCollHelper.visibility = View.VISIBLE
-                btnCollHelper.text = if (rssLoading) "Chargement des flux RSS…" else "↻ Actualiser les flux (${PrefsManager.loadRssFeeds(this).size} sources)"
-                btnCollHelper.setOnClickListener { refreshRssFeeds() }
-                btnCollHelper.setOnLongClickListener { showManageFeedsDialog(); true }
-                val rows = rssArticles.map { art ->
-                    CollectionListRow.Item(
-                        title = art.title,
-                        subtitle = "${art.source}${if (art.pubDate.isNotBlank()) " · ${art.pubDate}" else ""}",
-                        onRowClick = { openUrl(art.link) }
-                    )
-                }
-                collectionAdapter.update(rows, palette)
-            }
-        }
-    }
-
-    private fun refreshRssFeeds() {
-        rssLoading = true
-        if (activeTab == 1 && activeCollSub == 2) renderCollections()
-        val feeds = PrefsManager.loadRssFeeds(this)
-        executor.execute {
-            val fetched = RssRepository.fetchFeeds(feeds)
-            mainHandler.post {
-                rssLoading = false
-                rssArticles = fetched
-                if (activeTab == 1 && activeCollSub == 2) renderCollections()
-            }
-        }
-    }
-
-    private fun addRssFeedUrl(url: String) {
-        val feeds = PrefsManager.loadRssFeeds(this)
-        if (!feeds.contains(url)) {
-            feeds.add(0, url)
-            PrefsManager.saveRssFeeds(this, feeds)
-        }
-        Toast.makeText(this, "Flux RSS ajouté", Toast.LENGTH_SHORT).show()
-        refreshRssFeeds()
-    }
-
-    private fun showManageFeedsDialog() {
-        val feeds = PrefsManager.loadRssFeeds(this)
-        if (feeds.isEmpty()) return
-        AlertDialog.Builder(this)
-            .setTitle("Supprimer un flux RSS")
-            .setItems(feeds.toTypedArray()) { _, which ->
-                feeds.removeAt(which)
-                PrefsManager.saveRssFeeds(this, feeds)
-                refreshRssFeeds()
-            }
-            .setNegativeButton("Fermer", null)
-            .show()
-    }
-
-    private fun addQuickNote(text: String) {
-        val dateStr = SimpleDateFormat("dd/MM · HH:mm", Locale.FRANCE).format(Date())
-        notes.add(0, NoteItem(UUID.randomUUID().toString(), text, false, dateStr))
-        PrefsManager.saveNotes(this, notes)
-        Toast.makeText(this, "Note enregistrée", Toast.LENGTH_SHORT).show()
-    }
-
-    // ==================== APPS VIEW (WINDOWS PHONE ALPHABET HEADERS & JUMP GRID) ====================
     private fun setupApps() {
-        appsLayoutManager = LinearLayoutManager(this)
-        rvApps.layoutManager = appsLayoutManager
+        appsLinearLM = LinearLayoutManager(this)
         appListAdapter = AppListAdapter(
-            rows = emptyList(),
-            pinnedKeys = PrefsManager.getPinnedApps(this).toSet(),
             palette = palette,
-            onHeaderClick = { _ -> openAppsAlphabetJump() },
+            onClick = { app -> AppRepository.launchApp(this, app) },
+            onLongClick = { app -> showAppLongPressMenu(app) },
+            onHeaderClick = { openAppsAlphabetJump() }
+        )
+        rvApps.layoutManager = appsLinearLM
+        rvApps.adapter = appListAdapter
+
+        appGridPagerAdapter = AppGridPagerAdapter(
+            palette = palette,
             onClick = { app -> AppRepository.launchApp(this, app) },
             onLongClick = { app -> showAppLongPressMenu(app) }
         )
-        rvApps.adapter = appListAdapter
+        vpAppsPages.adapter = appGridPagerAdapter
+        vpAppsPages.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                updateAppsPageIndicator(position, appGridPagerAdapter.pageCount())
+            }
+        })
+
+        chipAppAll.setOnClickListener { activeAppFilterMode = APP_FILTER_ALL; renderAppsList() }
+        chipAppFreq.setOnClickListener { activeAppFilterMode = APP_FILTER_FREQ; renderAppsList() }
+        chipAppPersonal.setOnClickListener { activeAppFilterMode = APP_FILTER_PERSONAL; renderAppsList() }
+        chipAppWork.setOnClickListener { activeAppFilterMode = APP_FILTER_WORK; renderAppsList() }
+
+        btnAppLayoutToggle.setOnClickListener {
+            val next = (PrefsManager.getAppLayoutMode(this) + 1) % 3
+            PrefsManager.setAppLayoutMode(this, next)
+            Toast.makeText(this, PrefsManager.APP_LAYOUT_LABELS[next], Toast.LENGTH_SHORT).show()
+            renderAppsList()
+        }
+
+        btnAppAlphaJump.setOnClickListener { openAppsAlphabetJump() }
 
         etAppFilter.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -1121,225 +1098,509 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {}
         })
         btnClearAppFilter.setOnClickListener { etAppFilter.setText("") }
-
-        btnAppAlphaJump.setOnClickListener {
-            vibrateSoft()
-            if (activeAppFilterMode == 1) {
-                activeAppFilterMode = 0
-                renderAppsList()
-            }
-            openAppsAlphabetJump()
-        }
-
-        chipAppAll.setOnClickListener { activeAppFilterMode = 0; renderAppsList() }
-        chipAppFreq.setOnClickListener { activeAppFilterMode = 1; renderAppsList() }
-        chipAppPersonal.setOnClickListener { activeAppFilterMode = 2; renderAppsList() }
-        chipAppWork.setOnClickListener { activeAppFilterMode = 3; renderAppsList() }
-    }
-
-    private fun openAppsAlphabetJump() {
-        if (appHeaderPositions.isEmpty()) return
-        showAlphabetJumpGrid("APPLICATIONS — ALLER À LA LETTRE", appHeaderPositions) { idx ->
-            appsLayoutManager.scrollToPositionWithOffset(idx, 0)
-        }
     }
 
     private fun renderAppsList() {
         updateAppFilterChips()
-        val q = etAppFilter.text?.toString()?.trim() ?: ""
-        val base = when (activeAppFilterMode) {
-            1 -> {
-                val recKeys = recentApps.map { it.uniqueKey() }.toSet()
-                recentApps + allApps.filterNot { recKeys.contains(it.uniqueKey()) }
-            }
-            2 -> allApps.filter { !it.isWorkProfile }
-            3 -> allApps.filter { it.isWorkProfile }
-            else -> allApps
+        val visApps = visibleApps()
+        val query = AlphabetHelper.normalizeForSearch(etAppFilter.text.toString())
+
+        val filtered = when (activeAppFilterMode) {
+            APP_FILTER_FREQ -> AppRepository.getRecentlyOpenedApps(this, visApps, 20)
+            APP_FILTER_PERSONAL -> visApps.filter { !it.isWorkProfile }
+            APP_FILTER_WORK -> visApps.filter { it.isWorkProfile }
+            else -> visApps
+        }.filter {
+            query.isEmpty() || AlphabetHelper.normalizeForSearch(it.label).contains(query)
         }
-        val filtered = if (q.isEmpty()) base else base.filter { it.label.contains(q, ignoreCase = true) }
 
-        val rows = mutableListOf<AppListRow>()
-        val headerMap = mutableMapOf<String, Int>()
-        val showAlphabetHeaders = (activeAppFilterMode != 1) && q.isEmpty()
+        val layoutMode = PrefsManager.getAppLayoutMode(this)
+        val showIcons = PrefsManager.isShowAppIcons(this)
+        val pinnedRed = PrefsManager.getPinnedApps(this)
+        val pinnedSecond = PrefsManager.getSecondDotApps(this)
 
-        if (showAlphabetHeaders) {
-            var lastLetter = ""
-            for (app in filtered) {
-                val letter = AlphabetHelper.bucketLetter(app.label)
-                if (letter != lastLetter) {
-                    headerMap[letter] = rows.size
-                    rows.add(AppListRow.LetterHeader(letter))
-                    lastLetter = letter
-                }
-                rows.add(AppListRow.AppEntry(app))
+        btnAppLayoutToggle.text = when (layoutMode) {
+            PrefsManager.APP_LAYOUT_GRID_SCROLL -> "⊞"
+            PrefsManager.APP_LAYOUT_GRID_PAGED -> "◫"
+            else -> "☰"
+        }
+
+        appHeaderPositions.clear()
+
+        if (layoutMode == PrefsManager.APP_LAYOUT_GRID_PAGED && query.isEmpty()) {
+            rvApps.visibility = View.GONE
+            appsPagedContainer.visibility = View.VISIBLE
+            btnAppAlphaJump.visibility = View.GONE
+
+            val cols = PrefsManager.getAppGridCols(this)
+            val rows = PrefsManager.getAppGridRows(this)
+            appGridPagerAdapter.update(filtered, cols, rows, palette, pinnedRed, pinnedSecond, showIcons)
+            val cur = vpAppsPages.currentItem.coerceIn(0, (appGridPagerAdapter.pageCount() - 1).coerceAtLeast(0))
+            updateAppsPageIndicator(cur, appGridPagerAdapter.pageCount())
+        } else if (layoutMode == PrefsManager.APP_LAYOUT_GRID_SCROLL) {
+            rvApps.visibility = View.VISIBLE
+            appsPagedContainer.visibility = View.GONE
+            btnAppAlphaJump.visibility = View.GONE
+
+            val cols = PrefsManager.getAppGridCols(this)
+            if (rvApps.layoutManager !is GridLayoutManager || (rvApps.layoutManager as GridLayoutManager).spanCount != cols) {
+                rvApps.layoutManager = GridLayoutManager(this, cols)
             }
+            val gridRows = filtered.map { AppListRow.AppEntry(it) }
+            appListAdapter.update(gridRows, palette, pinnedRed, pinnedSecond, showIcons, true)
         } else {
-            for (app in filtered) rows.add(AppListRow.AppEntry(app))
-        }
+            rvApps.visibility = View.VISIBLE
+            appsPagedContainer.visibility = View.GONE
+            btnAppAlphaJump.visibility = if (activeAppFilterMode == APP_FILTER_FREQ || query.isNotEmpty()) View.GONE else View.VISIBLE
 
-        appHeaderPositions = headerMap
-        appListAdapter.update(rows, PrefsManager.getPinnedApps(this).toSet(), palette)
+            if (rvApps.layoutManager != appsLinearLM) {
+                rvApps.layoutManager = appsLinearLM
+            }
+            val listRows = mutableListOf<AppListRow>()
+            if (activeAppFilterMode == APP_FILTER_FREQ || query.isNotEmpty()) {
+                filtered.forEach { listRows.add(AppListRow.AppEntry(it)) }
+            } else {
+                var lastLetter = ""
+                for (app in filtered) {
+                    val letter = AlphabetHelper.bucketLetter(app.label)
+                    if (letter != lastLetter) {
+                        lastLetter = letter
+                        appHeaderPositions[letter] = listRows.size
+                        listRows.add(AppListRow.LetterHeader(letter))
+                    }
+                    listRows.add(AppListRow.AppEntry(app))
+                }
+            }
+            appListAdapter.update(listRows, palette, pinnedRed, pinnedSecond, showIcons, false)
+        }
+    }
+
+    private fun updateAppsPageIndicator(currentPage: Int, totalPages: Int) {
+        val count = totalPages.coerceAtLeast(1)
+        val dots = (0 until count).joinToString("  ") { i -> if (i == currentPage) "●" else "○" }
+        tvAppsPageIndicator.text = "$dots   (${currentPage + 1}/$count)"
+        tvAppsPageIndicator.setTextColor(palette.accent)
+        tvAppsPageIndicator.typeface = palette.typefaceBold
+    }
+
+    private fun updateAppFilterChips() {
+        val chips = listOf(
+            chipAppAll to APP_FILTER_ALL,
+            chipAppFreq to APP_FILTER_FREQ,
+            chipAppPersonal to APP_FILTER_PERSONAL,
+            chipAppWork to APP_FILTER_WORK
+        )
+        for ((tv, mode) in chips) {
+            val active = activeAppFilterMode == mode
+            styleBox(tv, if (active) palette.accent else palette.surface, !active && !palette.flatUi, 14f)
+            tv.setTextColor(if (active) palette.accentText else palette.textPrimary)
+            tv.typeface = if (active) palette.typefaceBold else palette.typeface
+        }
+        styleBox(btnAppLayoutToggle, palette.surface, !palette.flatUi, 10f)
+        btnAppLayoutToggle.setTextColor(palette.accent)
+        styleBox(btnAppAlphaJump, palette.surface, !palette.flatUi, 10f)
+        btnAppAlphaJump.setTextColor(palette.accent)
     }
 
     private fun showAppLongPressMenu(app: AppItem) {
-        val isPinned = PrefsManager.getPinnedApps(this).contains(app.uniqueKey())
-        val pinLabel = if (isPinned) "Retirer du Point Rouge" else "Épingler au Point Rouge"
+        val key = app.uniqueKey()
+        val isRedPinned = PrefsManager.getPinnedApps(this).contains(key)
+        val isSecondPinned = PrefsManager.getSecondDotApps(this).contains(key)
+
+        val options = arrayOf(
+            if (isRedPinned) "Retirer de la Bulle Rouge (●)" else "Épingler à la Bulle Rouge (●)",
+            if (isSecondPinned) "Retirer du 2e bouton (◆)" else "Épingler au 2e bouton (◆)",
+            "Masquer cette application",
+            "Infos application (Android)"
+        )
+
         AlertDialog.Builder(this)
-            .setTitle(if (app.isWorkProfile) "${app.label} [PRO]" else app.label)
-            .setItems(arrayOf(pinLabel, "Informations de l'application")) { _, which ->
+            .setTitle(app.label)
+            .setItems(options) { _, which ->
                 when (which) {
                     0 -> {
-                        val added = PrefsManager.togglePinnedApp(this, app.uniqueKey())
-                        Toast.makeText(
-                            this,
-                            if (added) "Épinglée au Point Rouge" else "Retirée du Point Rouge",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        val added = PrefsManager.togglePinnedApp(this, key)
+                        Toast.makeText(this, if (added) "Épinglée au Point Rouge" else "Retirée du Point Rouge", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                     }
-                    1 -> startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}"))
-                    )
+                    1 -> {
+                        val added = PrefsManager.toggleSecondDotApp(this, key)
+                        Toast.makeText(this, if (added) "Ajoutée au 2e bouton (◆)" else "Retirée du 2e bouton (◆)", Toast.LENGTH_SHORT).show()
+                        renderAppsList()
+                    }
+                    2 -> {
+                        PrefsManager.hideApp(this, key)
+                        Toast.makeText(this, "${app.label} masquée (réaffichable dans Paramètres)", Toast.LENGTH_SHORT).show()
+                        renderAppsList()
+                        renderSpringboard()
+                    }
+                    3 -> {
+                        try {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.parse("package:${app.packageName}")
+                            }
+                            startActivity(intent)
+                        } catch (_: Exception) {}
+                    }
                 }
             }
             .show()
     }
 
-    // ==================== EPUB READER & GOOGLE TTS AUDIO ====================
-    private fun setupBooksAndTts() {
-        rvBookLibrary.layoutManager = LinearLayoutManager(this)
-        bookLibraryAdapter = CollectionAdapter(emptyList(), palette) {}
-        rvBookLibrary.adapter = bookLibraryAdapter
+    private fun openAppsAlphabetJump() {
+        showAlphabetJumpGrid("APPLICATIONS — ALLER À LA LETTRE", appHeaderPositions.keys) { letter ->
+            val pos = appHeaderPositions[letter] ?: return@showAlphabetJumpGrid
+            appsLinearLM.scrollToPositionWithOffset(pos, 0)
+        }
+    }
 
-        readerLayoutManager = LinearLayoutManager(this)
-        rvReaderParagraphs.layoutManager = readerLayoutManager
-        epubParagraphAdapter = EpubParagraphAdapter(emptyList(), -1, palette) { paraIdx ->
-            vibrateSoft()
-            currentParagraphIdx = paraIdx
-            saveOpenBookProgress()
-            if (ttsPlaying) {
-                speakCurrentParagraph()
+    // ==================== COLLECTIONS (NOTES & ACTUALITÉS — NO CONTACTS HERE) ====================
+
+    private fun setupCollections() {
+        collectionAdapter = CollectionAdapter(palette) {}
+        rvCollections.layoutManager = LinearLayoutManager(this)
+        rvCollections.adapter = collectionAdapter
+
+        subNotes.setOnClickListener {
+            activeCollSub = COLL_NOTES
+            renderCollections()
+        }
+        subNews.setOnClickListener {
+            activeCollSub = COLL_NEWS
+            renderCollections()
+            if (rssArticles.isEmpty()) refreshRssFeeds()
+        }
+        btnCollHelper.setOnClickListener {
+            if (activeCollSub == COLL_NEWS) showManageFeedsDialog()
+        }
+        btnCollAdd.setOnClickListener {
+            val txt = etCollInput.text.toString().trim()
+            if (txt.isEmpty()) return@setOnClickListener
+            if (activeCollSub == COLL_NOTES) {
+                addQuickNote(txt)
+                etCollInput.setText("")
             } else {
-                renderReaderChapter()
-            }
-        }
-        rvReaderParagraphs.adapter = epubParagraphAdapter
-
-        btnImportEpub.setOnClickListener {
-            vibrateSoft()
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/epub+zip", "application/octet-stream", "*/*"))
-            }
-            pickEpubLauncher.launch(intent)
-        }
-
-        btnBackToLibrary.setOnClickListener {
-            vibrateSoft()
-            closeBookReader()
-        }
-
-        btnReaderChapters.setOnClickListener {
-            vibrateSoft()
-            showChaptersDialog()
-        }
-
-        btnTtsPlayPause.setOnClickListener {
-            vibrateSoft()
-            if (ttsPlaying) {
-                stopTtsPlayback()
-            } else {
-                startTtsPlayback()
-            }
-        }
-
-        btnTtsPrev.setOnClickListener {
-            vibrateSoft()
-            if (currentParagraphIdx > 0) {
-                currentParagraphIdx--
-                saveOpenBookProgress()
-                if (ttsPlaying) speakCurrentParagraph() else renderReaderChapter()
-            }
-        }
-
-        btnTtsNext.setOnClickListener {
-            vibrateSoft()
-            val paras = currentChapterParagraphs()
-            if (currentParagraphIdx < paras.lastIndex) {
-                currentParagraphIdx++
-                saveOpenBookProgress()
-                if (ttsPlaying) speakCurrentParagraph() else renderReaderChapter()
-            }
-        }
-
-        btnTtsSpeed.setOnClickListener {
-            vibrateSoft()
-            val cur = PrefsManager.getTtsRate(this)
-            val idx = TTS_SPEEDS.indexOfFirst { kotlin.math.abs(it - cur) < 0.05f }
-            val nextRate = TTS_SPEEDS[(idx + 1) % TTS_SPEEDS.size]
-            PrefsManager.setTtsRate(this, nextRate)
-            tts?.setSpeechRate(nextRate)
-            updateTtsButtons()
-            if (ttsPlaying) speakCurrentParagraph()
-        }
-
-        btnTtsVoice.setOnClickListener {
-            vibrateSoft()
-            ensureTtsInitialized { showVoicePickerDialog() }
-        }
-
-        btnChapterPrev.setOnClickListener {
-            vibrateSoft()
-            if (currentChapterIdx > 0) {
-                currentChapterIdx--
-                currentParagraphIdx = 0
-                saveOpenBookProgress()
-                renderReaderChapter()
-                if (ttsPlaying) speakCurrentParagraph()
-            }
-        }
-
-        btnChapterNext.setOnClickListener {
-            vibrateSoft()
-            val epub = openParsedEpub ?: return@setOnClickListener
-            if (currentChapterIdx < epub.chapters.lastIndex) {
-                currentChapterIdx++
-                currentParagraphIdx = 0
-                saveOpenBookProgress()
-                renderReaderChapter()
-                if (ttsPlaying) speakCurrentParagraph()
+                addRssFeedUrl(txt)
+                etCollInput.setText("")
             }
         }
     }
 
-    private fun epubStorageDir(): File = File(filesDir, "epubs").apply { mkdirs() }
+    private fun renderCollections() {
+        updateCollectionSubTabs()
+        if (activeCollSub == COLL_NOTES) {
+            etCollInput.setHint(R.string.note_hint)
+            btnCollAdd.text = "Noter"
+            btnCollHelper.visibility = View.GONE
+            val rows = notes.sortedByDescending { it.pinned }.map { note ->
+                CollectionListRow.Item(
+                    title = (if (note.pinned) "★ " else "") + note.text,
+                    subtitle = note.createdAt,
+                    action1Label = if (note.pinned) "Détacher" else "Épingler",
+                    onAction1 = {
+                        note.pinned = !note.pinned
+                        PrefsManager.saveNotes(this, notes)
+                        renderCollections()
+                    },
+                    action2Label = "Suppr.",
+                    onAction2 = {
+                        notes.removeAll { it.id == note.id }
+                        PrefsManager.saveNotes(this, notes)
+                        renderCollections()
+                    }
+                )
+            }
+            collectionAdapter.update(rows, palette)
+        } else {
+            etCollInput.setHint(R.string.rss_hint)
+            btnCollAdd.text = "RSS +"
+            btnCollHelper.visibility = View.VISIBLE
+            btnCollHelper.text = "Sources (${PrefsManager.loadRssFeeds(this).size})"
+            val rows = if (rssArticles.isEmpty()) {
+                listOf(CollectionListRow.Item(
+                    title = "Actualiser les actualités",
+                    subtitle = "Appuyez pour charger vos flux RSS",
+                    action1Label = "Charger",
+                    onAction1 = { refreshRssFeeds() }
+                ))
+            } else {
+                rssArticles.map { art ->
+                    CollectionListRow.Item(
+                        title = art.title,
+                        subtitle = listOf(art.source, art.pubDate).filter { it.isNotBlank() }.joinToString(" · "),
+                        action1Label = "Lire",
+                        onAction1 = { openUrl(art.link) },
+                        onRowClick = { openUrl(art.link) }
+                    )
+                }
+            }
+            collectionAdapter.update(rows, palette)
+        }
+    }
+
+    private fun updateCollectionSubTabs() {
+        val items = listOf(subNotes to COLL_NOTES, subNews to COLL_NEWS)
+        for ((tv, idx) in items) {
+            val active = activeCollSub == idx
+            styleBox(tv, if (active) palette.accent else palette.surface, !active && !palette.flatUi, 14f)
+            tv.setTextColor(if (active) palette.accentText else palette.textPrimary)
+            tv.typeface = if (active) palette.typefaceBold else palette.typeface
+        }
+        styleBox(btnCollHelper, palette.surface, !palette.flatUi, 10f)
+        btnCollHelper.setTextColor(palette.accent)
+    }
+
+    private fun addQuickNote(text: String) {
+        val now = SimpleDateFormat("dd/MM · HH:mm", Locale.FRANCE).format(Date())
+        notes.add(0, NoteItem(UUID.randomUUID().toString(), text, now, false))
+        PrefsManager.saveNotes(this, notes)
+        Toast.makeText(this, "Note enregistrée", Toast.LENGTH_SHORT).show()
+        renderCollections()
+    }
+
+    private fun addRssFeedUrl(urlRaw: String) {
+        val clean = if (urlRaw.startsWith("http://") || urlRaw.startsWith("https://")) urlRaw else "https://$urlRaw"
+        val feeds = PrefsManager.loadRssFeeds(this)
+        if (!feeds.contains(clean)) {
+            feeds.add(clean)
+            PrefsManager.saveRssFeeds(this, feeds)
+            Toast.makeText(this, "Flux ajouté", Toast.LENGTH_SHORT).show()
+        }
+        refreshRssFeeds()
+    }
+
+    private fun refreshRssFeeds() {
+        val feeds = PrefsManager.loadRssFeeds(this)
+        Toast.makeText(this, "Chargement des actualités…", Toast.LENGTH_SHORT).show()
+        ioExecutor.execute {
+            val list = RssRepository.fetchFeeds(feeds, 12)
+            mainHandler.post {
+                rssArticles = list
+                renderCollections()
+            }
+        }
+    }
+
+    private fun showManageFeedsDialog() {
+        val feeds = PrefsManager.loadRssFeeds(this)
+        if (feeds.isEmpty()) {
+            Toast.makeText(this, "Aucune source RSS configurée", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Sources RSS (toucher pour supprimer)")
+            .setItems(feeds.toTypedArray()) { _, which ->
+                feeds.removeAt(which)
+                PrefsManager.saveRssFeeds(this, feeds)
+                refreshRssFeeds()
+            }
+            .setPositiveButton("Actualiser") { _, _ -> refreshRssFeeds() }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    // ==================== DEDICATED CONTACTS PAGE (OPENED FROM RED DOT) ====================
+
+    private fun setupContactsPage() {
+        contactsLM = LinearLayoutManager(this)
+        contactsAdapter = CollectionAdapter(palette) { openContactsAlphabetJump() }
+        rvContacts.layoutManager = contactsLM
+        rvContacts.adapter = contactsAdapter
+
+        btnContactsBack.setOnClickListener { showTab(previousTabBeforeContacts) }
+        btnContactsAlphaJump.setOnClickListener { openContactsAlphabetJump() }
+
+        etContactFilter.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                btnClearContactFilter.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+                renderContactsList()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        btnClearContactFilter.setOnClickListener { etContactFilter.setText("") }
+    }
+
+    private fun openContactsListInternal() {
+        if (!ContactsRepository.hasPermission(this)) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS)
+        } else if (contacts.isEmpty()) {
+            ioExecutor.execute {
+                val loaded = ContactsRepository.loadContacts(this)
+                mainHandler.post {
+                    contacts = loaded
+                    renderContactsList()
+                }
+            }
+        }
+        renderContactsList()
+    }
+
+    private fun renderContactsList() {
+        contactHeaderPositions.clear()
+        if (!ContactsRepository.hasPermission(this)) {
+            contactsAdapter.update(listOf(
+                CollectionListRow.Item(
+                    title = "Autoriser l'accès aux Contacts",
+                    subtitle = "Appuyez pour afficher votre répertoire",
+                    action1Label = "Autoriser",
+                    onAction1 = {
+                        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS)
+                    }
+                )
+            ), palette)
+            return
+        }
+
+        val query = AlphabetHelper.normalizeForSearch(etContactFilter.text.toString())
+        val filtered = contacts.filter {
+            query.isEmpty() || AlphabetHelper.normalizeForSearch(it.name).contains(query) || it.phone.contains(query)
+        }
+
+        val rows = mutableListOf<CollectionListRow>()
+        var lastLetter = ""
+        for (c in filtered) {
+            if (query.isEmpty()) {
+                val l = AlphabetHelper.bucketLetter(c.name)
+                if (l != lastLetter) {
+                    lastLetter = l
+                    contactHeaderPositions[l] = rows.size
+                    rows.add(CollectionListRow.LetterHeader(l))
+                }
+            }
+            rows.add(CollectionListRow.Item(
+                title = (if (c.starred) "★ " else "") + c.name,
+                subtitle = c.phone,
+                action1Label = "Appeler",
+                onAction1 = { dialNumber(c.phone) },
+                action2Label = "SMS",
+                onAction2 = { sendSms(c.phone, "") },
+                onRowClick = { dialNumber(c.phone) }
+            ))
+        }
+        contactsAdapter.update(rows, palette)
+    }
+
+    private fun openContactsAlphabetJump() {
+        showAlphabetJumpGrid("CONTACTS — ALLER À LA LETTRE", contactHeaderPositions.keys) { letter ->
+            val pos = contactHeaderPositions[letter] ?: return@showAlphabetJumpGrid
+            contactsLM.scrollToPositionWithOffset(pos, 0)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CONTACTS && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            loadDeviceData()
+        }
+    }
+
+    // ==================== EPUB READER (PAGES + VOLUME KEYS + SCROLL + GOOGLE TTS) ====================
+
+    private fun setupBooksAndTts() {
+        bookLibraryAdapter = CollectionAdapter(palette) {}
+        rvBookLibrary.layoutManager = LinearLayoutManager(this)
+        rvBookLibrary.adapter = bookLibraryAdapter
+
+        readerLM = LinearLayoutManager(this)
+        epubParagraphAdapter = EpubParagraphAdapter(palette) { paraIdx ->
+            currentParagraphIdx = paraIdx
+            saveOpenBookProgress()
+            if (ttsPlaying) speakCurrentParagraph() else renderScrollChapter()
+        }
+        rvReaderParagraphs.layoutManager = readerLM
+        rvReaderParagraphs.adapter = epubParagraphAdapter
+
+        btnImportEpub.setOnClickListener {
+            try {
+                pickEpubLauncher.launch(arrayOf("application/epub+zip", "application/octet-stream", "*/*"))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Sélecteur de fichiers indisponible", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        btnBackToLibrary.setOnClickListener { closeBookReader() }
+
+        btnReaderModeToggle.setOnClickListener {
+            val nextPaged = !PrefsManager.isEpubPageMode(this)
+            PrefsManager.setEpubPageMode(this, nextPaged)
+            Toast.makeText(
+                this,
+                if (nextPaged) "Mode Pages activé (Boutons Volume +/-)" else "Mode Défilement (Scroll) activé",
+                Toast.LENGTH_SHORT
+            ).show()
+            renderReaderChapter()
+        }
+
+        btnReaderChapters.setOnClickListener { showChaptersDialog() }
+        btnChapterPrev.setOnClickListener { epubGoPrev() }
+        btnChapterNext.setOnClickListener { epubGoNext() }
+        zonePagePrev.setOnClickListener { epubGoPrev() }
+        zonePageNext.setOnClickListener { epubGoNext() }
+
+        btnTtsPlayPause.setOnClickListener {
+            if (ttsPlaying) stopTtsPlayback() else startTtsPlayback()
+        }
+        btnTtsPrev.setOnClickListener {
+            if (currentParagraphIdx > 0) {
+                currentParagraphIdx--
+                syncPageToCurrentParagraph()
+                if (ttsPlaying) speakCurrentParagraph()
+            }
+        }
+        btnTtsNext.setOnClickListener {
+            val paras = currentChapterParagraphs()
+            if (currentParagraphIdx < paras.lastIndex) {
+                currentParagraphIdx++
+                syncPageToCurrentParagraph()
+                if (ttsPlaying) speakCurrentParagraph()
+            }
+        }
+        btnTtsSpeed.setOnClickListener {
+            val cur = PrefsManager.getTtsRate(this)
+            val idx = TTS_SPEEDS.indexOfFirst { kotlin.math.abs(it - cur) < 0.05f }
+            val next = TTS_SPEEDS[(idx + 1) % TTS_SPEEDS.size]
+            PrefsManager.setTtsRate(this, next)
+            tts?.setSpeechRate(next)
+            updateTtsButtons()
+        }
+        btnTtsVoice.setOnClickListener {
+            ensureTtsInitialized { showVoicePickerDialog() }
+        }
+    }
+
+    private fun epubStorageDir(): File {
+        val dir = File(filesDir, "epubs")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
 
     private fun importEpubFromUri(uri: Uri) {
         Toast.makeText(this, "Importation du livre EPUB…", Toast.LENGTH_SHORT).show()
-        executor.execute {
+        ioExecutor.execute {
             try {
-                val origName = queryDisplayName(uri) ?: "livre_${System.currentTimeMillis()}.epub"
                 val id = UUID.randomUUID().toString()
-                val destFile = File(epubStorageDir(), "${id}.epub")
-                contentResolver.openInputStream(uri)?.use { inp ->
-                    FileOutputStream(destFile).use { out -> inp.copyTo(out) }
-                } ?: throw IllegalStateException("Fichier illisible")
+                val fileName = "livre_${id.take(8)}.epub"
+                val dest = File(epubStorageDir(), fileName)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(dest).use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Flux illisible")
 
-                val parsed = EpubParser.parse(destFile)
-                val title = parsed.title.ifBlank { origName.removeSuffix(".epub") }
-                val meta = EpubBookMeta(
-                    id = id,
-                    fileName = destFile.name,
-                    title = title,
-                    author = parsed.author,
-                    chapterCount = parsed.chapters.size,
-                    lastChapter = 0,
-                    lastParagraph = 0
-                )
+                val parsed = EpubParser.parse(dest)
+                if (parsed.chapters.isEmpty()) {
+                    dest.delete()
+                    mainHandler.post {
+                        Toast.makeText(this, "Impossible d'extraire le texte de ce fichier EPUB (vérifiez qu'il n'est pas protégé par DRM).", Toast.LENGTH_LONG).show()
+                    }
+                    return@execute
+                }
+                val fallbackName = queryDisplayName(uri)?.removeSuffix(".epub") ?: parsed.title
+                val title = parsed.title.ifBlank { fallbackName }
+                val meta = EpubBookMeta(id, title, parsed.author, fileName, parsed.chapters.size, 0, 0)
                 mainHandler.post {
                     books.add(0, meta)
                     PrefsManager.saveBooks(this, books)
+                    renderBooksTab()
                     openBookInReader(meta, parsed)
                 }
             } catch (e: Exception) {
@@ -1355,36 +1616,34 @@ class MainActivity : AppCompatActivity() {
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
             }
-        } catch (_: Exception) {
-            null
-        }
+        } catch (_: Exception) { null }
     }
 
     private fun renderBooksTab() {
-        if (openParsedEpub != null && openBookMeta != null) {
-            bookLibraryContainer.visibility = View.GONE
-            bookReaderContainer.visibility = View.VISIBLE
-            renderReaderChapter()
-        } else {
-            bookLibraryContainer.visibility = View.VISIBLE
-            bookReaderContainer.visibility = View.GONE
+        val isOpen = openBookMeta != null && openBookParsed != null
+        bookLibraryContainer.visibility = if (isOpen) View.GONE else View.VISIBLE
+        bookReaderContainer.visibility = if (isOpen) View.VISIBLE else View.GONE
+
+        if (!isOpen) {
             tvBooksEmpty.visibility = if (books.isEmpty()) View.VISIBLE else View.GONE
+            rvBookLibrary.visibility = if (books.isEmpty()) View.GONE else View.VISIBLE
             val rows = books.map { b ->
-                val sub = buildString {
-                    if (b.author.isNotBlank()) append(b.author).append(" · ")
-                    append("Chap. ${b.lastChapter + 1}/${b.chapterCount}")
-                }
+                val subParts = mutableListOf<String>()
+                if (b.author.isNotBlank()) subParts.add(b.author)
+                subParts.add("Chap. ${b.lastChapter + 1}/${b.chapterCount}")
                 CollectionListRow.Item(
                     title = b.title,
-                    subtitle = sub,
-                    onRowClick = { loadAndOpenBook(b) },
+                    subtitle = subParts.joinToString(" · "),
                     action1Label = "Lire",
                     onAction1 = { loadAndOpenBook(b) },
-                    action2Label = "✕",
-                    onAction2 = { deleteBook(b) }
+                    action2Label = "Suppr.",
+                    onAction2 = { deleteBook(b) },
+                    onRowClick = { loadAndOpenBook(b) }
                 )
             }
             bookLibraryAdapter.update(rows, palette)
+        } else {
+            renderReaderChapter()
         }
     }
 
@@ -1394,8 +1653,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Fichier EPUB introuvable", Toast.LENGTH_SHORT).show()
             return
         }
-        Toast.makeText(this, "Ouverture de ${meta.title}…", Toast.LENGTH_SHORT).show()
-        executor.execute {
+        ioExecutor.execute {
             try {
                 val parsed = EpubParser.parse(file)
                 mainHandler.post { openBookInReader(meta, parsed) }
@@ -1406,21 +1664,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openBookInReader(meta: EpubBookMeta, parsed: ParsedEpub) {
-        stopTtsPlayback()
         openBookMeta = meta
-        openParsedEpub = parsed
-        currentChapterIdx = meta.lastChapter.coerceIn(0, parsed.chapters.lastIndex)
-        val paras = parsed.chapters[currentChapterIdx].paragraphs
-        currentParagraphIdx = meta.lastParagraph.coerceIn(0, (paras.size - 1).coerceAtLeast(0))
-        renderBooksTab()
-        readerLayoutManager.scrollToPositionWithOffset(currentParagraphIdx, dp(40))
+        openBookParsed = parsed
+        currentChapterIdx = meta.lastChapter.coerceIn(0, (parsed.chapters.size - 1).coerceAtLeast(0))
+        currentParagraphIdx = meta.lastParagraph.coerceAtLeast(0)
+        bookLibraryContainer.visibility = View.GONE
+        bookReaderContainer.visibility = View.VISIBLE
+        renderReaderChapter()
     }
 
     private fun closeBookReader() {
         stopTtsPlayback()
         saveOpenBookProgress()
-        openParsedEpub = null
         openBookMeta = null
+        openBookParsed = null
+        currentPages = emptyList()
         renderBooksTab()
     }
 
@@ -1429,7 +1687,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Supprimer ce livre ?")
             .setMessage(meta.title)
             .setPositiveButton("Supprimer") { _, _ ->
-                try { File(epubStorageDir(), meta.fileName).delete() } catch (_: Exception) {}
+                File(epubStorageDir(), meta.fileName).delete()
                 books.removeAll { it.id == meta.id }
                 PrefsManager.saveBooks(this, books)
                 renderBooksTab()
@@ -1439,18 +1697,148 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun currentChapterParagraphs(): List<String> {
-        val epub = openParsedEpub ?: return emptyList()
-        val ch = epub.chapters.getOrNull(currentChapterIdx) ?: return emptyList()
-        return ch.paragraphs
+        val parsed = openBookParsed ?: return emptyList()
+        return parsed.chapters.getOrNull(currentChapterIdx)?.paragraphs ?: emptyList()
     }
 
     private fun renderReaderChapter() {
-        val epub = openParsedEpub ?: return
-        val ch = epub.chapters.getOrNull(currentChapterIdx) ?: return
-        tvReaderTitle.text = ch.title
-        tvChapterProgress.text = "Chap. ${currentChapterIdx + 1} / ${epub.chapters.size}  (§ ${currentParagraphIdx + 1}/${ch.paragraphs.size})"
-        epubParagraphAdapter.update(ch.paragraphs, currentParagraphIdx, palette)
+        val meta = openBookMeta ?: return
+        val parsed = openBookParsed ?: return
+        val chapter = parsed.chapters.getOrNull(currentChapterIdx) ?: return
+        val paged = PrefsManager.isEpubPageMode(this)
+
+        tvReaderTitle.text = meta.title
+        btnReaderModeToggle.text = if (paged) "Pages" else "Scroll"
         updateTtsButtons()
+
+        if (paged) {
+            rvReaderParagraphs.visibility = View.GONE
+            pagedReaderContainer.visibility = View.VISIBLE
+            tvPagedContent.typeface = palette.typeface
+            tvPagedContent.setTextColor(palette.textPrimary)
+            tvPagedContent.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f * palette.fontScale)
+            tvPagedContent.letterSpacing = palette.letterSpacingExtra
+
+            val paginateNow = {
+                val w = (tvPagedContent.width - tvPagedContent.paddingLeft - tvPagedContent.paddingRight)
+                    .takeIf { it > 100 } ?: (resources.displayMetrics.widthPixels - dp(44))
+                val h = (tvPagedContent.height - tvPagedContent.paddingTop - tvPagedContent.paddingBottom)
+                    .takeIf { it > 140 } ?: (resources.displayMetrics.heightPixels / 2)
+
+                currentPages = EpubPaginator.paginateChapter(
+                    paragraphs = chapter.paragraphs,
+                    paint = tvPagedContent.paint,
+                    availWidth = w,
+                    availHeight = h,
+                    lineSpacingAdd = dp(6).toFloat()
+                )
+                currentPageIdx = currentPages.indexOfFirst {
+                    currentParagraphIdx in it.firstParagraphIndex..it.lastParagraphIndex
+                }.let { if (it >= 0) it else 0 }
+                renderCurrentPageSlice()
+            }
+
+            if (tvPagedContent.width > 0 && tvPagedContent.height > 0) {
+                paginateNow()
+            } else {
+                tvPagedContent.post { paginateNow() }
+            }
+        } else {
+            pagedReaderContainer.visibility = View.GONE
+            rvReaderParagraphs.visibility = View.VISIBLE
+            renderScrollChapter()
+        }
+    }
+
+    private fun renderCurrentPageSlice() {
+        val parsed = openBookParsed ?: return
+        val slice = currentPages.getOrNull(currentPageIdx) ?: return
+        tvPagedContent.text = slice.text
+        val chCount = parsed.chapters.size
+        val pgCount = currentPages.size.coerceAtLeast(1)
+        tvChapterProgress.text = "Ch. ${currentChapterIdx + 1}/$chCount · Page ${currentPageIdx + 1}/$pgCount"
+        btnChapterPrev.text = "◀ Page"
+        btnChapterNext.text = "Page ▶"
+        saveOpenBookProgress()
+    }
+
+    private fun renderScrollChapter() {
+        val parsed = openBookParsed ?: return
+        val chapter = parsed.chapters.getOrNull(currentChapterIdx) ?: return
+        epubParagraphAdapter.update(chapter.paragraphs, if (ttsPlaying) currentParagraphIdx else -1, palette)
+        if (currentParagraphIdx in chapter.paragraphs.indices) {
+            readerLM.scrollToPositionWithOffset(currentParagraphIdx, dp(24))
+        }
+        tvChapterProgress.text = "Chapitre ${currentChapterIdx + 1} / ${parsed.chapters.size}"
+        btnChapterPrev.text = "◀ Chap."
+        btnChapterNext.text = "Chap. ▶"
+        saveOpenBookProgress()
+    }
+
+    private fun epubGoNext() {
+        val parsed = openBookParsed ?: return
+        val paged = PrefsManager.isEpubPageMode(this)
+        if (paged) {
+            if (currentPageIdx < currentPages.lastIndex) {
+                currentPageIdx++
+                currentParagraphIdx = currentPages[currentPageIdx].firstParagraphIndex
+                renderCurrentPageSlice()
+            } else if (currentChapterIdx < parsed.chapters.lastIndex) {
+                currentChapterIdx++
+                currentParagraphIdx = 0
+                renderReaderChapter()
+            } else {
+                Toast.makeText(this, "Fin du livre atteinte", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            // In Scroll mode: volume keys scroll smoothly one screen down, buttons switch chapter
+            if (rvReaderParagraphs.canScrollVertically(1)) {
+                rvReaderParagraphs.scrollBy(0, (rvReaderParagraphs.height * 0.82f).toInt().coerceAtLeast(200))
+            } else if (currentChapterIdx < parsed.chapters.lastIndex) {
+                currentChapterIdx++
+                currentParagraphIdx = 0
+                renderReaderChapter()
+            }
+        }
+    }
+
+    private fun epubGoPrev() {
+        val parsed = openBookParsed ?: return
+        val paged = PrefsManager.isEpubPageMode(this)
+        if (paged) {
+            if (currentPageIdx > 0) {
+                currentPageIdx--
+                currentParagraphIdx = currentPages[currentPageIdx].firstParagraphIndex
+                renderCurrentPageSlice()
+            } else if (currentChapterIdx > 0) {
+                currentChapterIdx--
+                val prevParas = parsed.chapters[currentChapterIdx].paragraphs
+                currentParagraphIdx = (prevParas.size - 1).coerceAtLeast(0)
+                renderReaderChapter()
+            }
+        } else {
+            if (rvReaderParagraphs.canScrollVertically(-1)) {
+                rvReaderParagraphs.scrollBy(0, -(rvReaderParagraphs.height * 0.82f).toInt().coerceAtLeast(200))
+            } else if (currentChapterIdx > 0) {
+                currentChapterIdx--
+                currentParagraphIdx = 0
+                renderReaderChapter()
+            }
+        }
+    }
+
+    private fun syncPageToCurrentParagraph() {
+        if (PrefsManager.isEpubPageMode(this)) {
+            val idx = currentPages.indexOfFirst {
+                currentParagraphIdx in it.firstParagraphIndex..it.lastParagraphIndex
+            }
+            if (idx >= 0 && idx != currentPageIdx) {
+                currentPageIdx = idx
+                renderCurrentPageSlice()
+            }
+        } else {
+            renderScrollChapter()
+        }
     }
 
     private fun saveOpenBookProgress() {
@@ -1461,17 +1849,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showChaptersDialog() {
-        val epub = openParsedEpub ?: return
-        val names = epub.chapters.mapIndexed { i, c -> "${i + 1}. ${c.title}" }.toTypedArray()
+        val parsed = openBookParsed ?: return
+        val titles = parsed.chapters.mapIndexed { i, ch -> "${i + 1}. ${ch.title}" }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Chapitres — ${epub.title}")
-            .setItems(names) { _, which ->
+            .setTitle("Chapitres")
+            .setSingleChoiceItems(titles, currentChapterIdx) { d, which ->
+                stopTtsPlayback()
                 currentChapterIdx = which
                 currentParagraphIdx = 0
-                saveOpenBookProgress()
                 renderReaderChapter()
-                readerLayoutManager.scrollToPositionWithOffset(0, 0)
-                if (ttsPlaying) speakCurrentParagraph()
+                d.dismiss()
             }
             .show()
     }
@@ -1481,17 +1868,13 @@ class MainActivity : AppCompatActivity() {
             onReady()
             return
         }
-        // Try Google TTS engine first (just like Librera's Google voice option)
-        tts = TextToSpeech(this, { status ->
+        val listener = TextToSpeech.OnInitListener { status ->
             if (status == TextToSpeech.SUCCESS) {
-                ttsEngineName = "Voix Google"
                 configureTtsAndRun(onReady)
             } else {
-                // Fallback to system default TTS engine
-                try { tts?.shutdown() } catch (_: Exception) {}
-                tts = TextToSpeech(this) { status2 ->
-                    if (status2 == TextToSpeech.SUCCESS) {
-                        ttsEngineName = "Voix système"
+                // Fallback to system default engine if Google TTS wasn't explicitly available
+                tts = TextToSpeech(this) { fallbackStatus ->
+                    if (fallbackStatus == TextToSpeech.SUCCESS) {
                         configureTtsAndRun(onReady)
                     } else {
                         mainHandler.post {
@@ -1500,7 +1883,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-        }, GOOGLE_TTS_PKG)
+        }
+        tts = TextToSpeech(this, listener, GOOGLE_TTS_PKG)
     }
 
     private fun configureTtsAndRun(onReady: () -> Unit) {
@@ -1509,33 +1893,25 @@ class MainActivity : AppCompatActivity() {
         engine.language = Locale.FRANCE
         engine.setSpeechRate(PrefsManager.getTtsRate(this))
         val savedVoice = PrefsManager.getTtsVoice(this)
-        if (savedVoice != null) {
-            val match = try { engine.voices?.firstOrNull { it.name == savedVoice } } catch (_: Exception) { null }
-            if (match != null) {
-                try { engine.voice = match } catch (_: Exception) {}
-            }
+        if (savedVoice.isNotBlank()) {
+            try {
+                engine.voices?.firstOrNull { it.name == savedVoice }?.let { engine.voice = it }
+            } catch (_: Exception) {}
         }
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                mainHandler.post {
-                    if (!ttsPlaying) return@post
-                    advanceTtsAfterParagraph()
-                }
+                mainHandler.post { if (ttsPlaying) advanceTtsAfterParagraph() }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                mainHandler.post {
-                    ttsPlaying = false
-                    updateTtsButtons()
-                }
+                mainHandler.post { stopTtsPlayback() }
             }
         })
         mainHandler.post { onReady() }
     }
 
     private fun startTtsPlayback() {
-        if (openParsedEpub == null) return
         ensureTtsInitialized {
             ttsPlaying = true
             updateTtsButtons()
@@ -1547,6 +1923,9 @@ class MainActivity : AppCompatActivity() {
         ttsPlaying = false
         try { tts?.stop() } catch (_: Exception) {}
         updateTtsButtons()
+        if (!PrefsManager.isEpubPageMode(this) && openBookParsed != null) {
+            renderScrollChapter()
+        }
     }
 
     private fun speakCurrentParagraph() {
@@ -1555,26 +1934,22 @@ class MainActivity : AppCompatActivity() {
             stopTtsPlayback()
             return
         }
-        currentParagraphIdx = currentParagraphIdx.coerceIn(0, paras.lastIndex)
-        saveOpenBookProgress()
-        renderReaderChapter()
-        readerLayoutManager.scrollToPositionWithOffset(currentParagraphIdx, dp(50))
-
+        if (currentParagraphIdx !in paras.indices) currentParagraphIdx = 0
+        syncPageToCurrentParagraph()
         val text = paras[currentParagraphIdx]
-        val params = Bundle()
-        tts?.setSpeechRate(PrefsManager.getTtsRate(this))
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "para_${currentChapterIdx}_${currentParagraphIdx}")
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "p_${currentChapterIdx}_${currentParagraphIdx}")
     }
 
     private fun advanceTtsAfterParagraph() {
-        val epub = openParsedEpub ?: return
+        val parsed = openBookParsed ?: return
         val paras = currentChapterParagraphs()
         if (currentParagraphIdx < paras.lastIndex) {
             currentParagraphIdx++
             speakCurrentParagraph()
-        } else if (currentChapterIdx < epub.chapters.lastIndex) {
+        } else if (currentChapterIdx < parsed.chapters.lastIndex) {
             currentChapterIdx++
             currentParagraphIdx = 0
+            renderReaderChapter()
             speakCurrentParagraph()
         } else {
             stopTtsPlayback()
@@ -1582,526 +1957,935 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateTtsButtons() {
+        btnTtsPlayPause.text = if (ttsPlaying) "⏸ Pause" else "▶ Lire (Voix Google)"
+        btnTtsSpeed.text = String.format(Locale.US, "%.2gx", PrefsManager.getTtsRate(this))
+    }
+
     private fun showVoicePickerDialog() {
         val engine = tts ?: return
         val voices: List<Voice> = try {
-            engine.voices
-                ?.filter { it.locale.language.equals("fr", ignoreCase = true) }
-                ?.sortedBy { it.name }
-                ?: emptyList()
-        } catch (_: Exception) {
-            emptyList()
+            (engine.voices ?: emptySet())
+                .filter { it.locale?.language == "fr" }
+                .sortedBy { it.name }
+        } catch (_: Exception) { emptyList() }
+
+        if (voices.isEmpty()) {
+            Toast.makeText(this, "Aucune voix française détectée dans Google TTS", Toast.LENGTH_SHORT).show()
+            return
         }
-        val labels = mutableListOf<String>()
-        voices.forEachIndexed { i, v ->
-            val quality = if (v.quality >= Voice.QUALITY_HIGH) "HD" else "Std"
-            val offline = if (v.isNetworkConnectionRequired) "En ligne" else "Hors ligne"
-            labels.add("Français ${i + 1} ($quality · $offline) — ${v.name.takeLast(14)}")
-        }
-        labels.add("⚙ Ouvrir réglages Synthèse vocale Google")
+        val labels = voices.mapIndexed { idx, v ->
+            val net = if (v.isNetworkConnectionRequired) "En ligne" else "Hors ligne"
+            "Voix FR ${idx + 1} ($net) — ${v.name.takeLast(14)}"
+        }.toTypedArray()
+        val curName = PrefsManager.getTtsVoice(this)
+        val curIdx = voices.indexOfFirst { it.name == curName }.coerceAtLeast(0)
 
         AlertDialog.Builder(this)
-            .setTitle("Voix de lecture ($ttsEngineName)")
-            .setItems(labels.toTypedArray()) { _, which ->
-                if (which < voices.size) {
-                    val chosen = voices[which]
-                    try { engine.voice = chosen } catch (_: Exception) {}
-                    PrefsManager.setTtsVoice(this, chosen.name)
-                    Toast.makeText(this, "Voix sélectionnée", Toast.LENGTH_SHORT).show()
-                    if (ttsPlaying) speakCurrentParagraph()
-                } else {
-                    openTtsSystemSettings()
-                }
+            .setTitle("Voix Google Français")
+            .setSingleChoiceItems(labels, curIdx) { d, which ->
+                val chosen = voices[which]
+                engine.voice = chosen
+                PrefsManager.setTtsVoice(this, chosen.name)
+                d.dismiss()
+                if (ttsPlaying) speakCurrentParagraph()
             }
-            .setNegativeButton("Fermer", null)
             .show()
     }
 
-    private fun openTtsSystemSettings() {
-        try {
-            startActivity(Intent("com.android.settings.TTS_SETTINGS"))
-        } catch (_: Exception) {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    // ==================== RED DOT MENU (WITH CONTACTS!) & 2ND BUTTON MENU ====================
+
+    private fun openRedDotMenu() {
+        val items = mutableListOf<QuickMenuAction>()
+        items.add(QuickMenuAction("👤  Contacts") { showTab(TAB_CONTACTS) })
+        items.add(QuickMenuAction("☎  Téléphone") {
+            try { startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) {}
+        })
+        items.add(QuickMenuAction("📷  Appareil photo") {
+            try { startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) } catch (_: Exception) {}
+        })
+        items.add(QuickMenuAction("♪  Lecteur de musique") { openMusicPlayerApp() })
+        items.add(QuickMenuAction("✎  Nouvelle note") {
+            activeCollSub = COLL_NOTES
+            showTab(TAB_COLLECTIONS)
+            etCollInput.requestFocus()
+        })
+        items.add(QuickMenuAction("📖  Livres EPUB") { showTab(TAB_BOOKS) })
+        items.add(QuickMenuAction("◐  Basculer Mode E-Ink") { cycleEInkMode() })
+
+        val pinnedKeys = PrefsManager.getPinnedApps(this)
+        val pinnedApps = allApps.filter { pinnedKeys.contains(it.uniqueKey()) }
+        for (app in pinnedApps) {
+            items.add(QuickMenuAction("●  ${app.label}") { AppRepository.launchApp(this, app) })
         }
+
+        showFloatingActionMenu("BULLE ROUGE — ACCÈS RAPIDE", items, palette.accent)
     }
 
-    private fun updateTtsButtons() {
-        btnTtsPlayPause.text = if (ttsPlaying) "⏸ Pause" else "▶ Lire ($ttsEngineName)"
-        val rate = PrefsManager.getTtsRate(this)
-        btnTtsSpeed.text = String.format(Locale.US, "%.2gx", rate)
+    private fun openSecondDotMenu() {
+        val items = mutableListOf<QuickMenuAction>()
+        val keys = PrefsManager.getSecondDotApps(this)
+        val pinnedApps = allApps.filter { keys.contains(it.uniqueKey()) }
+        for (app in pinnedApps) {
+            items.add(QuickMenuAction("◆  ${app.label}") { AppRepository.launchApp(this, app) })
+        }
+        items.add(QuickMenuAction("＋  Gérer les raccourcis (◆)") { showSecondDotAppsPicker() })
+        showFloatingActionMenu("RACCOURCIS PERSONNELS (◆)", items, palette.secondAccent)
     }
 
-    // ==================== SETTINGS (FONT FORMAT, TEXT SIZE, E-INK, ETC.) ====================
+    private fun showFloatingActionMenu(headerTitle: String, items: List<QuickMenuAction>, accentColor: Int) {
+        llRedDotMenu.removeAllViews()
+        redDotScrim.setBackgroundColor(palette.scrim)
+        styleBox(llRedDotMenu, palette.bg, true, 16f, borderOverride = accentColor)
+
+        val header = TextView(this).apply {
+            text = headerTitle
+            typeface = palette.typefaceBold
+            setTextColor(accentColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * palette.fontScale)
+            letterSpacing = 0.08f
+            setPadding(dp(8), dp(4), dp(8), dp(10))
+        }
+        llRedDotMenu.addView(header)
+
+        for (action in items) {
+            val btn = TextView(this).apply {
+                text = action.label
+                typeface = palette.typefaceBold
+                setTextColor(palette.textPrimary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * palette.fontScale)
+                letterSpacing = palette.letterSpacingExtra
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                lp.bottomMargin = dp(6)
+                layoutParams = lp
+                styleBox(this, palette.surface, !palette.flatUi, 10f)
+                setOnClickListener {
+                    closeRedDotMenu()
+                    action.execute()
+                }
+            }
+            llRedDotMenu.addView(btn)
+        }
+        redDotScrim.visibility = View.VISIBLE
+    }
+
+    private fun closeRedDotMenu() {
+        redDotScrim.visibility = View.GONE
+    }
+
+    // ==================== SETTINGS (THEMES, MATRIX/CYBERPUNK, COLORS, WALLPAPER, ICONS, LAYOUT) ====================
+
     private fun setupSettings() {
+        btnSetTheme.setOnClickListener { showThemePresetPicker() }
         btnSetEInkMax.setOnClickListener { showEInkModePicker() }
-
-        btnSetFontStyle.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Format / Police de texte")
-                .setItems(PrefsManager.FONT_LABELS) { _, which ->
-                    PrefsManager.setFontStyle(this, which)
-                    applyThemeToUi()
-                }
-                .show()
+        btnSetFontStyle.setOnClickListener { showFontPicker() }
+        btnSetTextSize.setOnClickListener { showTextSizePicker() }
+        btnSetFlatUi.setOnClickListener {
+            PrefsManager.setFlatUi(this, !PrefsManager.isFlatUi(this))
+            applyThemeToUi()
         }
-
-        btnSetTextSize.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Taille du texte")
-                .setItems(PrefsManager.TEXT_SIZE_LABELS) { _, which ->
-                    PrefsManager.setTextSizeIndex(this, which)
-                    applyThemeToUi()
-                }
-                .show()
-        }
-
-        btnSetTheme.setOnClickListener {
-            val next = !PrefsManager.isDarkTheme(this)
-            PrefsManager.setDarkTheme(this, next)
-            if (PrefsManager.getEInkMode(this) != PrefsManager.EINK_OFF) {
-                setEInkMode(PrefsManager.EINK_OFF)
-            } else {
+        btnSetCustomAccent.setOnClickListener {
+            showColorPickerDialog("Couleur d'accentuation", PrefsManager.getCustomAccentColor(this)) { c ->
+                PrefsManager.setCustomAccentColor(this, c)
                 applyThemeToUi()
             }
         }
-
-        btnSetDotSide.setOnClickListener {
-            PrefsManager.setDotOnLeft(this, !PrefsManager.isDotOnLeft(this))
-            applyThemeToUi()
+        btnSetCustomTextColor.setOnClickListener {
+            showColorPickerDialog("Couleur du texte", PrefsManager.getCustomTextColor(this)) { c ->
+                PrefsManager.setCustomTextColor(this, c)
+                applyThemeToUi()
+            }
+        }
+        btnSetCustomBgColor.setOnClickListener {
+            showColorPickerDialog("Couleur de fond unie", PrefsManager.getCustomBgColor(this)) { c ->
+                PrefsManager.setCustomBgColor(this, c)
+                if (c != 0) PrefsManager.setWallpaperEnabled(this, false)
+                applyThemeToUi()
+            }
+        }
+        btnSetWallpaperImage.setOnClickListener { showWallpaperOptionsDialog() }
+        btnSetWallpaperBlur.setOnClickListener {
+            val next = (PrefsManager.getWallpaperBlurLevel(this) + 1) % PrefsManager.BLUR_LABELS.size
+            PrefsManager.setWallpaperBlurLevel(this, next)
+            applyBackgroundLayers()
+            renderSettingsTexts()
+        }
+        btnSetThemeAnim.setOnClickListener {
+            PrefsManager.setThemeAnimEnabled(this, !PrefsManager.isThemeAnimEnabled(this))
+            applyBackgroundLayers()
+            renderSettingsTexts()
         }
 
+        // Apps & Shortcuts
+        btnSetAppLayout.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Disposition des applications")
+                .setSingleChoiceItems(PrefsManager.APP_LAYOUT_LABELS, PrefsManager.getAppLayoutMode(this)) { d, w ->
+                    PrefsManager.setAppLayoutMode(this, w)
+                    renderAppsList()
+                    renderSettingsTexts()
+                    d.dismiss()
+                }
+                .show()
+        }
+        btnSetGridSize.setOnClickListener { showGridSizePicker() }
+        btnSetShowIcons.setOnClickListener {
+            PrefsManager.setShowAppIcons(this, !PrefsManager.isShowAppIcons(this))
+            renderAppsList()
+            renderSpringboard()
+            renderSettingsTexts()
+        }
+        btnSetIconPack.setOnClickListener { showIconPackPicker() }
+        btnSetHiddenApps.setOnClickListener { showHiddenAppsManager() }
+        btnSetDotSide.setOnClickListener {
+            PrefsManager.setDotOnLeft(this, !PrefsManager.isDotOnLeft(this))
+            reorderBottomDock()
+            renderSettingsTexts()
+        }
+        btnSetSecondDot.setOnClickListener {
+            PrefsManager.setSecondDotEnabled(this, !PrefsManager.isSecondDotEnabled(this))
+            reorderBottomDock()
+            renderSettingsTexts()
+        }
+        btnSetSecondDotApps.setOnClickListener { showSecondDotAppsPicker() }
+        btnSetMusicShortcut.setOnClickListener {
+            PrefsManager.setShowMusicShortcut(this, !PrefsManager.isShowMusicShortcut(this))
+            updateMusicShortcutLabel()
+            renderSettingsTexts()
+        }
+        btnSetMusicApp.setOnClickListener { showMusicAppPicker() }
+
+        // Reading, Weather, Home
+        btnSetEpubMode.setOnClickListener {
+            PrefsManager.setEpubPageMode(this, !PrefsManager.isEpubPageMode(this))
+            renderSettingsTexts()
+        }
+        btnSetEpubVolumeKeys.setOnClickListener {
+            PrefsManager.setEpubVolumeTurn(this, !PrefsManager.isEpubVolumeTurn(this))
+            renderSettingsTexts()
+        }
         btnSetWeatherCity.setOnClickListener { showChangeCityDialog() }
         btnSetZodiac.setOnClickListener { showZodiacPicker() }
-
         btnSetShowWisdom.setOnClickListener {
             PrefsManager.setShowWisdom(this, !PrefsManager.isShowWisdom(this))
             renderDailyWisdom()
             renderSettingsTexts()
         }
-
         btnSetSearchEngine.setOnClickListener {
-            val engines = PrefsManager.SEARCH_ENGINES
-            val cur = engines.indexOf(PrefsManager.getSearchEngine(this)).coerceAtLeast(0)
-            PrefsManager.setSearchEngine(this, engines[(cur + 1) % engines.size])
+            val next = (PrefsManager.getSearchEngine(this) + 1) % PrefsManager.SEARCH_ENGINES.size
+            PrefsManager.setSearchEngine(this, next)
             renderSettingsTexts()
         }
 
+        // System
+        btnSetDefaultHome.setOnClickListener {
+            try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (_: Exception) {}
+        }
+        btnOpenUsagePerm.setOnClickListener {
+            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) {}
+        }
+        btnOpenDisplaySettings.setOnClickListener { openDisplaySettings() }
         btnOpenTtsSettings.setOnClickListener { openTtsSystemSettings() }
-
         btnCopyAdbEInk.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("ADB E-Ink", EInkController.ADB_GRANT_CMD))
-            Toast.makeText(this, "Commande copiée dans le presse-papiers", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Commande ADB copiée dans le presse-papiers", Toast.LENGTH_SHORT).show()
         }
+    }
 
-        btnOpenDisplaySettings.setOnClickListener { openDisplaySettings() }
-        btnOpenUsagePerm.setOnClickListener { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-        btnSetDefaultHome.setOnClickListener { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+    private fun showThemePresetPicker() {
+        AlertDialog.Builder(this)
+            .setTitle("Thème visuel")
+            .setSingleChoiceItems(PrefsManager.THEME_LABELS, PrefsManager.getThemePreset(this)) { d, which ->
+                PrefsManager.setThemePreset(this, which)
+                PrefsManager.setEInkMode(this, PrefsManager.EINK_OFF)
+                if (which != PrefsManager.THEME_CUSTOM) {
+                    PrefsManager.setCustomAccentColor(this, 0)
+                    PrefsManager.setCustomTextColor(this, 0)
+                    PrefsManager.setCustomBgColor(this, 0)
+                }
+                when (which) {
+                    PrefsManager.THEME_MATRIX -> PrefsManager.setFontStyle(this, PrefsManager.FONT_MATRIX)
+                    PrefsManager.THEME_CYBERPUNK -> PrefsManager.setFontStyle(this, PrefsManager.FONT_CYBERPUNK)
+                    PrefsManager.THEME_LIGHT, PrefsManager.THEME_DARK -> {
+                        val curFont = PrefsManager.getFontStyle(this)
+                        if (curFont == PrefsManager.FONT_MATRIX || curFont == PrefsManager.FONT_CYBERPUNK) {
+                            PrefsManager.setFontStyle(this, PrefsManager.FONT_SANS)
+                        }
+                    }
+                }
+                EInkController.applySystemMonochrome(this, false)
+                applyThemeToUi()
+                d.dismiss()
+            }
+            .show()
+    }
+
+    private fun showFontPicker() {
+        AlertDialog.Builder(this)
+            .setTitle("Police de caractères")
+            .setSingleChoiceItems(PrefsManager.FONT_LABELS, PrefsManager.getFontStyle(this)) { d, which ->
+                PrefsManager.setFontStyle(this, which)
+                applyThemeToUi()
+                d.dismiss()
+            }
+            .show()
+    }
+
+    private fun showTextSizePicker() {
+        AlertDialog.Builder(this)
+            .setTitle("Taille du texte")
+            .setSingleChoiceItems(PrefsManager.TEXT_SIZE_LABELS, PrefsManager.getTextSizeIndex(this)) { d, which ->
+                PrefsManager.setTextSizeIndex(this, which)
+                applyThemeToUi()
+                d.dismiss()
+            }
+            .show()
+    }
+
+    private fun showColorPickerDialog(title: String, currentColor: Int, onPick: (Int) -> Unit) {
+        val presets = listOf(
+            "Auto (selon le thème)" to 0,
+            "Noir profond (#000000)" to Color.parseColor("#000000"),
+            "Blanc papier (#F7F7F5)" to Color.parseColor("#F7F7F5"),
+            "Anthracite (#161920)" to Color.parseColor("#161920"),
+            "Rouge Volla (#D93829)" to Color.parseColor("#D93829"),
+            "Vert Matrix (#00FF41)" to Color.parseColor("#00FF41"),
+            "Rose Cyberpunk (#FF007F)" to Color.parseColor("#FF007F"),
+            "Cyan Néon (#00F0FF)" to Color.parseColor("#00F0FF"),
+            "Jaune Cyber (#FCEE0A)" to Color.parseColor("#FCEE0A"),
+            "Bleu Saphir (#1E6CE0)" to Color.parseColor("#1E6CE0"),
+            "Ambre Chaud (#E89B25)" to Color.parseColor("#E89B25"),
+            "Sépia Livre (#F2E8D5)" to Color.parseColor("#F2E8D5"),
+            "Code Hex personnalisé (#RRGGBB)…" to -1
+        )
+        val labels = presets.map { it.first }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(labels) { _, which ->
+                val value = presets[which].second
+                if (value == -1) {
+                    val et = EditText(this).apply {
+                        hint = "#00FF41"
+                        if (currentColor != 0) setText(String.format("#%06X", 0xFFFFFF and currentColor))
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("Code couleur hexadécimal")
+                        .setView(et)
+                        .setPositiveButton("Appliquer") { _, _ ->
+                            val raw = et.text.toString().trim()
+                            val hex = if (raw.startsWith("#")) raw else "#$raw"
+                            try {
+                                onPick(Color.parseColor(hex))
+                            } catch (_: Exception) {
+                                Toast.makeText(this, "Format invalide (ex : #00FF41)", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .setNegativeButton("Annuler", null)
+                        .show()
+                } else {
+                    onPick(value)
+                }
+            }
+            .show()
+    }
+
+    private fun wallpaperFile(): File = File(filesDir, "launcher_wallpaper.jpg")
+
+    private fun showWallpaperOptionsDialog() {
+        val hasFile = wallpaperFile().exists()
+        val enabled = PrefsManager.isWallpaperEnabled(this)
+        val opts = mutableListOf("Choisir une image dans la galerie")
+        if (hasFile) {
+            opts.add(if (enabled) "Désactiver l'image de fond (couleur unie)" else "Réactiver l'image enregistrée")
+            opts.add("Supprimer l'image de fond")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Fond d'écran")
+            .setItems(opts.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> try { pickWallpaperLauncher.launch("image/*") } catch (_: Exception) {}
+                    1 -> {
+                        PrefsManager.setWallpaperEnabled(this, !enabled)
+                        applyThemeToUi()
+                    }
+                    2 -> {
+                        wallpaperFile().delete()
+                        cachedWallpaperBitmap = null
+                        PrefsManager.setWallpaperEnabled(this, false)
+                        applyThemeToUi()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun importWallpaperFromUri(uri: Uri) {
+        Toast.makeText(this, "Chargement du fond d'écran…", Toast.LENGTH_SHORT).show()
+        ioExecutor.execute {
+            try {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+                var sample = 1
+                while (opts.outWidth / sample > 1280 || opts.outHeight / sample > 1920) sample *= 2
+                val decOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decOpts) }
+                    ?: throw IllegalStateException("Image illisible")
+
+                FileOutputStream(wallpaperFile()).use { out ->
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                }
+                cachedWallpaperBitmap = bmp
+                PrefsManager.setWallpaperEnabled(this, true)
+                PrefsManager.setEInkMode(this, PrefsManager.EINK_OFF)
+                mainHandler.post { applyThemeToUi() }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    Toast.makeText(this, "Erreur fond d'écran : ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun showGridSizePicker() {
+        val options = arrayOf(
+            "3 colonnes × 4 lignes (12 / page)",
+            "3 colonnes × 5 lignes (15 / page)",
+            "4 colonnes × 4 lignes (16 / page)",
+            "4 colonnes × 5 lignes (20 / page)",
+            "4 colonnes × 6 lignes (24 / page)",
+            "5 colonnes × 5 lignes (25 / page)",
+            "5 colonnes × 6 lignes (30 / page)"
+        )
+        val pairs = listOf(3 to 4, 3 to 5, 4 to 4, 4 to 5, 4 to 6, 5 to 5, 5 to 6)
+        val cur = PrefsManager.getAppGridCols(this) to PrefsManager.getAppGridRows(this)
+        val curIdx = pairs.indexOf(cur).coerceAtLeast(0)
+
+        AlertDialog.Builder(this)
+            .setTitle("Taille de la grille d'applications")
+            .setSingleChoiceItems(options, curIdx) { d, which ->
+                PrefsManager.setAppGridCols(this, pairs[which].first)
+                PrefsManager.setAppGridRows(this, pairs[which].second)
+                renderAppsList()
+                renderSettingsTexts()
+                d.dismiss()
+            }
+            .show()
+    }
+
+    private fun showIconPackPicker() {
+        val packs = IconPackManager.getInstalledIconPacks(this)
+        val labels = mutableListOf("Icônes système (par défaut)")
+        val pkgs = mutableListOf("")
+        for (p in packs) {
+            labels.add(p.label)
+            pkgs.add(p.packageName)
+        }
+        val curPkg = PrefsManager.getIconPackPackage(this)
+        val curIdx = pkgs.indexOf(curPkg).coerceAtLeast(0)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (packs.isEmpty()) "Packs d'icônes (aucun pack installé)" else "Choisir un pack d'icônes")
+            .setSingleChoiceItems(labels.toTypedArray(), curIdx) { d, which ->
+                PrefsManager.setIconPackPackage(this, pkgs[which])
+                d.dismiss()
+                Toast.makeText(this, "Application du pack d'icônes…", Toast.LENGTH_SHORT).show()
+                loadDeviceData()
+                renderSettingsTexts()
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun showHiddenAppsManager() {
+        if (allApps.isEmpty()) return
+        val hidden = PrefsManager.getHiddenApps(this).toMutableSet()
+        val labels = allApps.map { it.label + if (it.isWorkProfile) " [PRO]" else "" }.toTypedArray()
+        val checked = BooleanArray(allApps.size) { hidden.contains(allApps[it].uniqueKey()) }
+
+        AlertDialog.Builder(this)
+            .setTitle("Applications masquées (cocher pour cacher)")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                val key = allApps[which].uniqueKey()
+                if (isChecked) hidden.add(key) else hidden.remove(key)
+            }
+            .setPositiveButton("Enregistrer") { _, _ ->
+                PrefsManager.setHiddenApps(this, hidden)
+                renderAppsList()
+                renderSpringboard()
+                renderSettingsTexts()
+            }
+            .setNeutralButton("Tout réafficher") { _, _ ->
+                PrefsManager.setHiddenApps(this, emptySet())
+                renderAppsList()
+                renderSpringboard()
+                renderSettingsTexts()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun showSecondDotAppsPicker() {
+        if (allApps.isEmpty()) return
+        val selected = PrefsManager.getSecondDotApps(this).toMutableSet()
+        val labels = allApps.map { it.label + if (it.isWorkProfile) " [PRO]" else "" }.toTypedArray()
+        val checked = BooleanArray(allApps.size) { selected.contains(allApps[it].uniqueKey()) }
+
+        AlertDialog.Builder(this)
+            .setTitle("Raccourcis du 2e bouton (◆)")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                val key = allApps[which].uniqueKey()
+                if (isChecked) selected.add(key) else selected.remove(key)
+            }
+            .setPositiveButton("Enregistrer") { _, _ ->
+                PrefsManager.setSecondDotApps(this, selected)
+                renderAppsList()
+                renderSettingsTexts()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun showMusicAppPicker() {
+        val labels = mutableListOf("Détection automatique (Android)")
+        val pkgs = mutableListOf("")
+        for (a in allApps) {
+            labels.add(a.label)
+            pkgs.add(a.packageName)
+        }
+        val cur = PrefsManager.getMusicAppPackage(this)
+        val curIdx = pkgs.indexOf(cur).coerceAtLeast(0)
+
+        AlertDialog.Builder(this)
+            .setTitle("Application Lecteur de musique")
+            .setSingleChoiceItems(labels.toTypedArray(), curIdx) { d, which ->
+                PrefsManager.setMusicAppPackage(this, pkgs[which])
+                updateMusicShortcutLabel()
+                renderSettingsTexts()
+                d.dismiss()
+            }
+            .show()
+    }
+
+    private fun cycleEInkMode() {
+        val next = (PrefsManager.getEInkMode(this) + 1) % 3
+        setEInkMode(next)
+    }
+
+    private fun showEInkModePicker() {
+        val modes = arrayOf("Standard / Thème actif", "E-Ink Blanc (tout en blanc)", "E-Ink Noir (tout en noir)")
+        AlertDialog.Builder(this)
+            .setTitle("Mode d'affichage E-Ink")
+            .setSingleChoiceItems(modes, PrefsManager.getEInkMode(this)) { d, which ->
+                setEInkMode(which)
+                d.dismiss()
+            }
+            .show()
+    }
+
+    private fun setEInkMode(mode: Int) {
+        PrefsManager.setEInkMode(this, mode)
+        val monoApplied = EInkController.applySystemMonochrome(this, mode != PrefsManager.EINK_OFF)
+        applyThemeToUi()
+        val msg = when (mode) {
+            PrefsManager.EINK_WHITE -> if (monoApplied) "E-Ink Blanc + monochrome système" else "E-Ink Blanc activé"
+            PrefsManager.EINK_BLACK -> if (monoApplied) "E-Ink Noir + monochrome système" else "E-Ink Noir activé"
+            else -> "Mode standard / thème activé"
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
     private fun renderSettingsTexts() {
-        val einkMode = PrefsManager.getEInkMode(this)
-        val einkLabel = when (einkMode) {
-            PrefsManager.EINK_WHITE -> "E-Ink Blanc (tout en blanc)"
-            PrefsManager.EINK_BLACK -> "E-Ink Noir (tout en noir)"
-            else -> "Standard"
+        val themeName = PrefsManager.THEME_LABELS[PrefsManager.getThemePreset(this).coerceIn(0, PrefsManager.THEME_LABELS.lastIndex)]
+        val einkName = when (PrefsManager.getEInkMode(this)) {
+            PrefsManager.EINK_WHITE -> "E-Ink Blanc"
+            PrefsManager.EINK_BLACK -> "E-Ink Noir"
+            else -> "Désactivé (Thème actif)"
         }
-        val dark = PrefsManager.isDarkTheme(this)
-        val dotLeft = PrefsManager.isDotOnLeft(this)
-        val hasSys = EInkController.hasSystemSecureWrite(this)
+        val fontName = PrefsManager.FONT_LABELS[PrefsManager.getFontStyle(this).coerceIn(0, PrefsManager.FONT_LABELS.lastIndex)]
+        val sizeName = PrefsManager.TEXT_SIZE_LABELS[PrefsManager.getTextSizeIndex(this)]
+        val accentStr = formatColorLabel(PrefsManager.getCustomAccentColor(this))
+        val textStr = formatColorLabel(PrefsManager.getCustomTextColor(this))
+        val bgStr = formatColorLabel(PrefsManager.getCustomBgColor(this))
+        val wallStatus = if (PrefsManager.isWallpaperEnabled(this) && wallpaperFile().exists()) "Image active" else "Couleur unie"
+        val blurName = PrefsManager.BLUR_LABELS[PrefsManager.getWallpaperBlurLevel(this)]
 
-        btnSetEInkMax.text = "Mode E-Ink : $einkLabel"
-        btnSetFontStyle.text = "Police / Format : ${PrefsManager.FONT_LABELS[PrefsManager.getFontStyle(this)]}"
-        btnSetTextSize.text = "Taille du texte : ${PrefsManager.TEXT_SIZE_LABELS[PrefsManager.getTextSizeIndex(this)]}"
-        btnSetTheme.text = "Thème standard : ${if (dark) "Sombre" else "Clair"}"
-        btnSetDotSide.text = "Point Rouge : ${if (dotLeft) "À gauche" else "À droite"}"
+        btnSetTheme.text = "Thème visuel : $themeName"
+        btnSetEInkMax.text = "Mode E-Ink : $einkName"
+        btnSetFontStyle.text = "Police : $fontName"
+        btnSetTextSize.text = "Taille du texte : $sizeName"
+        btnSetFlatUi.text = "Style d'interface : ${if (PrefsManager.isFlatUi(this)) "Uniforme (sans contours)" else "Cartes encadrées"}"
+        btnSetCustomAccent.text = "Couleur d'accentuation : $accentStr"
+        btnSetCustomTextColor.text = "Couleur du texte : $textStr"
+        btnSetCustomBgColor.text = "Couleur de fond unie : $bgStr"
+        btnSetWallpaperImage.text = "Fond d'écran : $wallStatus"
+        btnSetWallpaperBlur.text = "Flou du fond d'écran : $blurName"
+        btnSetThemeAnim.text = "Effets de fond (Matrix / Cyberpunk) : ${if (PrefsManager.isThemeAnimEnabled(this)) "Activés" else "Désactivés (sobre)"}"
+
+        val layoutName = PrefsManager.APP_LAYOUT_LABELS[PrefsManager.getAppLayoutMode(this)]
+        val cols = PrefsManager.getAppGridCols(this)
+        val rows = PrefsManager.getAppGridRows(this)
+        val packPkg = PrefsManager.getIconPackPackage(this)
+        val packLabel = if (packPkg.isBlank()) "Système" else {
+            IconPackManager.getInstalledIconPacks(this).firstOrNull { it.packageName == packPkg }?.label ?: packPkg
+        }
+        val hiddenCount = PrefsManager.getHiddenApps(this).size
+        val secondCount = PrefsManager.getSecondDotApps(this).size
+        val musicPkg = PrefsManager.getMusicAppPackage(this)
+        val musicLabel = if (musicPkg.isBlank()) "Auto" else {
+            allApps.firstOrNull { it.packageName == musicPkg }?.label ?: musicPkg
+        }
+
+        btnSetAppLayout.text = "Affichage des applis : $layoutName"
+        btnSetGridSize.text = "Grille d'applis : ${cols} col. × ${rows} lig."
+        btnSetShowIcons.text = "Icônes des applis : ${if (PrefsManager.isShowAppIcons(this)) "Affichées" else "Masquées (texte seul)"}"
+        btnSetIconPack.text = "Pack d'icônes : $packLabel"
+        btnSetHiddenApps.text = "Applications masquées : $hiddenCount"
+        btnSetDotSide.text = "Bulle Rouge (●) : ${if (PrefsManager.isDotOnLeft(this)) "À gauche" else "À droite"}"
+        btnSetSecondDot.text = "2e bouton de raccourcis (◆) : ${if (PrefsManager.isSecondDotEnabled(this)) "Affiché" else "Masqué"}"
+        btnSetSecondDotApps.text = "Raccourcis du 2e bouton (◆) : $secondCount appli(s)"
+        btnSetMusicShortcut.text = "Raccourci Musique (Accueil) : ${if (PrefsManager.isShowMusicShortcut(this)) "Affiché" else "Masqué"}"
+        btnSetMusicApp.text = "Lecteur de musique : $musicLabel"
+
+        btnSetEpubMode.text = "Lecture EPUB : ${if (PrefsManager.isEpubPageMode(this)) "Par pages (sans scroll)" else "Défilement continu (Scroll)"}"
+        btnSetEpubVolumeKeys.text = "EPUB — Tourner les pages (Volume +/-) : ${if (PrefsManager.isEpubVolumeTurn(this)) "Activé" else "Désactivé"}"
         btnSetWeatherCity.text = "Ville Météo : ${PrefsManager.getWeatherCity(this)}"
-        btnSetZodiac.text = "Signe astrologique : ${DailyContent.ZODIAC_SIGNS[PrefsManager.getZodiacIndex(this)]}"
+        btnSetZodiac.text = "Signe Horoscope : ${DailyContent.ZODIAC_SIGNS[PrefsManager.getZodiacIndex(this)]}"
         btnSetShowWisdom.text = "Horoscope & Citation : ${if (PrefsManager.isShowWisdom(this)) "Affichés" else "Masqués"}"
-        btnSetSearchEngine.text = "Recherche web privée : ${PrefsManager.getSearchEngine(this)}"
+        btnSetSearchEngine.text = "Recherche web privée : ${PrefsManager.SEARCH_ENGINES[PrefsManager.getSearchEngine(this)]}"
 
-        tvEInkSystemHint.text = if (hasSys) {
+        tvEInkSystemHint.text = if (EInkController.hasSystemSecureWrite(this)) {
             "Permission monochrome système active : E-Ink Blanc ou Noir bascule aussi tout Android en niveaux de gris matériel."
         } else {
-            "Le bouton E-INK bascule entre Standard, E-Ink Blanc et E-Ink Noir. Pour étendre le monochrome à TOUTES les applis Android, exécutez une fois la commande ADB/Shizuku ci-dessous ou ouvrez Affichage / NXTPAPER."
+            "Astuce : exécutez la commande ADB/Shizuku ci-dessus une seule fois pour activer le monochrome matériel sur tout Android."
         }
     }
 
-    // ==================== VOLLA RED DOT (PURE TEXT — NO ICONS!) ====================
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupRedDotGesture() {
-        redDotScrim.setOnClickListener { closeRedDotMenu() }
-
-        btnRedDot.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    dotDownX = event.rawX
-                    dotDownY = event.rawY
-                    dotDragged = false
-                    hoveredMenuIdx = -1
-                    vibrateSoft()
-                    openRedDotMenu()
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dist = kotlin.math.hypot((event.rawX - dotDownX).toDouble(), (event.rawY - dotDownY).toDouble())
-                    if (dist > dp(16)) dotDragged = true
-                    if (dotDragged) updateRedDotHover(event.rawX, event.rawY)
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (dotDragged) {
-                        val idx = hoveredMenuIdx
-                        closeRedDotMenu()
-                        if (idx in redDotActions.indices) {
-                            vibrateSoft()
-                            redDotActions[idx].execute()
-                        }
-                    }
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    closeRedDotMenu()
-                    true
-                }
-                else -> false
-            }
-        }
+    private fun formatColorLabel(color: Int): String {
+        return if (color == 0) "Auto (thème)" else String.format("#%06X", 0xFFFFFF and color)
     }
 
-    private fun openRedDotMenu() {
-        // Pure text only — no small icons!
-        val actions = mutableListOf<QuickMenuAction>()
-        actions.add(QuickMenuAction("E-Ink Blanc") { setEInkMode(PrefsManager.EINK_WHITE) })
-        actions.add(QuickMenuAction("E-Ink Noir") { setEInkMode(PrefsManager.EINK_BLACK) })
-        actions.add(QuickMenuAction("Mode Standard") { setEInkMode(PrefsManager.EINK_OFF) })
-        actions.add(QuickMenuAction("Téléphone") { dialNumber("") })
-        actions.add(QuickMenuAction("Messages") { sendSms("", "") })
-        actions.add(QuickMenuAction("Appareil photo") {
-            try { startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) } catch (_: Exception) {}
-        })
-        actions.add(QuickMenuAction("Nouvelle note") {
-            showTab(1)
-            activeCollSub = 1
-            renderCollections()
-            etCollInput.requestFocus()
-        })
-        actions.add(QuickMenuAction("Lire mes EPUB") { showTab(3) })
-
-        val appByKey = allApps.associateBy { it.uniqueKey() }
-        for (key in PrefsManager.getPinnedApps(this)) {
-            val app = appByKey[key] ?: continue
-            actions.add(QuickMenuAction(app.label) { AppRepository.launchApp(this, app) })
-        }
-
-        redDotActions = actions
-        llRedDotMenu.removeAllViews()
-        redDotItemViews.clear()
-
-        llRedDotMenu.background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(palette.bg)
-            setStroke(palette.strokeWidthPx, palette.border)
-        }
-
-        val leftSide = PrefsManager.isDotOnLeft(this)
-        val lpMenu = llRedDotMenu.layoutParams as FrameLayout.LayoutParams
-        lpMenu.gravity = Gravity.BOTTOM or (if (leftSide) Gravity.START else Gravity.END)
-        llRedDotMenu.layoutParams = lpMenu
-
-        actions.forEachIndexed { idx, act ->
-            val tv = TextView(this).apply {
-                text = act.label
-                typeface = palette.typefaceBold
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f * palette.fontScale)
-                setTextColor(palette.textPrimary)
-                setPadding(dp(16), dp(11), dp(16), dp(11))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(10).toFloat()
-                    setColor(palette.surface)
-                    if (palette.isEInkMax) setStroke(palette.strokeWidthPx, palette.border)
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    if (idx < actions.size - 1) bottomMargin = dp(6)
-                }
-                setOnClickListener {
-                    closeRedDotMenu()
-                    act.execute()
-                }
-            }
-            redDotItemViews.add(tv)
-            llRedDotMenu.addView(tv)
-        }
-
-        redDotScrim.setBackgroundColor(palette.scrim)
-        redDotScrim.visibility = View.VISIBLE
-    }
-
-    private fun updateRedDotHover(rawX: Float, rawY: Float) {
-        var found = -1
-        val loc = IntArray(2)
-        for (i in redDotItemViews.indices) {
-            val v = redDotItemViews[i]
-            v.getLocationOnScreen(loc)
-            if (rawX >= loc[0] - dp(20) && rawX <= loc[0] + v.width + dp(20) &&
-                rawY >= loc[1] && rawY <= loc[1] + v.height
-            ) {
-                found = i
-                break
-            }
-        }
-        if (found != hoveredMenuIdx) {
-            hoveredMenuIdx = found
-            if (found != -1) vibrateSoft()
-            for (i in redDotItemViews.indices) {
-                val tv = redDotItemViews[i]
-                val sel = i == hoveredMenuIdx
-                tv.setTextColor(if (sel) palette.accentText else palette.textPrimary)
-                tv.background = GradientDrawable().apply {
-                    cornerRadius = dp(10).toFloat()
-                    setColor(if (sel) palette.accent else palette.surface)
-                    if (palette.isEInkMax) setStroke(palette.strokeWidthPx, palette.border)
-                }
-            }
-        }
-    }
-
-    private fun closeRedDotMenu() {
-        redDotScrim.visibility = View.GONE
-        hoveredMenuIdx = -1
-    }
-
-    // ==================== THEME, TYPOGRAPHY & E-INK STYLING ====================
-    private fun styleText(tv: TextView, baseSp: Float, bold: Boolean = false, color: Int = palette.textPrimary) {
-        tv.typeface = if (bold) palette.typefaceBold else palette.typeface
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSp * palette.fontScale)
-        tv.setTextColor(color)
-    }
+    // ==================== THEME & BACKGROUND RENDERING ====================
 
     private fun applyThemeToUi() {
         palette = EInkController.buildPalette(this)
-        rootContainer.setBackgroundColor(palette.bg)
-        bottomDivider.setBackgroundColor(palette.border)
-        bottomDockBar.setBackgroundColor(palette.bg)
+        enableImmersiveFullscreen()
+        applyBackgroundLayers()
+        reorderBottomDock()
 
-        // Header: Clock, Date, Weather
-        styleText(tvClock, 48f, bold = false, color = palette.textPrimary)
-        styleText(tvDate, 14f, bold = true, color = palette.textSecondary)
-        styleBox(weatherBox, 14)
-        tvWeatherIcon.setTextColor(palette.textPrimary)
-        styleText(tvWeatherTemp, 14.5f, bold = true, color = palette.textPrimary)
-        styleText(tvWeatherCity, 10.5f, bold = false, color = palette.textMuted)
+        val flat = palette.flatUi
 
-        // Daily Wisdom Card
-        styleBox(dailyWisdomCard, 14)
-        styleText(tvHoroscopeSign, 11f, bold = true, color = palette.accentText)
-        tvHoroscopeSign.background = GradientDrawable().apply {
-            cornerRadius = dp(10).toFloat()
-            setColor(palette.accent)
+        // Header & Weather (NO border around weather!)
+        styleText(tvClock, 46f, true, palette.textPrimary)
+        styleText(tvDate, 14f, false, palette.textSecondary)
+        weatherBox.background = null
+        styleText(tvWeatherIcon, 22f, false, palette.accent)
+        styleText(tvWeatherTemp, 22f, true, palette.textPrimary)
+        styleText(tvWeatherCity, 12f, false, palette.textSecondary)
+
+        // Music bar (clean & uniform)
+        if (flat) {
+            musicShortcutBar.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(ColorUtils.setAlphaComponent(palette.surface, if (PrefsManager.isWallpaperEnabled(this@MainActivity)) 115 else 190))
+            }
+        } else {
+            styleBox(musicShortcutBar, palette.surface, true, 10f)
         }
-        styleText(tvHoroscopeHeader, 10f, bold = true, color = palette.textMuted)
-        styleText(tvHoroscopePreview, 12.5f, bold = false, color = palette.textPrimary)
-        wisdomDivider.setBackgroundColor(palette.border)
-        styleText(tvQuoteText, 12.5f, bold = false, color = palette.textPrimary)
-        styleText(tvQuoteAuthor, 11f, bold = true, color = palette.textMuted)
+        styleText(btnMusicOpen, 14f, true, palette.textPrimary)
+        styleText(btnMusicPrev, 15f, false, palette.accent)
+        styleText(btnMusicPlayPause, 16f, true, palette.accent)
+        styleText(btnMusicNext, 15f, false, palette.accent)
+        updateMusicShortcutLabel()
 
-        styleText(tvSpringboardSection, 10.5f, bold = true, color = palette.textMuted)
-
-        styleBox(springboardBox, 16)
-        styleText(etSpringboard, 14.5f, bold = false, color = palette.textPrimary)
-        etSpringboard.setHintTextColor(palette.textMuted)
-        btnClearSpringboard.setTextColor(palette.textSecondary)
-
-        styleBox(appSearchBox, 12)
-        styleText(etAppFilter, 14f, bold = false, color = palette.textPrimary)
-        etAppFilter.setHintTextColor(palette.textMuted)
-        btnClearAppFilter.setTextColor(palette.textSecondary)
-        styleText(btnAppAlphaJump, 12.5f, bold = true, color = palette.accentText)
-        btnAppAlphaJump.background = GradientDrawable().apply {
-            cornerRadius = dp(12).toFloat()
-            setColor(palette.accent)
+        // Wisdom Card
+        if (flat) {
+            dailyWisdomCard.background = null
+        } else {
+            styleBox(dailyWisdomCard, palette.surface, true, 12f)
         }
+        styleText(tvQuoteText, 13f, false, palette.textPrimary)
+        styleText(tvQuoteAuthor, 11f, false, palette.textSecondary)
+        wisdomDivider.setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, if (flat) 95 else 255))
+        styleText(tvHoroscopeHeader, 10f, true, palette.accent)
+        styleText(tvHoroscopeSign, 11f, true, palette.textPrimary)
+        styleText(tvHoroscopePreview, 12f, false, palette.textSecondary)
 
-        styleBox(etCollInput, 12)
-        styleText(etCollInput, 14f, bold = false, color = palette.textPrimary)
-        etCollInput.setHintTextColor(palette.textMuted)
-        styleText(btnCollAdd, 12.5f, bold = true, color = palette.accentText)
-        btnCollAdd.background = GradientDrawable().apply {
-            cornerRadius = dp(12).toFloat()
-            setColor(palette.accent)
-        }
-        styleBox(btnCollHelper, 12)
-        styleText(btnCollHelper, 12.5f, bold = true, color = palette.textPrimary)
+        // Springboard
+        styleText(tvSpringboardSection, 11f, true, palette.textMuted)
+        styleBox(springboardBox, palette.surface, !flat, 12f)
+        styleEditText(etSpringboard)
+        styleText(btnClearSpringboard, 15f, true, palette.textSecondary)
 
-        // EPUB Library & Reader styling
-        styleText(tvBooksHeader, 11f, bold = true, color = palette.textMuted)
-        styleText(tvBooksEmpty, 13.5f, bold = false, color = palette.textMuted)
-        styleText(btnImportEpub, 14f, bold = true, color = palette.accentText)
-        btnImportEpub.background = GradientDrawable().apply {
-            cornerRadius = dp(12).toFloat()
-            setColor(palette.accent)
-        }
-        styleBox(btnBackToLibrary, 10)
-        styleText(btnBackToLibrary, 12f, bold = true, color = palette.textPrimary)
-        styleText(tvReaderTitle, 13.5f, bold = true, color = palette.textPrimary)
-        styleBox(btnReaderChapters, 10)
-        styleText(btnReaderChapters, 12f, bold = true, color = palette.textPrimary)
+        // Apps search
+        styleBox(appSearchBox, palette.surface, !flat, 12f)
+        styleEditText(etAppFilter)
+        styleText(btnClearAppFilter, 15f, true, palette.textSecondary)
+
+        // Collections
+        styleBox(collInputBar, palette.surface, !flat, 12f)
+        styleEditText(etCollInput)
+        styleBox(btnCollAdd, palette.accent, false, 10f)
+        styleText(btnCollAdd, 13f, true, palette.accentText)
+
+        // Contacts page
+        styleBox(btnContactsBack, palette.surface, !flat, 10f)
+        styleText(btnContactsBack, 13f, true, palette.accent)
+        styleText(tvContactsTitle, 12f, true, palette.textPrimary)
+        styleBox(btnContactsAlphaJump, palette.surface, !flat, 10f)
+        styleText(btnContactsAlphaJump, 12f, true, palette.accent)
+        styleBox(contactSearchBox, palette.surface, !flat, 12f)
+        styleEditText(etContactFilter)
+        styleText(btnClearContactFilter, 15f, true, palette.textSecondary)
+
+        // Books & Reader
+        styleText(tvBooksHeader, 11f, true, palette.textMuted)
+        styleText(tvBooksEmpty, 14f, false, palette.textSecondary)
+        styleBox(btnImportEpub, palette.accent, false, 12f)
+        styleText(btnImportEpub, 14f, true, palette.accentText)
+
+        styleBox(btnBackToLibrary, palette.surface, !flat, 10f)
+        styleText(btnBackToLibrary, 13f, true, palette.textPrimary)
+        styleText(tvReaderTitle, 14f, true, palette.textPrimary)
+        styleBox(btnReaderModeToggle, palette.surface, !flat, 10f)
+        styleText(btnReaderModeToggle, 12f, true, palette.accent)
+        styleBox(btnReaderChapters, palette.surface, !flat, 10f)
+        styleText(btnReaderChapters, 12f, true, palette.accent)
         readerDivider.setBackgroundColor(palette.border)
 
-        styleBox(ttsControlBar, 14)
-        for (b in listOf(btnTtsPrev, btnTtsNext, btnTtsSpeed, btnTtsVoice, btnChapterPrev, btnChapterNext)) {
-            styleBox(b, 10)
-            styleText(b, 12f, bold = true, color = palette.textPrimary)
-        }
-        styleText(btnTtsPlayPause, 12.5f, bold = true, color = palette.accentText)
-        btnTtsPlayPause.background = GradientDrawable().apply {
-            cornerRadius = dp(10).toFloat()
-            setColor(palette.accent)
-        }
-        styleText(tvChapterProgress, 11.5f, bold = false, color = palette.textMuted)
+        styleBox(btnChapterPrev, palette.surface, !flat, 10f)
+        styleText(btnChapterPrev, 12f, true, palette.textPrimary)
+        styleText(tvChapterProgress, 12f, false, palette.textSecondary)
+        styleBox(btnChapterNext, palette.surface, !flat, 10f)
+        styleText(btnChapterNext, 12f, true, palette.textPrimary)
 
-        // Bottom dock reorder if Red Dot on left
-        reorderBottomDock(PrefsManager.isDotOnLeft(this))
+        styleBox(ttsControlBar, palette.surface, !flat, 12f)
+        styleText(btnTtsPrev, 16f, true, palette.textPrimary)
+        styleBox(btnTtsPlayPause, palette.accent, false, 10f)
+        styleText(btnTtsPlayPause, 13f, true, palette.accentText)
+        styleText(btnTtsNext, 16f, true, palette.textPrimary)
+        styleText(btnTtsSpeed, 12f, true, palette.accent)
+        styleText(btnTtsVoice, 12f, true, palette.accent)
 
-        btnEInkSwitch.text = when (palette.einkMode) {
-            PrefsManager.EINK_WHITE -> "BLANC"
-            PrefsManager.EINK_BLACK -> "NOIR"
-            else -> "E-INK"
+        // Settings buttons
+        val settingHeaders = listOf(tvSetTitle, tvSetAppsHeader, tvSetReadingHeader, tvSetSystemHeader)
+        settingHeaders.forEach { styleText(it, 11f, true, palette.accent) }
+
+        val settingBtns = listOf(
+            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi,
+            btnSetCustomAccent, btnSetCustomTextColor, btnSetCustomBgColor,
+            btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim,
+            btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
+            btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
+            btnSetMusicShortcut, btnSetMusicApp,
+            btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac,
+            btnSetShowWisdom, btnSetSearchEngine,
+            btnSetDefaultHome, btnOpenUsagePerm, btnOpenDisplaySettings,
+            btnOpenTtsSettings, btnCopyAdbEInk
+        )
+        for (b in settingBtns) {
+            styleBox(b, palette.surface, !flat, 10f)
+            styleText(b, 14f, false, palette.textPrimary)
         }
-        val einkActive = palette.isEInkMax
+        styleText(tvEInkSystemHint, 12f, false, palette.textSecondary)
+
+        // Bottom Dock
+        bottomDivider.setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, if (flat) 110 else 255))
+        bottomDockBar.setBackgroundColor(
+            if (PrefsManager.isWallpaperEnabled(this) && !palette.isEInkMax) {
+                ColorUtils.setAlphaComponent(palette.bg, 210)
+            } else {
+                palette.bg
+            }
+        )
+        styleBox(btnEInkSwitch, if (palette.isEInkMax) palette.accent else palette.surface, !flat, 8f)
+        btnEInkSwitch.setTextColor(if (palette.isEInkMax) palette.accentText else palette.textPrimary)
         btnEInkSwitch.typeface = palette.typefaceBold
-        btnEInkSwitch.setTextColor(if (einkActive) palette.accentText else palette.textPrimary)
-        btnEInkSwitch.background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(if (einkActive) palette.accent else palette.surface)
-            setStroke(palette.strokeWidthPx, if (einkActive) palette.accent else palette.border)
-        }
 
-        btnRedDot.setTextColor(palette.accentText)
-        btnRedDot.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(palette.accent)
-        }
+        btnRedDot.setTextColor(palette.accent)
+        btnSecondDot.setTextColor(palette.secondAccent)
 
-        // Settings cards
-        styleText(tvSetTitle, 11.5f, bold = true, color = palette.textMuted)
-        styleText(tvSetSystemHeader, 11.5f, bold = true, color = palette.textMuted)
-        styleBox(tvEInkSystemHint, 12)
-        styleText(tvEInkSystemHint, 12f, bold = false, color = palette.textSecondary)
-        for (btn in listOf(
-            btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetTheme,
-            btnSetDotSide, btnSetWeatherCity, btnSetZodiac, btnSetShowWisdom,
-            btnSetSearchEngine, btnOpenTtsSettings, btnCopyAdbEInk,
-            btnOpenDisplaySettings, btnOpenUsagePerm, btnSetDefaultHome
-        )) {
-            styleBox(btn, 12)
-            styleText(btn, 13.5f, bold = false, color = palette.textPrimary)
-        }
-
-        updateTabStyles()
-        updateCollectionSubTabs()
-        updateAppFilterChips()
+        // Refresh visible lists
         renderSettingsTexts()
+        updateTabStyles()
         renderSpringboard()
-        if (activeTab == 1) renderCollections()
-        if (activeTab == 2) renderAppsList()
-        if (activeTab == 3) renderBooksTab()
+        renderAppsList()
+        renderCollections()
+        if (activeTab == TAB_CONTACTS) renderContactsList()
+        renderBooksTab()
     }
 
-    private fun reorderBottomDock(dotLeft: Boolean) {
-        val currentFirstIsDot = bottomDockBar.getChildAt(0) == btnRedDot
-        if (currentFirstIsDot == dotLeft) return
-        bottomDockBar.removeAllViews()
-        if (dotLeft) {
-            bottomDockBar.addView(btnRedDot)
-            bottomDockBar.addView(btnEInkSwitch)
-            bottomDockBar.addView(tabSpringboard)
-            bottomDockBar.addView(tabCollections)
-            bottomDockBar.addView(tabApps)
-            bottomDockBar.addView(tabBooks)
-            bottomDockBar.addView(tabSettings)
+    private fun applyBackgroundLayers() {
+        rootContainer.setBackgroundColor(palette.bg)
+        window.statusBarColor = palette.bg
+        window.navigationBarColor = palette.bg
+
+        val eink = palette.isEInkMax
+        val useWallpaper = !eink && PrefsManager.isWallpaperEnabled(this) && wallpaperFile().exists()
+        val animEnabled = !eink && !useWallpaper && PrefsManager.isThemeAnimEnabled(this)
+
+        // 1. Matrix / Cyberpunk animated backgrounds
+        if (animEnabled && palette.themePreset == PrefsManager.THEME_MATRIX) {
+            matrixRainView.visibility = View.VISIBLE
+            matrixRainView.setActive(true)
         } else {
-            bottomDockBar.addView(tabSpringboard)
-            bottomDockBar.addView(tabCollections)
-            bottomDockBar.addView(tabApps)
-            bottomDockBar.addView(tabBooks)
-            bottomDockBar.addView(tabSettings)
-            bottomDockBar.addView(btnEInkSwitch)
-            bottomDockBar.addView(btnRedDot)
+            matrixRainView.setActive(false)
+            matrixRainView.visibility = View.GONE
         }
-    }
 
-    private fun styleBox(v: View, radiusDp: Int) {
-        v.background = GradientDrawable().apply {
-            cornerRadius = dp(radiusDp).toFloat()
-            setColor(palette.surface)
-            setStroke(palette.strokeWidthPx, palette.border)
+        cyberpunkBgView.visibility = if (animEnabled && palette.themePreset == PrefsManager.THEME_CYBERPUNK) {
+            View.VISIBLE
+        } else {
+            View.GONE
         }
-    }
 
-    private fun updateTabStyles() {
-        val tabs = listOf(tabSpringboard, tabCollections, tabApps, tabBooks, tabSettings)
-        tabs.forEachIndexed { idx, tv ->
-            val sel = idx == activeTab
-            tv.typeface = if (sel) palette.typefaceBold else palette.typeface
-            tv.setTextColor(if (sel) palette.accentText else palette.textMuted)
-            tv.background = if (sel) {
-                GradientDrawable().apply {
-                    cornerRadius = dp(10).toFloat()
-                    setColor(palette.accent)
+        // 2. Wallpaper + Blur effect
+        if (useWallpaper) {
+            val bmp = cachedWallpaperBitmap ?: try {
+                BitmapFactory.decodeFile(wallpaperFile().absolutePath).also { cachedWallpaperBitmap = it }
+            } catch (_: Exception) { null }
+
+            if (bmp != null) {
+                ivWallpaper.visibility = View.VISIBLE
+                vWallpaperScrim.visibility = View.VISIBLE
+                val scrimColor = if (palette.isDark) Color.parseColor("#88000000") else Color.parseColor("#88FFFFFF")
+                vWallpaperScrim.setBackgroundColor(scrimColor)
+
+                val blurLevel = PrefsManager.getWallpaperBlurLevel(this)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    ivWallpaper.setImageBitmap(bmp)
+                    val radius = when (blurLevel) {
+                        1 -> 12f
+                        2 -> 28f
+                        3 -> 55f
+                        else -> 0f
+                    }
+                    if (radius > 0f) {
+                        ivWallpaper.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
+                    } else {
+                        ivWallpaper.setRenderEffect(null)
+                    }
+                } else {
+                    val radius = when (blurLevel) {
+                        1 -> 8
+                        2 -> 18
+                        3 -> 32
+                        else -> 0
+                    }
+                    if (radius > 0) {
+                        ioExecutor.execute {
+                            val blurred = StackBlurHelper.fastBlur(bmp, radius)
+                            mainHandler.post { ivWallpaper.setImageBitmap(blurred) }
+                        }
+                    } else {
+                        ivWallpaper.setImageBitmap(bmp)
+                    }
                 }
-            } else null
+            } else {
+                ivWallpaper.visibility = View.GONE
+                vWallpaperScrim.visibility = View.GONE
+            }
+        } else {
+            ivWallpaper.visibility = View.GONE
+            vWallpaperScrim.visibility = View.GONE
         }
     }
 
-    private fun updateCollectionSubTabs() {
-        val subs = listOf(subContacts, subNotes, subNews)
-        subs.forEachIndexed { idx, tv ->
-            val sel = idx == activeCollSub
-            styleText(tv, 12.5f, bold = true, color = if (sel) palette.accentText else palette.textPrimary)
-            tv.background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(if (sel) palette.accent else palette.surface)
-                setStroke(palette.strokeWidthPx, if (sel) palette.accent else palette.border)
+    // ==================== ALPHABET JUMP OVERLAY ====================
+
+    private fun setupAlphabetOverlay() {
+        btnCloseAlpha.setOnClickListener { overlayAlphabetGrid.visibility = View.GONE }
+        overlayAlphabetGrid.setOnClickListener { overlayAlphabetGrid.visibility = View.GONE }
+    }
+
+    private fun showAlphabetJumpGrid(title: String, availableLetters: Set<String>, onSelect: (String) -> Unit) {
+        overlayAlphabetGrid.setBackgroundColor(palette.scrim)
+        styleText(tvAlphaTitle, 13f, true, palette.accent)
+        tvAlphaTitle.text = title
+        styleBox(btnCloseAlpha, palette.surface, !palette.flatUi, 10f)
+        styleText(btnCloseAlpha, 13f, true, palette.textPrimary)
+
+        gridAlphaTiles.removeAllViews()
+        for (letter in AlphabetHelper.ALL_LETTERS) {
+            val enabled = availableLetters.contains(letter)
+            val tile = TextView(this).apply {
+                text = letter
+                gravity = Gravity.CENTER
+                typeface = palette.typefaceBold
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f * palette.fontScale)
+                setTextColor(if (enabled) palette.accentText else palette.textMuted)
+                val bgCol = if (enabled) palette.accent else palette.surface
+                styleBox(this, bgCol, !enabled && !palette.flatUi, 10f)
+                alpha = if (enabled) 1f else 0.35f
+                val lp = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = dp(48)
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
+                }
+                layoutParams = lp
+                isEnabled = enabled
+                setOnClickListener {
+                    overlayAlphabetGrid.visibility = View.GONE
+                    onSelect(letter)
+                }
+            }
+            gridAlphaTiles.addView(tile)
+        }
+        overlayAlphabetGrid.visibility = View.VISIBLE
+    }
+
+    // ==================== HELPERS & SYSTEM INTENTS ====================
+
+    private fun styleBox(view: View, fillColor: Int, bordered: Boolean, radiusDp: Float, borderOverride: Int? = null) {
+        view.background = GradientDrawable().apply {
+            cornerRadius = dp(radiusDp.toInt()).toFloat()
+            setColor(fillColor)
+            if (bordered) {
+                val stroke = palette.strokeWidthPx.coerceAtLeast(dp(1))
+                setStroke(stroke, borderOverride ?: palette.border)
             }
         }
     }
 
-    private fun updateAppFilterChips() {
-        val chips = listOf(chipAppAll, chipAppFreq, chipAppPersonal, chipAppWork)
-        chips.forEachIndexed { idx, tv ->
-            val sel = idx == activeAppFilterMode
-            styleText(tv, 11.5f, bold = true, color = if (sel) palette.accentText else palette.textPrimary)
-            tv.background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(if (sel) palette.accent else palette.surface)
-                setStroke(palette.strokeWidthPx, if (sel) palette.accent else palette.border)
+    private fun styleText(tv: TextView, baseSp: Float, bold: Boolean, color: Int) {
+        tv.typeface = if (bold) palette.typefaceBold else palette.typeface
+        tv.setTextColor(color)
+        tv.letterSpacing = palette.letterSpacingExtra
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSp * palette.fontScale)
+    }
+
+    private fun styleEditText(et: EditText) {
+        et.typeface = palette.typeface
+        et.setTextColor(palette.textPrimary)
+        et.setHintTextColor(palette.textMuted)
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * palette.fontScale)
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun vibrateSoft() {
+        try {
+            val vib = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+            vib.vibrate(VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE))
+        } catch (_: Exception) {}
+    }
+
+    private fun dialNumber(phone: String) {
+        try { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) } catch (_: Exception) {}
+    }
+
+    private fun sendSms(phone: String, body: String) {
+        try {
+            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone")).apply {
+                if (body.isNotBlank()) putExtra("sms_body", body)
             }
-        }
-    }
-
-    // ==================== SYSTEM INTENTS & HELPERS ====================
-    private fun updateClock() {
-        val now = Date()
-        tvClock.text = SimpleDateFormat("HH:mm", Locale.FRANCE).format(now)
-        tvDate.text = SimpleDateFormat("EEEE d MMMM", Locale.FRANCE)
-            .format(now)
-            .replaceFirstChar { it.uppercase() }
-    }
-
-    private fun dialNumber(num: String) {
-        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num"))
-        try { startActivity(intent) } catch (_: Exception) {}
-    }
-
-    private fun sendSms(num: String, body: String) {
-        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$num")).apply {
-            if (body.isNotEmpty()) putExtra("sms_body", body)
-        }
-        try { startActivity(intent) } catch (_: Exception) {}
+            startActivity(intent)
+        } catch (_: Exception) {}
     }
 
     private fun openUrl(url: String) {
@@ -2110,32 +2894,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openDisplaySettings() {
-        try { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) } catch (_: Exception) {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_CONTACTS && ContactsRepository.hasPermission(this)) {
-            contacts = ContactsRepository.loadContacts(this)
-            renderCollections()
-            renderSpringboard()
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun vibrateSoft() {
+    private fun openClockApp() {
         try {
-            val vib = getSystemService(VIBRATOR_SERVICE) as? Vibrator ?: return
-            vib.vibrate(VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE))
-        } catch (_: Exception) {}
+            startActivity(Intent("android.intent.action.SHOW_ALARMS"))
+        } catch (_: Exception) {
+            val clock = allApps.firstOrNull { it.packageName.contains("deskclock") || it.label.contains("Horloge", true) }
+            if (clock != null) AppRepository.launchApp(this, clock)
+            else Toast.makeText(this, "Application Horloge introuvable", Toast.LENGTH_SHORT).show()
+        }
     }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun openCalendarApp() {
+        try {
+            val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_APP_CALENDAR) }
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Application Agenda introuvable", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openDisplaySettings() {
+        try { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) } catch (_: Exception) {}
+    }
+
+    private fun openTtsSystemSettings() {
+        try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (_: Exception) {
+            try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) {}
+        }
+    }
 }

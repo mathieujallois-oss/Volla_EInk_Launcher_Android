@@ -3,9 +3,9 @@
     android:id="@+id/appRowRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="6dp"
-    android:orientation="horizontal"
+    android:layout_marginBottom="4dp"
     android:gravity="center_vertical"
+    android:orientation="horizontal"
     android:paddingHorizontal="12dp"
     android:paddingVertical="10dp">
 
@@ -13,24 +13,22 @@
         android:id="@+id/ivAppIcon"
         android:layout_width="34dp"
         android:layout_height="34dp"
-        android:scaleType="fitCenter"
-        android:layout_marginEnd="12dp" />
+        android:layout_marginEnd="12dp"
+        android:scaleType="fitCenter" />
 
     <TextView
         android:id="@+id/tvAppName"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:maxLines="1"
         android:ellipsize="end"
-        android:textSize="15sp" />
+        android:maxLines="1"
+        android:textSize="16sp" />
 
     <TextView
         android:id="@+id/tvAppTag"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="2dp"
-        android:textSize="10sp"
+        android:textSize="11sp"
         android:visibility="gone" />
 </LinearLayout>

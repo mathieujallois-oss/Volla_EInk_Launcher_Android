@@ -1,6 +1,27 @@
-# Springboard v3 — Launcher Volla OS + Windows Phone Jump List + Lecteur EPUB Audio Google
+# Volla E-Ink Launcher v4.0 (Springboard E-Ink)
 
-- **Accueil** : applications dernièrement ouvertes en accès direct, horloge (→ Horloge), date (→ Agenda), météo en direct, horoscope du jour & citation célèbre en français, et champ Springboard en bas.
-- **Navigation style Windows Phone** : lettres carrées cliquables (`#`, `A`–`Z`) + grille de saut rapide pour les **Applications** et les **Contacts**.
-- **Menu Point Rouge 100 % texte** (sans icônes) + choix de la **police** (Sans-serif, Serif, Light, Monospace) et de la **taille de texte** (88% à 130%).
-- **Onglet Livres (EPUB + Audio Google TTS)** : import de fichiers `.epub`, lecture visuelle E-Ink et lecture vocale continue paragraphe par paragraphe avec la voix Google (vitesse, choix de voix, chapitres, sauvegarde automatique de position).
+## Nouveautés de la version 4.0
+- **Contacts dans la Bulle Rouge (`●`)** : l'onglet *Contacts* a été retiré de *Collections* (qui ne conserve que *Notes* et *Actualités*) et déplacé dans le menu rapide de la Bulle Rouge (`●`). Le raccourci `@nom` reste actif sur le Springboard.
+- **Lecteur EPUB : boutons Volume +/- & choix Pages / Scroll** :
+  - Découpage automatique par pages adaptées à l'écran (`Pages`) ou défilement continu (`Scroll`), commutable à la volée dans le lecteur ou dans les *Paramètres*.
+  - Navigation matérielle avec **Volume -** (page suivante) et **Volume +** (page précédente) activable en option, plus zones tactiles gauche/droite.
+  - Synthèse vocale Google (TTS) synchronisée avec les pages.
+- **Applications : texte seul, masquage, packs d'icônes, grilles & pages** :
+  - Mode **Sans icônes (texte seul)** activable en un clic.
+  - **Masquage d'applications** via appui long sur une appli ou depuis *Paramètres > Applications masquées*.
+  - Support des **packs d'icônes** Android tiers (ADW / Nova / Apex / Go).
+  - 3 modes d'affichage : **Liste verticale A–Z**, **Grille en colonnes (Scroll)**, et **Grille paginée horizontale (Pages)** réglable de 3×4 à 5×6.
+- **2e bouton de raccourcis optionnel (`◆`)** : activable/désactivable dans les paramètres, avec sélection libre de vos applications favorites.
+- **Raccourci Lecteur de musique sur l'écran d'accueil** : accès direct à votre lecteur musical + boutons `⏮ ⏯ ⏭` universels.
+- **Interface uniformisée & personnalisation complète** :
+  - Style **Sans contours (uniforme)** par défaut (suppression du cadre autour de la météo et des blocs).
+  - Couleurs libres (accentuation, texte, fond uni) par préréglages ou code `#RRGGBB`.
+  - **Fond d'écran image** avec niveau de **flou réglable** (`Aucun / Léger / Moyen / Fort`) ou couleur unie.
+- **Thèmes Matrix & Cyberpunk + polices assorties** :
+  - *Sobre Clair*, *Sobre Sombre*, *Matrix (Terminal Vert + pluie numérique désactivable)*, *Cyberpunk (Néon + grille synthwave)* et *Personnalisé*.
+  - Polices *Moderne*, *Serif*, *Monospace*, *Matrix (Terminal / Code)* et *Cyberpunk (Futuriste)*.
+
+## Compiler l'APK sur GitHub (sans PC)
+1. Créez ou ouvrez votre dépôt GitHub et importez tous les fichiers contenus dans cette archive (en conservant bien le dossier `.github/workflows/build.yml`).
+2. Allez dans l'onglet **Actions** de votre dépôt : le workflow **Build Volla E-Ink Launcher v4.0 APK** démarre automatiquement (ou cliquez sur **Run workflow**).
+3. Une fois terminé (environ 2 minutes), téléchargez l'artefact **`Volla-EInk-Launcher-v4.0-APK`** et installez `app-debug.apk`.

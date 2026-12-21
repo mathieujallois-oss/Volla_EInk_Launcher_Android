@@ -3,28 +3,29 @@
     android:id="@+id/actionRowRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="7dp"
-    android:orientation="horizontal"
+    android:layout_marginBottom="6dp"
     android:gravity="center_vertical"
-    android:paddingHorizontal="14dp"
+    android:orientation="horizontal"
+    android:paddingHorizontal="12dp"
     android:paddingVertical="10dp">
 
     <ImageView
         android:id="@+id/ivActionIcon"
-        android:layout_width="30dp"
-        android:layout_height="30dp"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginEnd="12dp"
         android:scaleType="fitCenter"
-        android:layout_marginEnd="10dp"
         android:visibility="gone" />
 
     <TextView
         android:id="@+id/tvActionGlyph"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginEnd="12dp"
         android:gravity="center"
-        android:text="→"
-        android:textSize="15sp"
-        android:layout_marginEnd="10dp" />
+        android:textSize="17sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -36,17 +37,26 @@
             android:id="@+id/tvActionTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:maxLines="1"
             android:ellipsize="end"
-            android:textSize="14.5sp" />
+            android:maxLines="1"
+            android:textSize="15sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvActionSub"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:maxLines="1"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
-            android:textSize="11.5sp" />
+            android:maxLines="1"
+            android:textSize="12sp"
+            android:visibility="gone" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvActionArrow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="→"
+        android:textSize="15sp" />
 </LinearLayout>

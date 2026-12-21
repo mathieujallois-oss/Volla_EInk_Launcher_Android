@@ -1,7 +1,6 @@
 package com.volla.einklauncher
 
 import android.content.ComponentName
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.UserHandle
 
@@ -12,29 +11,55 @@ data class AppItem(
     val userHandle: UserHandle,
     val userSerial: Long,
     val isWorkProfile: Boolean,
-    val icon: Drawable
+    val icon: Drawable?
 ) {
-    fun uniqueKey(): String = "$packageName|${componentName.className}|$userSerial"
+    fun uniqueKey(): String = "$packageName/${componentName.className}#$userSerial"
+}
+
+sealed class AppListRow {
+    data class LetterHeader(val letter: String) : AppListRow()
+    data class AppEntry(val app: AppItem) : AppListRow()
+}
+
+sealed class CollectionListRow {
+    data class LetterHeader(val letter: String) : CollectionListRow()
+    data class Item(
+        val title: String,
+        val subtitle: String? = null,
+        val action1Label: String? = null,
+        val onAction1: (() -> Unit)? = null,
+        val action2Label: String? = null,
+        val onAction2: (() -> Unit)? = null,
+        val onRowClick: (() -> Unit)? = null
+    ) : CollectionListRow()
 }
 
 data class ContactItem(
     val name: String,
     val phone: String,
-    val starred: Boolean
+    val starred: Boolean = false
 )
 
 data class NoteItem(
     val id: String,
     var text: String,
-    var pinned: Boolean,
-    val createdAt: String
+    val createdAt: String,
+    var pinned: Boolean = false
 )
 
 data class RssArticle(
     val title: String,
     val source: String,
-    val link: String,
-    val pubDate: String
+    val pubDate: String,
+    val link: String
+)
+
+data class SpringboardAction(
+    val title: String,
+    val subtitle: String? = null,
+    val icon: Drawable? = null,
+    val glyph: String? = null,
+    val onExecute: () -> Unit
 )
 
 data class WeatherSnapshot(
@@ -47,50 +72,20 @@ data class WeatherSnapshot(
     val updatedAt: String
 )
 
-data class EpubBookMeta(
-    val id: String,
-    val fileName: String,
-    val title: String,
-    val author: String,
-    val chapterCount: Int,
-    var lastChapter: Int = 0,
-    var lastParagraph: Int = 0
+data class QuoteItem(
+    val text: String,
+    val author: String
 )
 
-data class EpubChapter(
-    val title: String,
-    val paragraphs: List<String>
+data class HoroscopeResult(
+    val signLabel: String,
+    val summary: String,
+    val work: String,
+    val love: String,
+    val advice: String
 )
 
-data class ParsedEpub(
-    val title: String,
-    val author: String,
-    val chapters: List<EpubChapter>
-)
-
-data class SpringboardAction(
-    val glyph: String,
-    val title: String,
-    val subtitle: String,
-    val icon: Drawable? = null,
-    val onExecute: () -> Unit
-)
-
-data class Palette(
-    val einkMode: Int, // 0=OFF, 1=WHITE, 2=BLACK
-    val isEInkMax: Boolean,
-    val isDark: Boolean,
-    val bg: Int,
-    val surface: Int,
-    val border: Int,
-    val textPrimary: Int,
-    val textSecondary: Int,
-    val textMuted: Int,
-    val accent: Int,
-    val accentText: Int,
-    val scrim: Int,
-    val strokeWidthPx: Int,
-    val typeface: Typeface,
-    val typefaceBold: Typeface,
-    val fontScale: Float
+data class IconPackInfo(
+    val packageName: String,
+    val label: String
 )

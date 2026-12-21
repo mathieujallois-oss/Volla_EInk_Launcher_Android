@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
+    android:lineSpacingExtra="6dp"
     android:paddingHorizontal="10dp"
-    android:paddingVertical="8dp"
-    android:lineSpacingExtra="5dp"
-    android:textSize="15.5sp" />
+    android:paddingVertical="6dp"
+    android:textSize="17sp" />

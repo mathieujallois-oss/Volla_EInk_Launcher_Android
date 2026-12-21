@@ -1,313 +1,411 @@
 package com.volla.einklauncher
 
 import android.content.Context
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
 object PrefsManager {
-    private const val PREFS = "volla_eink_prefs"
-    private const val KEY_EINK_MODE = "eink_mode_v2"
-    private const val KEY_DARK_THEME = "dark_theme"
-    private const val KEY_DOT_LEFT = "red_dot_left"
-    private const val KEY_FONT_STYLE = "font_style_idx"
-    private const val KEY_TEXT_SIZE = "text_size_idx"
-    private const val KEY_SEARCH_ENGINE = "search_engine"
-    private const val KEY_ZODIAC_IDX = "zodiac_sign_idx"
-    private const val KEY_SHOW_WISDOM = "show_daily_wisdom"
-    private const val KEY_WEATHER_CITY = "weather_city"
-    private const val KEY_WEATHER_LAT = "weather_lat"
-    private const val KEY_WEATHER_LON = "weather_lon"
-    private const val KEY_WEATHER_CACHE = "weather_cache_json"
-    private const val KEY_NOTES = "notes_json"
-    private const val KEY_RSS_FEEDS = "rss_feeds_json"
-    private const val KEY_PINNED_APPS = "pinned_red_dot_apps"
-    private const val KEY_LOCAL_RECENTS = "local_recent_apps"
-    private const val KEY_BOOKS = "epub_library_v1"
-    private const val KEY_TTS_RATE = "tts_speed_rate"
-    private const val KEY_TTS_VOICE = "tts_voice_name"
+    private const val PREFS = "volla_eink_launcher_prefs"
 
+    // E-Ink modes
     const val EINK_OFF = 0
     const val EINK_WHITE = 1
     const val EINK_BLACK = 2
 
+    // Theme presets
+    const val THEME_LIGHT = 0
+    const val THEME_DARK = 1
+    const val THEME_MATRIX = 2
+    const val THEME_CYBERPUNK = 3
+    const val THEME_CUSTOM = 4
+
+    val THEME_LABELS = arrayOf(
+        "Sobre Clair",
+        "Sobre Sombre",
+        "Matrix (Terminal Vert)",
+        "Cyberpunk (Néon)",
+        "Personnalisé"
+    )
+
+    // Font styles
+    const val FONT_SANS = 0
+    const val FONT_SERIF = 1
+    const val FONT_MONO = 2
+    const val FONT_MATRIX = 3
+    const val FONT_CYBERPUNK = 4
+
     val FONT_LABELS = arrayOf(
         "Moderne (Sans-serif)",
         "Classique (Serif / Livre)",
-        "Épuré (Fin / Light)",
-        "Technique (Monospace)"
+        "Technique (Monospace)",
+        "Matrix (Terminal / Code)",
+        "Cyberpunk (Futuriste)"
+    )
+
+    // App layout modes
+    const val APP_LAYOUT_LIST = 0
+    const val APP_LAYOUT_GRID_SCROLL = 1
+    const val APP_LAYOUT_GRID_PAGED = 2
+
+    val APP_LAYOUT_LABELS = arrayOf(
+        "Liste verticale (A–Z)",
+        "Grille en colonnes (Scroll)",
+        "Grille paginée (Pages)"
     )
 
     val TEXT_SIZE_LABELS = arrayOf(
-        "Compacte (88%)",
+        "Compacte (90%)",
         "Normale (100%)",
         "Grande (115%)",
         "Très grande (130%)"
     )
-    val TEXT_SIZE_SCALES = floatArrayOf(0.88f, 1.00f, 1.15f, 1.30f)
+    val TEXT_SIZE_SCALES = floatArrayOf(0.90f, 1.0f, 1.15f, 1.30f)
+
+    val BLUR_LABELS = arrayOf(
+        "Aucun (0%)",
+        "Léger (25%)",
+        "Moyen (55%)",
+        "Fort (85%)"
+    )
 
     val SEARCH_ENGINES = arrayOf("DuckDuckGo", "Qwant", "Startpage")
 
-    private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private const val KEY_EINK_MODE = "eink_mode"
+    private const val KEY_THEME_PRESET = "theme_preset"
+    private const val KEY_FONT_STYLE = "font_style"
+    private const val KEY_TEXT_SIZE = "text_size_idx"
+    private const val KEY_FLAT_UI = "flat_ui_borderless"
+    private const val KEY_CUSTOM_ACCENT = "custom_accent_color"
+    private const val KEY_CUSTOM_TEXT = "custom_text_color"
+    private const val KEY_CUSTOM_BG = "custom_bg_color"
+    private const val KEY_WALLPAPER_ENABLED = "wallpaper_enabled"
+    private const val KEY_WALLPAPER_BLUR = "wallpaper_blur_level"
+    private const val KEY_THEME_ANIM = "theme_bg_anim"
 
-    fun getEInkMode(context: Context): Int = prefs(context).getInt(KEY_EINK_MODE, EINK_OFF).coerceIn(0, 2)
-    fun setEInkMode(context: Context, mode: Int) {
-        prefs(context).edit().putInt(KEY_EINK_MODE, mode.coerceIn(0, 2)).apply()
-    }
+    private const val KEY_DOT_LEFT = "dot_on_left"
+    private const val KEY_SECOND_DOT_ENABLED = "second_dot_enabled"
+    private const val KEY_PINNED_APPS = "pinned_apps"
+    private const val KEY_SECOND_DOT_APPS = "second_dot_apps"
 
-    fun getFontStyle(context: Context): Int = prefs(context).getInt(KEY_FONT_STYLE, 0).coerceIn(0, FONT_LABELS.lastIndex)
-    fun setFontStyle(context: Context, idx: Int) {
-        prefs(context).edit().putInt(KEY_FONT_STYLE, idx.coerceIn(0, FONT_LABELS.lastIndex)).apply()
-    }
+    private const val KEY_APP_LAYOUT_MODE = "app_layout_mode"
+    private const val KEY_APP_GRID_COLS = "app_grid_cols"
+    private const val KEY_APP_GRID_ROWS = "app_grid_rows"
+    private const val KEY_SHOW_APP_ICONS = "show_app_icons"
+    private const val KEY_ICON_PACK = "icon_pack_pkg"
+    private const val KEY_HIDDEN_APPS = "hidden_apps"
+    private const val KEY_LOCAL_RECENTS = "local_recent_apps"
 
-    fun getTextSizeIndex(context: Context): Int = prefs(context).getInt(KEY_TEXT_SIZE, 1).coerceIn(0, TEXT_SIZE_LABELS.lastIndex)
-    fun setTextSizeIndex(context: Context, idx: Int) {
-        prefs(context).edit().putInt(KEY_TEXT_SIZE, idx.coerceIn(0, TEXT_SIZE_LABELS.lastIndex)).apply()
-    }
+    private const val KEY_SHOW_MUSIC_SHORTCUT = "show_music_shortcut"
+    private const val KEY_MUSIC_APP_PKG = "music_app_pkg"
 
-    fun getTextScale(context: Context): Float = TEXT_SIZE_SCALES[getTextSizeIndex(context)]
+    private const val KEY_EPUB_PAGE_MODE = "epub_page_mode"
+    private const val KEY_EPUB_VOLUME_TURN = "epub_volume_turn"
+    private const val KEY_BOOKS = "epub_library_v1"
+    private const val KEY_TTS_RATE = "tts_rate"
+    private const val KEY_TTS_VOICE = "tts_voice"
 
-    fun isDarkTheme(context: Context): Boolean = prefs(context).getBoolean(KEY_DARK_THEME, true)
-    fun setDarkTheme(context: Context, dark: Boolean) {
-        prefs(context).edit().putBoolean(KEY_DARK_THEME, dark).apply()
-    }
+    private const val KEY_NOTES = "notes_json"
+    private const val KEY_RSS_FEEDS = "rss_feeds_json"
+    private const val KEY_SEARCH_ENGINE = "search_engine_idx"
+    private const val KEY_SHOW_WISDOM = "show_wisdom"
+    private const val KEY_ZODIAC_IDX = "zodiac_idx"
+    private const val KEY_WEATHER_CITY = "weather_city"
+    private const val KEY_WEATHER_LAT = "weather_lat"
+    private const val KEY_WEATHER_LON = "weather_lon"
+    private const val KEY_WEATHER_CACHE = "weather_cache"
 
-    fun isDotOnLeft(context: Context): Boolean = prefs(context).getBoolean(KEY_DOT_LEFT, false)
-    fun setDotOnLeft(context: Context, left: Boolean) {
-        prefs(context).edit().putBoolean(KEY_DOT_LEFT, left).apply()
-    }
+    private fun prefs(ctx: Context): SharedPreferences =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun getZodiacIndex(context: Context): Int = prefs(context).getInt(KEY_ZODIAC_IDX, 8).coerceIn(0, 11)
-    fun setZodiacIndex(context: Context, idx: Int) {
-        prefs(context).edit().putInt(KEY_ZODIAC_IDX, idx.coerceIn(0, 11)).apply()
-    }
+    fun getEInkMode(ctx: Context): Int = prefs(ctx).getInt(KEY_EINK_MODE, EINK_OFF)
+    fun setEInkMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_EINK_MODE, mode).apply()
 
-    fun isShowWisdom(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_WISDOM, true)
-    fun setShowWisdom(context: Context, show: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SHOW_WISDOM, show).apply()
-    }
+    fun getThemePreset(ctx: Context): Int = prefs(ctx).getInt(KEY_THEME_PRESET, THEME_LIGHT)
+    fun setThemePreset(ctx: Context, preset: Int) = prefs(ctx).edit().putInt(KEY_THEME_PRESET, preset).apply()
 
-    fun getWeatherCity(context: Context): String =
-        prefs(context).getString(KEY_WEATHER_CITY, "Beauvais") ?: "Beauvais"
+    fun getFontStyle(ctx: Context): Int = prefs(ctx).getInt(KEY_FONT_STYLE, FONT_SANS)
+    fun setFontStyle(ctx: Context, style: Int) = prefs(ctx).edit().putInt(KEY_FONT_STYLE, style).apply()
 
-    fun getWeatherLat(context: Context): Double =
-        java.lang.Double.longBitsToDouble(
-            prefs(context).getLong(KEY_WEATHER_LAT, java.lang.Double.doubleToRawLongBits(49.4295))
-        )
+    fun getTextSizeIndex(ctx: Context): Int = prefs(ctx).getInt(KEY_TEXT_SIZE, 1).coerceIn(0, TEXT_SIZE_SCALES.lastIndex)
+    fun setTextSizeIndex(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_TEXT_SIZE, idx).apply()
+    fun getTextScale(ctx: Context): Float = TEXT_SIZE_SCALES[getTextSizeIndex(ctx)]
 
-    fun getWeatherLon(context: Context): Double =
-        java.lang.Double.longBitsToDouble(
-            prefs(context).getLong(KEY_WEATHER_LON, java.lang.Double.doubleToRawLongBits(2.0807))
-        )
+    fun isFlatUi(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_FLAT_UI, true)
+    fun setFlatUi(ctx: Context, flat: Boolean) = prefs(ctx).edit().putBoolean(KEY_FLAT_UI, flat).apply()
 
-    fun setWeatherLocation(context: Context, city: String, lat: Double, lon: Double) {
-        prefs(context).edit()
-            .putString(KEY_WEATHER_CITY, city)
-            .putLong(KEY_WEATHER_LAT, java.lang.Double.doubleToRawLongBits(lat))
-            .putLong(KEY_WEATHER_LON, java.lang.Double.doubleToRawLongBits(lon))
-            .apply()
-    }
+    fun getCustomAccentColor(ctx: Context): Int = prefs(ctx).getInt(KEY_CUSTOM_ACCENT, 0)
+    fun setCustomAccentColor(ctx: Context, color: Int) = prefs(ctx).edit().putInt(KEY_CUSTOM_ACCENT, color).apply()
 
-    fun loadCachedWeather(context: Context): WeatherSnapshot? {
-        val raw = prefs(context).getString(KEY_WEATHER_CACHE, null) ?: return null
-        return try {
-            val o = JSONObject(raw)
-            WeatherSnapshot(
-                city = o.optString("city", getWeatherCity(context)),
-                tempC = o.optInt("temp", 0),
-                minC = o.optInt("min", 0),
-                maxC = o.optInt("max", 0),
-                windKmh = o.optInt("wind", 0),
-                weatherCode = o.optInt("code", 0),
-                updatedAt = o.optString("updated", "")
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
+    fun getCustomTextColor(ctx: Context): Int = prefs(ctx).getInt(KEY_CUSTOM_TEXT, 0)
+    fun setCustomTextColor(ctx: Context, color: Int) = prefs(ctx).edit().putInt(KEY_CUSTOM_TEXT, color).apply()
 
-    fun saveCachedWeather(context: Context, w: WeatherSnapshot) {
-        val o = JSONObject()
-        o.put("city", w.city)
-        o.put("temp", w.tempC)
-        o.put("min", w.minC)
-        o.put("max", w.maxC)
-        o.put("wind", w.windKmh)
-        o.put("code", w.weatherCode)
-        o.put("updated", w.updatedAt)
-        prefs(context).edit().putString(KEY_WEATHER_CACHE, o.toString()).apply()
-    }
+    fun getCustomBgColor(ctx: Context): Int = prefs(ctx).getInt(KEY_CUSTOM_BG, 0)
+    fun setCustomBgColor(ctx: Context, color: Int) = prefs(ctx).edit().putInt(KEY_CUSTOM_BG, color).apply()
 
-    fun getSearchEngine(context: Context): String =
-        prefs(context).getString(KEY_SEARCH_ENGINE, SEARCH_ENGINES[0]) ?: SEARCH_ENGINES[0]
+    fun isWallpaperEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_WALLPAPER_ENABLED, false)
+    fun setWallpaperEnabled(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_WALLPAPER_ENABLED, enabled).apply()
 
-    fun setSearchEngine(context: Context, engine: String) {
-        prefs(context).edit().putString(KEY_SEARCH_ENGINE, engine).apply()
-    }
+    fun getWallpaperBlurLevel(ctx: Context): Int = prefs(ctx).getInt(KEY_WALLPAPER_BLUR, 2).coerceIn(0, 3)
+    fun setWallpaperBlurLevel(ctx: Context, level: Int) = prefs(ctx).edit().putInt(KEY_WALLPAPER_BLUR, level.coerceIn(0, 3)).apply()
 
-    fun getSearchUrl(context: Context, queryEncoded: String): String = when (getSearchEngine(context)) {
-        "Qwant" -> "https://www.qwant.com/?q=$queryEncoded"
-        "Startpage" -> "https://www.startpage.com/do/search?q=$queryEncoded"
-        else -> "https://duckduckgo.com/?q=$queryEncoded"
-    }
+    fun isThemeAnimEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_THEME_ANIM, true)
+    fun setThemeAnimEnabled(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_THEME_ANIM, enabled).apply()
 
-    fun getLocalRecentApps(context: Context): MutableList<String> {
-        val raw = prefs(context).getString(KEY_LOCAL_RECENTS, null) ?: return mutableListOf()
-        return try {
-            val arr = JSONArray(raw)
-            val list = mutableListOf<String>()
-            for (i in 0 until arr.length()) list.add(arr.getString(i))
-            list
-        } catch (_: Exception) {
-            mutableListOf()
-        }
-    }
+    fun isDotOnLeft(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_DOT_LEFT, false)
+    fun setDotOnLeft(ctx: Context, left: Boolean) = prefs(ctx).edit().putBoolean(KEY_DOT_LEFT, left).apply()
 
-    fun recordAppOpened(context: Context, uniqueKey: String) {
-        val list = getLocalRecentApps(context)
-        list.remove(uniqueKey)
-        list.add(0, uniqueKey)
-        while (list.size > 20) list.removeAt(list.lastIndex)
-        val arr = JSONArray()
-        list.forEach { arr.put(it) }
-        prefs(context).edit().putString(KEY_LOCAL_RECENTS, arr.toString()).apply()
-    }
+    fun isSecondDotEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SECOND_DOT_ENABLED, true)
+    fun setSecondDotEnabled(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_SECOND_DOT_ENABLED, enabled).apply()
 
-    fun getPinnedApps(context: Context): MutableList<String> {
-        val raw = prefs(context).getString(KEY_PINNED_APPS, null) ?: return mutableListOf()
-        return try {
-            val arr = JSONArray(raw)
-            val list = mutableListOf<String>()
-            for (i in 0 until arr.length()) list.add(arr.getString(i))
-            list
-        } catch (_: Exception) {
-            mutableListOf()
-        }
-    }
+    fun getPinnedApps(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_PINNED_APPS, emptySet())?.toSet() ?: emptySet()
 
-    fun togglePinnedApp(context: Context, uniqueKey: String): Boolean {
-        val list = getPinnedApps(context)
-        val added = if (list.contains(uniqueKey)) {
-            list.remove(uniqueKey)
-            false
+    fun togglePinnedApp(ctx: Context, uniqueKey: String): Boolean {
+        val current = getPinnedApps(ctx).toMutableSet()
+        val added = if (current.contains(uniqueKey)) {
+            current.remove(uniqueKey); false
         } else {
-            if (list.size >= 6) list.removeAt(0)
-            list.add(uniqueKey)
-            true
+            current.add(uniqueKey); true
         }
-        val arr = JSONArray()
-        list.forEach { arr.put(it) }
-        prefs(context).edit().putString(KEY_PINNED_APPS, arr.toString()).apply()
+        prefs(ctx).edit().putStringSet(KEY_PINNED_APPS, current).apply()
         return added
     }
 
-    fun loadNotes(context: Context): MutableList<NoteItem> {
-        val raw = prefs(context).getString(KEY_NOTES, null) ?: return mutableListOf()
-        return try {
+    fun getSecondDotApps(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_SECOND_DOT_APPS, emptySet())?.toSet() ?: emptySet()
+
+    fun setSecondDotApps(ctx: Context, keys: Set<String>) {
+        prefs(ctx).edit().putStringSet(KEY_SECOND_DOT_APPS, keys).apply()
+    }
+
+    fun toggleSecondDotApp(ctx: Context, uniqueKey: String): Boolean {
+        val current = getSecondDotApps(ctx).toMutableSet()
+        val added = if (current.contains(uniqueKey)) {
+            current.remove(uniqueKey); false
+        } else {
+            current.add(uniqueKey); true
+        }
+        setSecondDotApps(ctx, current)
+        return added
+    }
+
+    fun getAppLayoutMode(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_LAYOUT_MODE, APP_LAYOUT_LIST).coerceIn(0, 2)
+    fun setAppLayoutMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_APP_LAYOUT_MODE, mode.coerceIn(0, 2)).apply()
+
+    fun getAppGridCols(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_GRID_COLS, 4).coerceIn(3, 5)
+    fun setAppGridCols(ctx: Context, cols: Int) = prefs(ctx).edit().putInt(KEY_APP_GRID_COLS, cols.coerceIn(3, 5)).apply()
+
+    fun getAppGridRows(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_GRID_ROWS, 5).coerceIn(4, 6)
+    fun setAppGridRows(ctx: Context, rows: Int) = prefs(ctx).edit().putInt(KEY_APP_GRID_ROWS, rows.coerceIn(4, 6)).apply()
+
+    fun isShowAppIcons(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_APP_ICONS, true)
+    fun setShowAppIcons(ctx: Context, show: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_APP_ICONS, show).apply()
+
+    fun getIconPackPackage(ctx: Context): String = prefs(ctx).getString(KEY_ICON_PACK, "") ?: ""
+    fun setIconPackPackage(ctx: Context, pkg: String) = prefs(ctx).edit().putString(KEY_ICON_PACK, pkg).apply()
+
+    fun getHiddenApps(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_HIDDEN_APPS, emptySet())?.toSet() ?: emptySet()
+
+    fun setHiddenApps(ctx: Context, keys: Set<String>) {
+        prefs(ctx).edit().putStringSet(KEY_HIDDEN_APPS, keys).apply()
+    }
+
+    fun hideApp(ctx: Context, uniqueKey: String) {
+        val cur = getHiddenApps(ctx).toMutableSet()
+        cur.add(uniqueKey)
+        setHiddenApps(ctx, cur)
+    }
+
+    fun unhideApp(ctx: Context, uniqueKey: String) {
+        val cur = getHiddenApps(ctx).toMutableSet()
+        cur.remove(uniqueKey)
+        setHiddenApps(ctx, cur)
+    }
+
+    fun recordAppOpened(ctx: Context, uniqueKey: String) {
+        val raw = prefs(ctx).getString(KEY_LOCAL_RECENTS, "") ?: ""
+        val list = raw.split("|").filter { it.isNotBlank() && it != uniqueKey }.toMutableList()
+        list.add(0, uniqueKey)
+        prefs(ctx).edit().putString(KEY_LOCAL_RECENTS, list.take(25).joinToString("|")).apply()
+    }
+
+    fun getLocalRecentApps(ctx: Context): List<String> {
+        val raw = prefs(ctx).getString(KEY_LOCAL_RECENTS, "") ?: ""
+        return raw.split("|").filter { it.isNotBlank() }
+    }
+
+    fun isShowMusicShortcut(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_MUSIC_SHORTCUT, true)
+    fun setShowMusicShortcut(ctx: Context, show: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_MUSIC_SHORTCUT, show).apply()
+
+    fun getMusicAppPackage(ctx: Context): String = prefs(ctx).getString(KEY_MUSIC_APP_PKG, "") ?: ""
+    fun setMusicAppPackage(ctx: Context, pkg: String) = prefs(ctx).edit().putString(KEY_MUSIC_APP_PKG, pkg).apply()
+
+    fun isEpubPageMode(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_EPUB_PAGE_MODE, true)
+    fun setEpubPageMode(ctx: Context, paged: Boolean) = prefs(ctx).edit().putBoolean(KEY_EPUB_PAGE_MODE, paged).apply()
+
+    fun isEpubVolumeTurn(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_EPUB_VOLUME_TURN, true)
+    fun setEpubVolumeTurn(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_EPUB_VOLUME_TURN, enabled).apply()
+
+    fun getTtsRate(ctx: Context): Float = prefs(ctx).getFloat(KEY_TTS_RATE, 1.0f)
+    fun setTtsRate(ctx: Context, rate: Float) = prefs(ctx).edit().putFloat(KEY_TTS_RATE, rate).apply()
+
+    fun getTtsVoice(ctx: Context): String = prefs(ctx).getString(KEY_TTS_VOICE, "") ?: ""
+    fun setTtsVoice(ctx: Context, voice: String) = prefs(ctx).edit().putString(KEY_TTS_VOICE, voice).apply()
+
+    fun loadBooks(ctx: Context): MutableList<EpubBookMeta> {
+        val raw = prefs(ctx).getString(KEY_BOOKS, null) ?: return mutableListOf()
+        val list = mutableListOf<EpubBookMeta>()
+        try {
             val arr = JSONArray(raw)
-            val list = mutableListOf<NoteItem>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                list.add(
+                    EpubBookMeta(
+                        id = o.optString("id"),
+                        title = o.optString("title"),
+                        author = o.optString("author"),
+                        fileName = o.optString("fileName"),
+                        chapterCount = o.optInt("chapterCount", 1),
+                        lastChapter = o.optInt("lastChapter", 0),
+                        lastParagraph = o.optInt("lastParagraph", 0)
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
+    fun saveBooks(ctx: Context, books: List<EpubBookMeta>) {
+        val arr = JSONArray()
+        for (b in books) {
+            arr.put(JSONObject().apply {
+                put("id", b.id)
+                put("title", b.title)
+                put("author", b.author)
+                put("fileName", b.fileName)
+                put("chapterCount", b.chapterCount)
+                put("lastChapter", b.lastChapter)
+                put("lastParagraph", b.lastParagraph)
+            })
+        }
+        prefs(ctx).edit().putString(KEY_BOOKS, arr.toString()).apply()
+    }
+
+    fun loadNotes(ctx: Context): MutableList<NoteItem> {
+        val raw = prefs(ctx).getString(KEY_NOTES, null) ?: return mutableListOf()
+        val list = mutableListOf<NoteItem>()
+        try {
+            val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 list.add(
                     NoteItem(
-                        id = o.optString("id", "n_$i"),
-                        text = o.optString("text", ""),
-                        pinned = o.optBoolean("pinned", false),
-                        createdAt = o.optString("date", "")
+                        id = o.optString("id"),
+                        text = o.optString("text"),
+                        createdAt = o.optString("createdAt"),
+                        pinned = o.optBoolean("pinned", false)
                     )
                 )
             }
-            list
-        } catch (_: Exception) {
-            mutableListOf()
-        }
+        } catch (_: Exception) {}
+        return list
     }
 
-    fun saveNotes(context: Context, notes: List<NoteItem>) {
+    fun saveNotes(ctx: Context, notes: List<NoteItem>) {
         val arr = JSONArray()
         for (n in notes) {
-            val o = JSONObject()
-            o.put("id", n.id)
-            o.put("text", n.text)
-            o.put("pinned", n.pinned)
-            o.put("date", n.createdAt)
-            arr.put(o)
+            arr.put(JSONObject().apply {
+                put("id", n.id)
+                put("text", n.text)
+                put("createdAt", n.createdAt)
+                put("pinned", n.pinned)
+            })
         }
-        prefs(context).edit().putString(KEY_NOTES, arr.toString()).apply()
+        prefs(ctx).edit().putString(KEY_NOTES, arr.toString()).apply()
     }
 
-    fun loadRssFeeds(context: Context): MutableList<String> {
-        val raw = prefs(context).getString(KEY_RSS_FEEDS, null)
-        if (raw == null) {
+    fun loadRssFeeds(ctx: Context): MutableList<String> {
+        val raw = prefs(ctx).getString(KEY_RSS_FEEDS, null)
+        if (raw.isNullOrBlank()) {
             return mutableListOf(
                 "https://www.francetvinfo.fr/titres.rss",
                 "https://www.lemonde.fr/rss/une.xml"
             )
         }
-        return try {
+        val list = mutableListOf<String>()
+        try {
             val arr = JSONArray(raw)
-            val list = mutableListOf<String>()
-            for (i in 0 until arr.length()) list.add(arr.getString(i))
-            list
-        } catch (_: Exception) {
-            mutableListOf("https://www.francetvinfo.fr/titres.rss")
-        }
+            for (i in 0 until arr.length()) {
+                val url = arr.optString(i)
+                if (url.isNotBlank()) list.add(url)
+            }
+        } catch (_: Exception) {}
+        return list
     }
 
-    fun saveRssFeeds(context: Context, feeds: List<String>) {
+    fun saveRssFeeds(ctx: Context, feeds: List<String>) {
         val arr = JSONArray()
         feeds.forEach { arr.put(it) }
-        prefs(context).edit().putString(KEY_RSS_FEEDS, arr.toString()).apply()
+        prefs(ctx).edit().putString(KEY_RSS_FEEDS, arr.toString()).apply()
     }
 
-    fun loadBooks(context: Context): MutableList<EpubBookMeta> {
-        val raw = prefs(context).getString(KEY_BOOKS, null) ?: return mutableListOf()
+    fun getSearchEngine(ctx: Context): Int = prefs(ctx).getInt(KEY_SEARCH_ENGINE, 0).coerceIn(0, SEARCH_ENGINES.lastIndex)
+    fun setSearchEngine(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_SEARCH_ENGINE, idx).apply()
+
+    fun getSearchUrl(ctx: Context, encodedQuery: String): String = when (getSearchEngine(ctx)) {
+        1 -> "https://www.qwant.com/?q=$encodedQuery"
+        2 -> "https://www.startpage.com/do/search?q=$encodedQuery"
+        else -> "https://duckduckgo.com/?q=$encodedQuery"
+    }
+
+    fun isShowWisdom(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_WISDOM, true)
+    fun setShowWisdom(ctx: Context, show: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_WISDOM, show).apply()
+
+    fun getZodiacIndex(ctx: Context): Int = prefs(ctx).getInt(KEY_ZODIAC_IDX, 8).coerceIn(0, 11)
+    fun setZodiacIndex(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_ZODIAC_IDX, idx).apply()
+
+    fun getWeatherCity(ctx: Context): String = prefs(ctx).getString(KEY_WEATHER_CITY, "Beauvais") ?: "Beauvais"
+    fun getWeatherLat(ctx: Context): Double = prefs(ctx).getFloat(KEY_WEATHER_LAT, 49.4295f).toDouble()
+    fun getWeatherLon(ctx: Context): Double = prefs(ctx).getFloat(KEY_WEATHER_LON, 2.0807f).toDouble()
+
+    fun setWeatherLocation(ctx: Context, city: String, lat: Double, lon: Double) {
+        prefs(ctx).edit()
+            .putString(KEY_WEATHER_CITY, city)
+            .putFloat(KEY_WEATHER_LAT, lat.toFloat())
+            .putFloat(KEY_WEATHER_LON, lon.toFloat())
+            .apply()
+    }
+
+    fun saveCachedWeather(ctx: Context, snap: WeatherSnapshot) {
+        val o = JSONObject().apply {
+            put("city", snap.city)
+            put("tempC", snap.tempC)
+            put("minC", snap.minC)
+            put("maxC", snap.maxC)
+            put("windKmh", snap.windKmh)
+            put("weatherCode", snap.weatherCode)
+            put("updatedAt", snap.updatedAt)
+        }
+        prefs(ctx).edit().putString(KEY_WEATHER_CACHE, o.toString()).apply()
+    }
+
+    fun loadCachedWeather(ctx: Context): WeatherSnapshot? {
+        val raw = prefs(ctx).getString(KEY_WEATHER_CACHE, null) ?: return null
         return try {
-            val arr = JSONArray(raw)
-            val list = mutableListOf<EpubBookMeta>()
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                list.add(
-                    EpubBookMeta(
-                        id = o.optString("id", "b_$i"),
-                        fileName = o.optString("file", ""),
-                        title = o.optString("title", "Livre EPUB"),
-                        author = o.optString("author", ""),
-                        chapterCount = o.optInt("chapters", 1),
-                        lastChapter = o.optInt("lastChap", 0),
-                        lastParagraph = o.optInt("lastPara", 0)
-                    )
-                )
-            }
-            list
+            val o = JSONObject(raw)
+            WeatherSnapshot(
+                city = o.optString("city", "Beauvais"),
+                tempC = o.optInt("tempC", 0),
+                minC = o.optInt("minC", 0),
+                maxC = o.optInt("maxC", 0),
+                windKmh = o.optInt("windKmh", 0),
+                weatherCode = o.optInt("weatherCode", 0),
+                updatedAt = o.optString("updatedAt", "--:--")
+            )
         } catch (_: Exception) {
-            mutableListOf()
+            null
         }
-    }
-
-    fun saveBooks(context: Context, books: List<EpubBookMeta>) {
-        val arr = JSONArray()
-        for (b in books) {
-            val o = JSONObject()
-            o.put("id", b.id)
-            o.put("file", b.fileName)
-            o.put("title", b.title)
-            o.put("author", b.author)
-            o.put("chapters", b.chapterCount)
-            o.put("lastChap", b.lastChapter)
-            o.put("lastPara", b.lastParagraph)
-            arr.put(o)
-        }
-        prefs(context).edit().putString(KEY_BOOKS, arr.toString()).apply()
-    }
-
-    fun getTtsRate(context: Context): Float = prefs(context).getFloat(KEY_TTS_RATE, 1.0f).coerceIn(0.6f, 2.0f)
-    fun setTtsRate(context: Context, rate: Float) {
-        prefs(context).edit().putFloat(KEY_TTS_RATE, rate.coerceIn(0.6f, 2.0f)).apply()
-    }
-
-    fun getTtsVoice(context: Context): String? = prefs(context).getString(KEY_TTS_VOICE, null)
-    fun setTtsVoice(context: Context, voiceName: String?) {
-        prefs(context).edit().putString(KEY_TTS_VOICE, voiceName).apply()
     }
 }
