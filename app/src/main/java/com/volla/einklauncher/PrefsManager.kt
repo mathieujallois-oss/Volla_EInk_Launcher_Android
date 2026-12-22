@@ -60,10 +60,10 @@ object PrefsManager {
     const val BUBBLE_COLOR_APP = 3
 
     val BUBBLE_COLOR_LABELS = arrayOf(
-        "Monochrome sobre",
+        "Monochrome (sobre)",
         "Teinte accent du thème",
         "Couleur unie personnalisée",
-        "Couleurs d'origine des applis"
+        "Couleur (icône / couleur dominante)"
     )
 
     val TEXT_SIZE_LABELS = arrayOf(

@@ -1,18 +1,30 @@
 package com.volla.einklauncher
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.PorterDuff
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import java.text.Normalizer
+import kotlin.math.hypot
 
 class AppleWatchBubblesView @JvmOverloads constructor(
     context: Context,
@@ -20,10 +32,123 @@ class AppleWatchBubblesView @JvmOverloads constructor(
 ) : LinearLayout(context, attrs) {
 
     private val grayscaleFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+    private val bubbleNodes = mutableListOf<BubbleNode>()
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var tiltX = 0f
+    private var tiltY = 0f
+    private var activeTouchedNode: BubbleNode? = null
+
+    private data class BubbleNode(
+        val view: FrameLayout,
+        val depthFactor: Float
+    )
+
+    companion object {
+        private val dominantColorCache = HashMap<String, Int>()
+
+        fun extractInitials(label: String): String {
+            val cleaned = Normalizer.normalize(label.trim(), Normalizer.Form.NFD)
+                .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+                .replace(Regex("[^A-Za-z0-9\\s]"), " ")
+                .trim()
+            val words = cleaned.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (words.isEmpty()) return "AP"
+            return if (words.size >= 2) {
+                "${words[0][0]}${words[1][0]}".uppercase()
+            } else {
+                val w = words[0]
+                if (w.length >= 2) w.substring(0, 2).uppercase() else "${w[0]}·".uppercase()
+            }
+        }
+
+        fun extractDominantColor(drawable: Drawable?, cacheKey: String, fallbackAccent: Int): Int {
+            dominantColorCache[cacheKey]?.let { return it }
+            if (drawable == null) return fallbackAccent
+
+            val size = 24
+            val bmp = try {
+                Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { b ->
+                    val c = Canvas(b)
+                    val oldBounds = drawable.copyBounds()
+                    drawable.setBounds(0, 0, size, size)
+                    drawable.draw(c)
+                    drawable.bounds = oldBounds
+                }
+            } catch (_: Exception) {
+                return fallbackAccent
+            }
+
+            val buckets = HashMap<Int, Float>()
+            val bucketSums = HashMap<Int, LongArray>()
+            val hsv = FloatArray(3)
+            var fallbackR = 0L
+            var fallbackG = 0L
+            var fallbackB = 0L
+            var fallbackCount = 0L
+
+            for (y in 2 until size - 2) {
+                for (x in 2 until size - 2) {
+                    val px = bmp.getPixel(x, y)
+                    val a = Color.alpha(px)
+                    if (a < 140) continue
+                    val r = Color.red(px)
+                    val g = Color.green(px)
+                    val b = Color.blue(px)
+                    fallbackR += r; fallbackG += g; fallbackB += b; fallbackCount++
+
+                    Color.RGBToHSV(r, g, b, hsv)
+                    val sat = hsv[1]
+                    val value = hsv[2]
+                    if (value < 0.14f || (value > 0.92f && sat < 0.14f)) continue
+
+                    val key = ((r / 28) shl 10) or ((g / 28) shl 5) or (b / 28)
+                    val weight = 0.4f + sat * 2.4f
+                    buckets[key] = (buckets[key] ?: 0f) + weight
+                    val sums = bucketSums.getOrPut(key) { LongArray(4) }
+                    sums[0] += r; sums[1] += g; sums[2] += b; sums[3] += 1L
+                }
+            }
+            bmp.recycle()
+
+            val bestKey = buckets.maxByOrNull { it.value }?.key
+            val result = if (bestKey != null) {
+                val s = bucketSums[bestKey]!!
+                val cnt = s[3].coerceAtLeast(1L)
+                Color.rgb((s[0] / cnt).toInt(), (s[1] / cnt).toInt(), (s[2] / cnt).toInt())
+            } else if (fallbackCount > 0L) {
+                Color.rgb(
+                    (fallbackR / fallbackCount).toInt(),
+                    (fallbackG / fallbackCount).toInt(),
+                    (fallbackB / fallbackCount).toInt()
+                )
+            } else {
+                fallbackAccent
+            }
+
+            dominantColorCache[cacheKey] = result
+            return result
+        }
+    }
 
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    fun setTiltOffset(normX: Float, normY: Float) {
+        if (activeTouchedNode != null) return
+        val density = resources.displayMetrics.density
+        val maxShiftPx = 6.5f * density
+        tiltX = (normX.coerceIn(-1f, 1f)) * maxShiftPx
+        tiltY = (normY.coerceIn(-1f, 1f)) * maxShiftPx
+
+        for (node in bubbleNodes) {
+            node.view.translationX = tiltX * node.depthFactor
+            node.view.translationY = tiltY * node.depthFactor
+        }
     }
 
     fun render(
@@ -36,6 +161,8 @@ class AppleWatchBubblesView @JvmOverloads constructor(
         onLongClick: (AppItem) -> Unit
     ) {
         removeAllViews()
+        bubbleNodes.clear()
+        activeTouchedNode = null
         if (apps.isEmpty()) return
 
         val displayApps = apps.take(10)
@@ -56,8 +183,10 @@ class AppleWatchBubblesView @JvmOverloads constructor(
             val rowLayout = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER
+                clipChildren = false
+                clipToPadding = false
                 layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    if (rowIdx > 0) topMargin = (-4 * density).toInt()
+                    if (rowIdx > 0) topMargin = (-3 * density).toInt()
                 }
             }
 
@@ -65,13 +194,15 @@ class AppleWatchBubblesView @JvmOverloads constructor(
                 val isCenter = (rows.size == 3 && rowIdx == 1 && (colIdx == 1 || colIdx == 2)) ||
                     (rows.size == 2 && rowIdx == 0 && colIdx == 1)
                 val sizeDp = when {
-                    isCenter && isMiddleLarge -> 74
-                    rowApps.size >= 4 -> 66
-                    else -> 70
+                    isCenter && isMiddleLarge -> 72
+                    rowApps.size >= 4 -> 64
+                    else -> 68
                 }
+                val depthFactor = if (isCenter) 1.15f else 0.72f
                 val bubbleView = createBubble(
                     app = app,
                     sizePx = (sizeDp * density).toInt(),
+                    depthFactor = depthFactor,
                     palette = palette,
                     showIcons = showIcons,
                     colorMode = colorMode,
@@ -85,9 +216,11 @@ class AppleWatchBubblesView @JvmOverloads constructor(
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun createBubble(
         app: AppItem,
         sizePx: Int,
+        depthFactor: Float,
         palette: Palette,
         showIcons: Boolean,
         colorMode: Int,
@@ -97,6 +230,7 @@ class AppleWatchBubblesView @JvmOverloads constructor(
     ): FrameLayout {
         val density = resources.displayMetrics.density
         val marginPx = (5 * density).toInt()
+        val dominant = extractDominantColor(app.icon, app.uniqueKey(), palette.accent)
 
         val fillColor: Int
         val strokeColor: Int
@@ -113,16 +247,16 @@ class AppleWatchBubblesView @JvmOverloads constructor(
                 tintIconColor = null
             }
             colorMode == PrefsManager.BUBBLE_COLOR_CUSTOM && customBubbleColor != 0 -> {
-                fillColor = ColorUtils.setAlphaComponent(customBubbleColor, 215)
+                fillColor = ColorUtils.setAlphaComponent(customBubbleColor, 225)
                 strokeColor = customBubbleColor
-                textColor = if (ColorUtils.calculateLuminance(customBubbleColor) > 0.5) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
+                textColor = if (ColorUtils.calculateLuminance(customBubbleColor) > 0.52) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
                 useGrayscale = true
                 tintIconColor = null
             }
             colorMode == PrefsManager.BUBBLE_COLOR_ACCENT -> {
-                fillColor = ColorUtils.setAlphaComponent(palette.accent, 34)
-                strokeColor = ColorUtils.setAlphaComponent(palette.accent, 180)
-                textColor = palette.textPrimary
+                fillColor = if (showIcons) ColorUtils.setAlphaComponent(palette.accent, 34) else palette.accent
+                strokeColor = ColorUtils.setAlphaComponent(palette.accent, 190)
+                textColor = if (showIcons) palette.textPrimary else palette.accentText
                 useGrayscale = true
                 tintIconColor = palette.accent
             }
@@ -133,12 +267,20 @@ class AppleWatchBubblesView @JvmOverloads constructor(
                 useGrayscale = true
                 tintIconColor = null
             }
-            else -> {
-                fillColor = palette.surface
-                strokeColor = ColorUtils.setAlphaComponent(palette.border, 140)
-                textColor = palette.textPrimary
-                useGrayscale = false
-                tintIconColor = null
+            else -> { // BUBBLE_COLOR_APP: full icon colors OR dominant icon color fill with 2-letter initials!
+                if (showIcons) {
+                    fillColor = ColorUtils.setAlphaComponent(dominant, 38)
+                    strokeColor = ColorUtils.setAlphaComponent(dominant, 150)
+                    textColor = palette.textPrimary
+                    useGrayscale = false
+                    tintIconColor = null
+                } else {
+                    fillColor = dominant
+                    strokeColor = ColorUtils.blendARGB(dominant, if (palette.isDark) Color.WHITE else Color.BLACK, 0.18f)
+                    textColor = if (ColorUtils.calculateLuminance(dominant) > 0.48) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
+                    useGrayscale = false
+                    tintIconColor = null
+                }
             }
         }
 
@@ -152,15 +294,10 @@ class AppleWatchBubblesView @JvmOverloads constructor(
                 val sw = if (palette.isEInkMax) palette.strokeWidthPx else (1.3f * density).toInt().coerceAtLeast(1)
                 setStroke(sw, strokeColor)
             }
-            setOnClickListener { onClick(app) }
-            setOnLongClickListener {
-                onLongClick(app)
-                true
-            }
         }
 
         if (showIcons && app.icon != null) {
-            val iconSize = (sizePx * 0.52f).toInt()
+            val iconSize = (sizePx * 0.54f).toInt()
             val iv = ImageView(context).apply {
                 layoutParams = FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER)
                 scaleType = ImageView.ScaleType.FIT_CENTER
@@ -173,9 +310,7 @@ class AppleWatchBubblesView @JvmOverloads constructor(
             }
             container.addView(iv)
         } else {
-            val shortLabel = app.label.trim().let { lbl ->
-                if (lbl.length <= 7) lbl else lbl.take(6) + "…"
-            }
+            val initials = extractInitials(app.label)
             val tv = TextView(context).apply {
                 layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
@@ -183,16 +318,142 @@ class AppleWatchBubblesView @JvmOverloads constructor(
                     Gravity.CENTER
                 )
                 gravity = Gravity.CENTER
-                setPadding((5 * density).toInt(), (4 * density).toInt(), (5 * density).toInt(), (4 * density).toInt())
-                text = shortLabel
-                maxLines = 2
+                text = initials
+                maxLines = 1
+                letterSpacing = 0.04f
                 typeface = palette.typefaceBold
                 setTextColor(textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * palette.fontScale.coerceAtMost(1.1f))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f * palette.fontScale.coerceAtMost(1.12f))
             }
             container.addView(tv)
         }
 
+        val node = BubbleNode(container, depthFactor)
+        bubbleNodes.add(node)
+
+        var downRawX = 0f
+        var downRawY = 0f
+        var longPressed = false
+        val longPressRunnable = Runnable {
+            longPressed = true
+            resetAllBubbles(animate = true)
+            onLongClick(app)
+        }
+
+        container.setOnTouchListener { v, event ->
+            val maxDrag = 14f * density
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    longPressed = false
+                    activeTouchedNode = node
+                    v.animate().cancel()
+                    v.elevation = 8f * density
+                    v.animate()
+                        .scaleX(1.14f)
+                        .scaleY(1.14f)
+                        .setDuration(130)
+                        .start()
+                    nudgeNeighborsAway(v, 5.5f * density)
+                    handler.postDelayed(longPressRunnable, 620L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (hypot(dx.toDouble(), dy.toDouble()) > 10f * density) {
+                        handler.removeCallbacks(longPressRunnable)
+                    }
+                    if (!longPressed) {
+                        val clampedX = (dx * 0.38f).coerceIn(-maxDrag, maxDrag)
+                        val clampedY = (dy * 0.38f).coerceIn(-maxDrag, maxDrag)
+                        v.translationX = clampedX
+                        v.translationY = clampedY
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    handler.removeCallbacks(longPressRunnable)
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    val inside = isFingerInsideBubble(v, event.rawX, event.rawY, 26f * density)
+                    resetAllBubbles(animate = true)
+                    if (!longPressed && inside) {
+                        onClick(app)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPressRunnable)
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    resetAllBubbles(animate = true)
+                    true
+                }
+                else -> false
+            }
+        }
+
         return container
+    }
+
+    private fun isFingerInsideBubble(v: View, rawX: Float, rawY: Float, slopPx: Float): Boolean {
+        val loc = IntArray(2)
+        v.getLocationOnScreen(loc)
+        val cx = loc[0] + v.width / 2f
+        val cy = loc[1] + v.height / 2f
+        val radius = (v.width / 2f) + slopPx
+        return hypot((rawX - cx).toDouble(), (rawY - cy).toDouble()) <= radius
+    }
+
+    private fun nudgeNeighborsAway(pressed: View, pushPx: Float) {
+        val pLoc = IntArray(2)
+        pressed.getLocationOnScreen(pLoc)
+        val px = pLoc[0] + pressed.width / 2f
+        val py = pLoc[1] + pressed.height / 2f
+
+        val nLoc = IntArray(2)
+        for (other in bubbleNodes) {
+            if (other.view == pressed) continue
+            other.view.getLocationOnScreen(nLoc)
+            val ox = nLoc[0] + other.view.width / 2f
+            val oy = nLoc[1] + other.view.height / 2f
+            val dx = ox - px
+            val dy = oy - py
+            val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+            val falloff = (1f - (dist / (pressed.width * 2.6f))).coerceIn(0f, 1f)
+            if (falloff > 0.05f) {
+                other.view.animate()
+                    .translationX((dx / dist) * pushPx * falloff)
+                    .translationY((dy / dist) * pushPx * falloff)
+                    .scaleX(0.95f)
+                    .scaleY(0.95f)
+                    .setDuration(140)
+                    .start()
+            }
+        }
+    }
+
+    private fun resetAllBubbles(animate: Boolean) {
+        activeTouchedNode = null
+        val interp = OvershootInterpolator(1.3f)
+        for (node in bubbleNodes) {
+            node.view.elevation = 0f
+            if (animate) {
+                node.view.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationX(tiltX * node.depthFactor)
+                    .translationY(tiltY * node.depthFactor)
+                    .setDuration(190)
+                    .setInterpolator(interp)
+                    .start()
+            } else {
+                node.view.scaleX = 1f
+                node.view.scaleY = 1f
+                node.view.translationX = 0f
+                node.view.translationY = 0f
+            }
+        }
     }
 }

@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.ContentUris
 import android.content.IntentFilter
 import android.content.ClipboardManager
 import android.content.Context
@@ -17,6 +18,10 @@ import android.graphics.Color
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
@@ -95,6 +100,7 @@ class MainActivity : AppCompatActivity() {
         private const val COLL_NEWS = 1
 
         private const val REQ_CONTACTS = 1001
+        private const val REQ_CALENDAR = 1002
         private const val GOOGLE_TTS_PKG = "com.google.android.tts"
         private val TTS_SPEEDS = floatArrayOf(0.85f, 1.0f, 1.15f, 1.30f, 1.50f)
     }
@@ -124,6 +130,30 @@ class MainActivity : AppCompatActivity() {
     private var sportMatches: List<SportMatch> = emptyList()
     private var sportsLoading = false
     private var lastSportsFetchMs = 0L
+    private var nextCalendarEvent: UpcomingCalendarEvent? = null
+    private var lastCutoutTopPx = 0
+    private var lastCutoutCenterWidthPx = 0
+    private var lastCutoutLeftInsetPx = 0
+    private var lastCutoutRightInsetPx = 0
+    private var lastImeBottomPx = 0
+
+    // Gentle tilt parallax sensor for Apple Watch bubbles
+    private var sensorManager: SensorManager? = null
+    private var tiltSensor: Sensor? = null
+    private var tiltRegistered = false
+    private var filteredTiltX = 0f
+    private var filteredTiltY = 0f
+    private val tiltListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent?) {
+            if (event == null || activeTab != TAB_SPRINGBOARD || scrollWatchBubbles.visibility != View.VISIBLE) return
+            val gx = (-event.values[0] / 5.5f).coerceIn(-1f, 1f)
+            val gy = ((event.values[1] - 4.5f) / 5.5f).coerceIn(-1f, 1f)
+            filteredTiltX += (gx - filteredTiltX) * 0.14f
+            filteredTiltY += (gy - filteredTiltY) * 0.14f
+            watchBubblesView.setTiltOffset(filteredTiltX, filteredTiltY)
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
 
     // EPUB & TTS State
     private var openBookMeta: EpubBookMeta? = null
@@ -174,6 +204,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvClock: TextView
     private lateinit var tvDate: TextView
     private lateinit var tvBatteryHome: TextView
+    private lateinit var homeCutoutTopBar: LinearLayout
+    private lateinit var homeCutoutSpacer: View
+    private lateinit var tvSaintOfDay: TextView
+    private lateinit var tvNextCalendarEvent: TextView
     private lateinit var weatherBox: View
     private lateinit var tvWeatherIcon: TextView
     private lateinit var tvWeatherTemp: TextView
@@ -246,6 +280,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnBackToLibrary: TextView
     private lateinit var tvReaderTitle: TextView
     private lateinit var tvReaderClock: TextView
+    private lateinit var readerCutoutTopBar: LinearLayout
+    private lateinit var readerCutoutSpacer: View
     private lateinit var btnReaderModeToggle: TextView
     private lateinit var btnReaderChapters: TextView
     private lateinit var readerDivider: View
@@ -402,6 +438,9 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         palette = EInkController.buildPalette(this)
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         bindViews()
         setupBottomBar()
         setupHomeHeaderAndWisdom()
@@ -442,12 +481,14 @@ class MainActivity : AppCompatActivity() {
             matrixRainView.setActive(true)
         }
         loadDeviceData()
+        updateTiltSensorState()
     }
 
     override fun onPause() {
         super.onPause()
         flushReadingSessionDelta()
         readingSessionStartMs = 0L
+        stopTiltSensor()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
         mainHandler.removeCallbacks(clockRunnable)
         matrixRainView.setActive(false)
@@ -497,14 +538,97 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupImmersiveInsetsListener() {
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
-            if (PrefsManager.isImmersiveFullscreen(this)) {
-                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-                mainForegroundColumn.setPadding(cutout.left, cutout.top, cutout.right, ime.bottom)
-            } else {
-                mainForegroundColumn.setPadding(0, 0, 0, 0)
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            lastCutoutTopPx = cutout.top
+            lastImeBottomPx = ime.bottom
+            lastCutoutLeftInsetPx = cutout.left
+            lastCutoutRightInsetPx = cutout.right
+
+            var centerHoleW = 0
+            val dc = insets.displayCutout
+            if (dc != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val screenW = resources.displayMetrics.widthPixels
+                for (r in dc.boundingRects) {
+                    if (r.top < dp(60) && r.height() > 0) {
+                        val cx = r.centerX()
+                        if (cx in (screenW / 3)..(screenW * 2 / 3)) {
+                            centerHoleW = maxOf(centerHoleW, r.width() + dp(14))
+                        } else if (cx < screenW / 3) {
+                            lastCutoutLeftInsetPx = maxOf(lastCutoutLeftInsetPx, r.right + dp(6))
+                        } else {
+                            lastCutoutRightInsetPx = maxOf(lastCutoutRightInsetPx, (screenW - r.left) + dp(6))
+                        }
+                    }
+                }
             }
+            lastCutoutCenterWidthPx = if (lastCutoutTopPx > 0 && centerHoleW == 0 && lastCutoutLeftInsetPx == 0 && lastCutoutRightInsetPx == 0) {
+                dp(44)
+            } else {
+                centerHoleW
+            }
+
+            applyCutoutAwareLayout()
             insets
+        }
+    }
+
+    private fun applyCutoutAwareLayout() {
+        val immersive = PrefsManager.isImmersiveFullscreen(this)
+        val inReader = activeTab == TAB_BOOKS && openBookMeta != null && openBookParsed != null
+        val usesCutoutHeader = activeTab == TAB_SPRINGBOARD || inReader
+
+        if (immersive) {
+            if (usesCutoutHeader) {
+                mainForegroundColumn.setPadding(0, dp(2), 0, lastImeBottomPx)
+            } else {
+                mainForegroundColumn.setPadding(0, lastCutoutTopPx, 0, lastImeBottomPx)
+            }
+        } else {
+            mainForegroundColumn.setPadding(0, 0, 0, 0)
+        }
+
+        val spacerW = if (immersive) lastCutoutCenterWidthPx else dp(8)
+        homeCutoutSpacer.layoutParams = (homeCutoutSpacer.layoutParams as LinearLayout.LayoutParams).apply {
+            width = spacerW
+        }
+        homeCutoutTopBar.setPadding(
+            if (immersive) lastCutoutLeftInsetPx else 0,
+            if (immersive && lastCutoutTopPx > 0) dp(2) else 0,
+            if (immersive) lastCutoutRightInsetPx else 0,
+            dp(4)
+        )
+
+        readerCutoutSpacer.layoutParams = (readerCutoutSpacer.layoutParams as LinearLayout.LayoutParams).apply {
+            width = spacerW
+        }
+        readerCutoutTopBar.setPadding(
+            dp(4) + (if (immersive) lastCutoutLeftInsetPx else 0),
+            if (immersive && lastCutoutTopPx > 0) dp(2) else 0,
+            dp(4) + (if (immersive) lastCutoutRightInsetPx else 0),
+            dp(3)
+        )
+    }
+
+    private fun updateTiltSensorState() {
+        val shouldRun = activeTab == TAB_SPRINGBOARD &&
+            scrollWatchBubbles.visibility == View.VISIBLE &&
+            !palette.isEInkMax &&
+            tiltSensor != null
+        if (shouldRun && !tiltRegistered) {
+            try {
+                sensorManager?.registerListener(tiltListener, tiltSensor, SensorManager.SENSOR_DELAY_UI)
+                tiltRegistered = true
+            } catch (_: Exception) {}
+        } else if (!shouldRun && tiltRegistered) {
+            stopTiltSensor()
+        }
+    }
+
+    private fun stopTiltSensor() {
+        if (tiltRegistered) {
+            try { sensorManager?.unregisterListener(tiltListener) } catch (_: Exception) {}
+            tiltRegistered = false
         }
     }
 
@@ -561,6 +685,10 @@ class MainActivity : AppCompatActivity() {
         tvClock = findViewById(R.id.tvClock)
         tvDate = findViewById(R.id.tvDate)
         tvBatteryHome = findViewById(R.id.tvBatteryHome)
+        homeCutoutTopBar = findViewById(R.id.homeCutoutTopBar)
+        homeCutoutSpacer = findViewById(R.id.homeCutoutSpacer)
+        tvSaintOfDay = findViewById(R.id.tvSaintOfDay)
+        tvNextCalendarEvent = findViewById(R.id.tvNextCalendarEvent)
         weatherBox = findViewById(R.id.weatherBox)
         tvWeatherIcon = findViewById(R.id.tvWeatherIcon)
         tvWeatherTemp = findViewById(R.id.tvWeatherTemp)
@@ -632,6 +760,8 @@ class MainActivity : AppCompatActivity() {
         btnBackToLibrary = findViewById(R.id.btnBackToLibrary)
         tvReaderTitle = findViewById(R.id.tvReaderTitle)
         tvReaderClock = findViewById(R.id.tvReaderClock)
+        readerCutoutTopBar = findViewById(R.id.readerCutoutTopBar)
+        readerCutoutSpacer = findViewById(R.id.readerCutoutSpacer)
         btnReaderModeToggle = findViewById(R.id.btnReaderModeToggle)
         btnReaderChapters = findViewById(R.id.btnReaderChapters)
         readerDivider = findViewById(R.id.readerDivider)
@@ -748,6 +878,7 @@ class MainActivity : AppCompatActivity() {
         weatherSnapshot = PrefsManager.loadCachedWeather(this)
         renderWeatherWidget()
         renderDailyWisdom()
+        refreshNextCalendarEventAsync()
 
         ioExecutor.execute {
             val loadedApps = AppRepository.loadAllApps(this)
@@ -901,6 +1032,8 @@ class MainActivity : AppCompatActivity() {
             TAB_CONTACTS -> openContactsListInternal()
         }
         updateTabStyles()
+        applyCutoutAwareLayout()
+        updateTiltSensorState()
     }
 
     private fun updateTabStyles() {
@@ -985,6 +1118,25 @@ class MainActivity : AppCompatActivity() {
     private fun setupHomeHeaderAndWisdom() {
         tvClock.setOnClickListener { openClockApp() }
         tvDate.setOnClickListener { openCalendarApp() }
+        tvSaintOfDay.setOnClickListener { openCalendarApp() }
+        tvNextCalendarEvent.setOnClickListener {
+            vibrateSoft()
+            if (!CalendarRepository.hasPermission(this)) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CALENDAR), REQ_CALENDAR)
+            } else {
+                val ev = nextCalendarEvent
+                if (ev != null && ev.eventId > 0L) {
+                    try {
+                        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, ev.eventId)
+                        startActivity(Intent(Intent.ACTION_VIEW).setData(uri))
+                    } catch (_: Exception) {
+                        openCalendarApp()
+                    }
+                } else {
+                    openCalendarApp()
+                }
+            }
+        }
         weatherBox.setOnClickListener { showWeatherDetailDialog() }
         weatherBox.setOnLongClickListener {
             showChangeCityDialog()
@@ -1024,6 +1176,7 @@ class MainActivity : AppCompatActivity() {
         tvClock.text = timeStr
         val rawDate = SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(now)
         tvDate.text = rawDate.replaceFirstChar { it.uppercase(Locale.FRANCE) }
+        tvSaintOfDay.text = "· ${FrenchSaintsCalendar.getTodaySaint()}"
         updateBatteryDisplay(timeStr)
     }
 
@@ -1033,10 +1186,34 @@ class MainActivity : AppCompatActivity() {
             val bolt = if (batteryCharging) "⚡" else ""
             tvBatteryHome.text = "· $bolt$batteryPct%"
             tvBatteryHome.visibility = View.VISIBLE
-            tvReaderClock.text = "$timeStr · $bolt$batteryPct%"
+            tvReaderClock.text = "$timeStr·$bolt$batteryPct%"
         } else {
             tvBatteryHome.visibility = View.GONE
             tvReaderClock.text = timeStr
+        }
+    }
+
+    private fun refreshNextCalendarEventAsync() {
+        tvSaintOfDay.text = "· ${FrenchSaintsCalendar.getTodaySaint()}"
+        if (!CalendarRepository.hasPermission(this)) {
+            nextCalendarEvent = null
+            renderNextCalendarEvent()
+            return
+        }
+        ioExecutor.execute {
+            val ev = CalendarRepository.loadNextEvent(this)
+            mainHandler.post {
+                nextCalendarEvent = ev
+                renderNextCalendarEvent()
+            }
+        }
+    }
+
+    private fun renderNextCalendarEvent() {
+        tvNextCalendarEvent.text = when {
+            !CalendarRepository.hasPermission(this) -> "◷ Agenda : appuyer pour afficher le prochain événement"
+            nextCalendarEvent != null -> "◷ ${CalendarRepository.formatUpcomingEvent(nextCalendarEvent!!)}"
+            else -> "◷ Aucun événement à venir dans l'agenda"
         }
     }
 
@@ -1273,6 +1450,7 @@ class MainActivity : AppCompatActivity() {
             val actions = buildSpringboardActions(query)
             springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
         }
+        updateTiltSensorState()
     }
 
     private fun buildSpringboardActions(rawInput: String): List<SpringboardAction> {
@@ -1875,6 +2053,9 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == REQ_CONTACTS && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             loadDeviceData()
         }
+        if (requestCode == REQ_CALENDAR && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            refreshNextCalendarEventAsync()
+        }
     }
 
     // ==================== EPUB READER (PAGES + VOLUME KEYS + SCROLL + GOOGLE TTS) ====================
@@ -2098,6 +2279,7 @@ class MainActivity : AppCompatActivity() {
         bookLibraryContainer.visibility = View.GONE
         bookReaderContainer.visibility = View.VISIBLE
         updateBatteryDisplay()
+        applyCutoutAwareLayout()
         renderReaderChapter()
     }
 
@@ -2109,6 +2291,7 @@ class MainActivity : AppCompatActivity() {
         openBookMeta = null
         openBookParsed = null
         currentPages = emptyList()
+        applyCutoutAwareLayout()
         renderBooksTab()
         if (activeTab == TAB_SPORTS) renderSportsTab()
     }
@@ -2140,7 +2323,7 @@ class MainActivity : AppCompatActivity() {
         val paged = PrefsManager.isEpubPageMode(this)
 
         tvReaderTitle.text = meta.title
-        btnReaderModeToggle.text = if (paged) "Pages" else "Scroll"
+        btnReaderModeToggle.text = if (paged) "P." else "Sc."
         updateTtsButtons()
 
         if (paged) {
@@ -2153,7 +2336,7 @@ class MainActivity : AppCompatActivity() {
 
             val paginateNow = {
                 val w = (tvPagedContent.width - tvPagedContent.paddingLeft - tvPagedContent.paddingRight)
-                    .takeIf { it > 100 } ?: (resources.displayMetrics.widthPixels - dp(44))
+                    .takeIf { it > 100 } ?: (resources.displayMetrics.widthPixels - dp(12))
                 val h = (tvPagedContent.height - tvPagedContent.paddingTop - tvPagedContent.paddingBottom)
                     .takeIf { it > 140 } ?: (resources.displayMetrics.heightPixels / 2)
 
@@ -3182,20 +3365,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyThemeToUi() {
         palette = EInkController.buildPalette(this)
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         enableImmersiveFullscreen()
         applyBackgroundLayers()
         reorderBottomDock()
 
         val flat = palette.flatUi
 
-        // Header & Weather (NO border around weather!)
-        styleText(tvClock, 46f, true, palette.textPrimary)
-        styleText(tvDate, 14f, false, palette.textSecondary)
-        styleText(tvBatteryHome, 13f, true, palette.accent)
+        // Cutout-Aware Header, Date/Saint, Next Event & Weather (NO borders!)
+        styleText(tvClock, 28f, true, palette.textPrimary)
+        styleText(tvBatteryHome, 12f, true, palette.accent)
         weatherBox.background = null
-        styleText(tvWeatherIcon, 22f, false, palette.accent)
-        styleText(tvWeatherTemp, 22f, true, palette.textPrimary)
-        styleText(tvWeatherCity, 12f, false, palette.textSecondary)
+        styleText(tvWeatherIcon, 17f, false, palette.accent)
+        styleText(tvWeatherTemp, 16f, true, palette.textPrimary)
+        styleText(tvWeatherCity, 11.5f, false, palette.textSecondary)
+        styleText(tvDate, 13.5f, true, palette.textPrimary)
+        styleText(tvSaintOfDay, 12.5f, false, palette.textSecondary)
+        styleText(tvNextCalendarEvent, 12f, false, palette.accent)
+        renderNextCalendarEvent()
 
         // Music bar (clean & uniform)
         if (flat) {
@@ -3218,12 +3407,12 @@ class MainActivity : AppCompatActivity() {
         } else {
             styleBox(dailyWisdomCard, palette.surface, true, 12f)
         }
-        styleText(tvQuoteText, 13f, false, palette.textPrimary)
-        styleText(tvQuoteAuthor, 11f, false, palette.textSecondary)
+        styleText(tvQuoteText, 12.5f, false, palette.textPrimary)
+        styleText(tvQuoteAuthor, 11f, true, palette.textSecondary)
         wisdomDivider.setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, if (flat) 95 else 255))
-        styleText(tvHoroscopeHeader, 10f, true, palette.accent)
-        styleText(tvHoroscopeSign, 11f, true, palette.textPrimary)
-        styleText(tvHoroscopePreview, 12f, false, palette.textSecondary)
+        styleText(tvHoroscopeHeader, 10.5f, true, palette.accent)
+        styleText(tvHoroscopeSign, 11f, true, palette.textSecondary)
+        styleText(tvHoroscopePreview, 12.5f, false, palette.textPrimary)
 
         // Springboard
         styleText(tvSpringboardSection, 11f, true, palette.textMuted)
@@ -3273,7 +3462,7 @@ class MainActivity : AppCompatActivity() {
 
         styleBox(btnBackToLibrary, palette.surface, !flat, 10f)
         styleText(btnBackToLibrary, 13f, true, palette.textPrimary)
-        styleText(tvReaderTitle, 13.5f, true, palette.textPrimary)
+        styleText(tvReaderTitle, 12.5f, true, palette.textPrimary)
         styleText(tvReaderClock, 11f, false, palette.textSecondary)
         styleBox(btnReaderModeToggle, palette.surface, !flat, 10f)
         styleText(btnReaderModeToggle, 12f, true, palette.accent)
