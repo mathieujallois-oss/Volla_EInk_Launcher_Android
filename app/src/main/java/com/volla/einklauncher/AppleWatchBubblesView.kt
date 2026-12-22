@@ -106,7 +106,7 @@ class AppleWatchBubblesView @JvmOverloads constructor(
                     val weight = 0.4f + sat * 2.4f
                     buckets[key] = (buckets[key] ?: 0f) + weight
                     val sums = bucketSums.getOrPut(key) { LongArray(4) }
-                    sums[0] += r; sums[1] += g; sums[2] += b; sums[3] += 1L
+                    sums[0] += r.toLong(); sums[1] += g.toLong(); sums[2] += b.toLong(); sums[3] += 1L
                 }
             }
             bmp.recycle()
