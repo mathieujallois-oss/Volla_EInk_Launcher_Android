@@ -6719,9 +6719,6 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== THEME & BACKGROUND RENDERING ====================
 
-    fun openTarot(v: View) =
-        startActivity(Intent(this, org.einklauncher.home.tarot.MainActivity::class.java))
-
     private fun showRecentCards() =
         RecentCards.show(this, AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)) {
             AppRepository.launchApp(this, it)
@@ -7245,6 +7242,9 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Impossible d'ouvrir le lien", Toast.LENGTH_SHORT).show()
         }
     }
+
+    fun openTarot(v: View) =
+        startActivity(Intent(this, org.einklauncher.home.tarot.MainActivity::class.java))
 
     private fun openClockApp() {
         try {

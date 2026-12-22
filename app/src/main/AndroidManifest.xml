@@ -116,8 +116,5 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/active_frame_accessibility" />
         </service>
-
-        <activity android:name=".tarot.MainActivity" android:theme="@style/Theme.Tarot"
-            android:screenOrientation="portrait" android:windowSoftInputMode="adjustPan" />
-    </application>
+</application>
 </manifest>
