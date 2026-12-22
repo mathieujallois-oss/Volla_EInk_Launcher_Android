@@ -379,7 +379,7 @@ object HubOverlay {
     fun renderInto(
         ctx: Context,
         container: FrameLayout,
-        palette: Palette,
+        basePalette: Palette,
         allApps: List<AppItem>,
         recentApps: List<AppItem>,
         hasNotifAccess: Boolean,
@@ -391,6 +391,11 @@ object HubOverlay {
     ) {
         lastRenderCtx = ctx
         lastRenderContainer = container
+        val dark = !basePalette.isEInkMax && PrefsManager.isHubDark(ctx)
+        val palette = if (!dark) basePalette else basePalette.copy(
+            bg = 0xFF0A0C11.toInt(), surface = 0xFF171B27.toInt(), border = 0xFF2A3040.toInt(),
+            textPrimary = 0xFFF2F4F8.toInt(), textSecondary = 0xFFA2AABC.toInt(), textMuted = 0xFF6C758A.toInt(),
+            accent = 0xFF1E9FD4.toInt(), accentText = 0xFFFFFFFF.toInt())
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         val strokeW = palette.strokeWidthPx.coerceAtLeast(1)
@@ -524,22 +529,75 @@ object HubOverlay {
         }
 
         fun showComposePicker() {
-            val composeList = installedMsgApps.sortedBy { AlphabetHelper.normalizeForSearch(it.label) }
-            if (composeList.isEmpty()) {
-                try { ctx.startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) {}
-                return
+            val dialog = android.app.Dialog(ctx)
+            val sheet = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(px(16), px(18), px(16), px(18))
+                background = GradientDrawable().apply { cornerRadius = 26 * d; setColor(palette.surface) }
             }
-            val labels = composeList.map { app ->
-                val kind = if (app.packageName in emailPkgSet) "E-mail" else "Message"
-                "${app.label}  ·  $kind"
-            }.toTypedArray()
-            AlertDialog.Builder(ctx)
-                .setTitle("Rédiger avec… (${composeList.size} applis)")
-                .setItems(labels) { _, which ->
-                    onOpenApp(composeList[which])
+            fun label(value: String, size: Float, color: Int) = TextView(ctx).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                setPadding(px(4), px(8), px(4), px(8))
+            }
+            sheet.addView(label("Rédiger", 28f, palette.textPrimary))
+            val to = EditText(ctx).apply {
+                hint = "À"
+                setSingleLine(true)
+                setTextColor(palette.textPrimary)
+                setHintTextColor(palette.textMuted)
+                setPadding(px(18), px(14), px(18), px(14))
+                background = GradientDrawable().apply { cornerRadius = 16 * d; setColor(palette.bg) }
+            }
+            sheet.addView(to)
+            fun row(icon: android.graphics.drawable.Drawable?, glyph: String, title: String, sub: String?, action: () -> Unit) {
+                val line = LinearLayout(ctx).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, px(8), 0, px(8))
+                    setOnClickListener { dialog.dismiss(); action() }
                 }
-                .setNegativeButton("Annuler", null)
-                .show()
+                val picture: View = if (icon != null) ImageView(ctx).apply {
+                    setImageDrawable(icon.constantState?.newDrawable()?.mutate() ?: icon)
+                } else TextView(ctx).apply {
+                    text = glyph
+                    textSize = 18f
+                    gravity = Gravity.CENTER
+                    setTextColor(palette.textPrimary)
+                    background = GradientDrawable().apply { cornerRadius = 12 * d; setColor(palette.bg) }
+                }
+                line.addView(picture, LinearLayout.LayoutParams(px(42), px(42)).apply { marginEnd = px(14) })
+                val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                texts.addView(TextView(ctx).apply { text = title; textSize = 17f; maxLines = 1; setTextColor(palette.textPrimary) })
+                if (sub != null) texts.addView(TextView(ctx).apply { text = sub; textSize = 13f; setTextColor(palette.textSecondary) })
+                line.addView(texts)
+                sheet.addView(line)
+            }
+            fun send(scheme: String) {
+                try {
+                    ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(scheme + Uri.encode(to.text.toString().trim(), "@,+"))))
+                } catch (_: Exception) {}
+            }
+            val recent = notifs.filter { (it.isMessaging || it in emailNotifs) && it.title.isNotBlank() }
+                .distinctBy { it.packageName + it.title }.take(5)
+            if (recent.isNotEmpty()) {
+                sheet.addView(label("REÇUS RÉCEMMENT", 13f, palette.textMuted))
+                for (n in recent) row(iconForPkg(n.packageName), "", n.title, n.appLabel) { openNotif(n) }
+            }
+            sheet.addView(label("NOUVEAU", 13f, palette.textMuted))
+            row(null, "💬", "SMS", null) { send("smsto:") }
+            row(null, "✉", "E-mail", null) { send("mailto:") }
+            for (app in installedMsgApps.sortedBy { AlphabetHelper.normalizeForSearch(it.label) }) {
+                row(app.icon, "", app.label, null) { onOpenApp(app) }
+            }
+            dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            dialog.setContentView(ScrollView(ctx).apply { addView(sheet) })
+            dialog.window?.apply {
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                setGravity(Gravity.BOTTOM)
+            }
+            dialog.show()
+            dialog.window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
         fun showEmailAppsPicker() {
@@ -559,7 +617,7 @@ object HubOverlay {
 
         fun refresh() {
             renderInto(
-                ctx, container, palette, allApps, recentApps,
+                ctx, container, basePalette, allApps, recentApps,
                 hasNotifAccess, onOpenApp, onOpenCalendar, onOpenSettings, onOpenWeather, 0
             )
         }
@@ -568,7 +626,7 @@ object HubOverlay {
         container.removeAllViews()
 
         val rootFrame = FrameLayout(ctx).apply {
-            setBackgroundColor(Color.TRANSPARENT)
+            setBackgroundColor(if (dark) palette.bg else Color.TRANSPARENT)
         }
 
         // ============================================================
@@ -954,6 +1012,25 @@ object HubOverlay {
                                 textSize = 14f
                             }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                         }
+                        if ((n.isMessaging || n in emailNotifs) && n.title.isNotBlank()) {
+                            iconFrame.removeAllViews()
+                            iconFrame.clipToOutline = false
+                            iconFrame.background = null
+                            val colors = intArrayOf(0xFFB765C8.toInt(), 0xFF7E8594.toInt(), 0xFF3C8D7A.toInt(), 0xFFC4703F.toInt(), 0xFF5467B8.toInt())
+                            iconFrame.addView(TextView(ctx).apply {
+                                text = n.title.trim().take(1).uppercase(Locale.getDefault())
+                                textSize = 20f
+                                gravity = Gravity.CENTER
+                                setTextColor(Color.WHITE)
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(colors[(n.title.hashCode() and 0x7FFFFFFF) % colors.size])
+                                }
+                            }, FrameLayout.LayoutParams(px(46), px(46)))
+                            iconFrame.addView(ImageView(ctx).apply {
+                                setImageDrawable(iconImg?.constantState?.newDrawable()?.mutate() ?: iconImg)
+                            }, FrameLayout.LayoutParams(px(22), px(22), Gravity.BOTTOM or Gravity.END))
+                        }
                         row.addView(iconFrame, LinearLayout.LayoutParams(px(50), px(50)).apply {
                             marginEnd = px(14)
                             topMargin = px(2)
@@ -1109,7 +1186,8 @@ object HubOverlay {
                     "Applis de messagerie (${installedMsgApps.size})",
                     "Applications E-mail (${installedEmailApps.size})",
                     "Ouvrir l’Agenda",
-                    "Accès aux notifications"
+                    "Accès aux notifications",
+                    "Style du Hub : sombre / thème"
                 )) { _, which ->
                     when (which) {
                         0 -> refresh()
@@ -1117,6 +1195,7 @@ object HubOverlay {
                         2 -> showComposePicker()
                         3 -> showEmailAppsPicker()
                         4 -> onOpenCalendar()
+                        6 -> { PrefsManager.setHubDark(ctx, !PrefsManager.isHubDark(ctx)); refresh() }
                         5 -> try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
                     }
                 }

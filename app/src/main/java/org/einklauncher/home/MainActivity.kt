@@ -1128,6 +1128,16 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    /** Vrai si le doigt est sur les bulles ou sur une zone qui défile déjà à l'horizontale. */
+    private fun isOverHorizontalContent(view: View, x: Int, y: Int): Boolean {
+        val area = android.graphics.Rect()
+        if (!view.isShown || !view.getGlobalVisibleRect(area) || !area.contains(x, y)) return false
+        if (view === scrollWatchBubbles || view is android.widget.SeekBar || view is android.widget.EditText) return true
+        if (view.canScrollHorizontally(1) || view.canScrollHorizontally(-1)) return true
+        return view is android.view.ViewGroup &&
+            (0 until view.childCount).any { isOverHorizontalContent(view.getChildAt(it), x, y) }
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val screenW = (rootContainer.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels).toFloat()
 
@@ -1173,6 +1183,7 @@ class MainActivity : AppCompatActivity() {
                     if (!isInsideBottomDock(ev.rawX, ev.rawY)) {
                         if (ev.rawX <= edgeZone) edgeSwipeSide = -1
                         else if (ev.rawX >= screenW - edgeZone) edgeSwipeSide = 1
+                        else if (!isOverHorizontalContent(rootContainer, ev.rawX.toInt(), ev.rawY.toInt())) edgeSwipeSide = 2
                     }
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -1180,6 +1191,10 @@ class MainActivity : AppCompatActivity() {
                         val dx = ev.rawX - edgeSwipeStartX
                         val dy = kotlin.math.abs(ev.rawY - edgeSwipeStartY)
                         if (!edgeSwipeDragging) {
+                            // départ au milieu de l'écran : le sens du geste décide de la page
+                            if (edgeSwipeSide == 2 && kotlin.math.abs(dx) > dp(40) && kotlin.math.abs(dx) > dy * 2f) {
+                                edgeSwipeSide = if (dx > 0) -1 else 1
+                            }
                             if (dy > dp(32) && dy > kotlin.math.abs(dx)) {
                                 edgeSwipeSide = 0
                             } else if (edgeSwipeSide == -1 && dx > dp(22) && dx > dy * 1.3f) {
