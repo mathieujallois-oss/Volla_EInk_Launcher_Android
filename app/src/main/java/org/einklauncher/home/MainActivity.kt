@@ -2596,10 +2596,10 @@ class MainActivity : AppCompatActivity() {
     private val hiddenRecents = mutableSetOf<String>()
 
     private fun renderRecentStrip(visible: Boolean) {
-        val apps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)
+        val apps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 12)
             .filter { it.uniqueKey() !in hiddenRecents }
         findViewById<View>(R.id.hsRecents).visibility = if (visible && apps.isNotEmpty()) View.VISIBLE else View.GONE
-        RecentStrip.fill(findViewById(R.id.llRecents), apps, palette.surface, palette.textPrimary,
+        RecentStrip.fill(findViewById(R.id.llRecents), apps, PrefsManager.getRecentStyle(this), palette.surface, palette.textPrimary,
             open = { AppRepository.launchApp(this, it) },
             close = { hiddenRecents.add(it.uniqueKey()); renderRecentStrip(true) })
     }
@@ -5231,6 +5231,11 @@ class MainActivity : AppCompatActivity() {
             renderSettingsTexts()
         }
         btnSetBubbleColor.setOnClickListener { showBubbleColorPicker() }
+        findViewById<TextView>(R.id.btnSetRecentStyle).setOnClickListener {
+            PrefsManager.setRecentStyle(this, (PrefsManager.getRecentStyle(this) + 1) % RecentStrip.STYLES.size)
+            renderSpringboard()
+            renderSettingsTexts()
+        }
         findViewById<TextView>(R.id.btnSetBubbleSpeed).setOnClickListener {
             PrefsManager.setBubbleSpeed(this, (PrefsManager.getBubbleSpeed(this) + 1) % PrefsManager.BUBBLE_SPEEDS.size)
             renderSettingsTexts()
@@ -6067,6 +6072,8 @@ class MainActivity : AppCompatActivity() {
         btnSetMusicApp.text = "Lecteur de musique : $musicLabel"
         btnOpenNotifPerm.text = "Vignette & Play/Pause média : ${if (hasMediaNotificationAccess()) "Autorisé ✓" else "Autoriser (Accès notifications)"}"
         btnSetRecentBubbles.text = "Applis récentes (Accueil) : ${if (PrefsManager.isHomeRecentBubbles(this)) "Bulles" else "Cartes horizontales"}"
+        findViewById<TextView>(R.id.btnSetRecentStyle).text =
+            "Style des cartes récentes : ${RecentStrip.STYLES[PrefsManager.getRecentStyle(this)]}"
         findViewById<TextView>(R.id.btnSetBubbleSpeed).text =
             "Vitesse des bulles : ${PrefsManager.BUBBLE_SPEEDS[PrefsManager.getBubbleSpeed(this)].first}"
         findViewById<TextView>(R.id.btnSetBubbleSize).text =
@@ -6347,7 +6354,7 @@ class MainActivity : AppCompatActivity() {
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim, btnSetKpopPhotos,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
-            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, findViewById(R.id.btnSetBubbleSpeed), findViewById(R.id.btnSetBubbleSize), btnSetHomeFavDock,
+            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, findViewById(R.id.btnSetRecentStyle), findViewById(R.id.btnSetBubbleSpeed), findViewById(R.id.btnSetBubbleSize), btnSetHomeFavDock,
             btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac, findViewById(R.id.btnSetTtsEngine),
             btnSetShowWisdom, btnSetShowFitness, btnSetSearchEngine, btnSetRssFeeds,
             btnSetDefaultHome, btnOpenUsagePerm, btnOpenNotifPerm, btnOpenDisplaySettings,

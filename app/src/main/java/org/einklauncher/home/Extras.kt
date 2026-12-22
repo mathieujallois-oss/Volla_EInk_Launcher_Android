@@ -65,49 +65,76 @@ object RecentCards {
 }
 
 object RecentStrip {
-    fun fill(row: LinearLayout, apps: List<AppItem>, bg: Int, fg: Int, open: (AppItem) -> Unit, close: (AppItem) -> Unit) {
-        val ctx = row.context
+    val STYLES = listOf("Icônes et texte", "Texte seul", "Icônes seules")
+
+    fun fill(column: LinearLayout, apps: List<AppItem>, style: Int, bg: Int, fg: Int,
+             open: (AppItem) -> Unit, close: (AppItem) -> Unit) {
+        val ctx = column.context
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
-        row.removeAllViews()
-        for (app in apps) {
-            val icon = try { ctx.packageManager.getApplicationIcon(app.packageName) } catch (_: Exception) { null }
+        column.removeAllViews()
+        val rows = List(2) { LinearLayout(ctx) }
+        rows.forEach { column.addView(it) }
+
+        fun icon(app: AppItem, size: Int) = ImageView(ctx).apply {
+            setImageDrawable(app.icon?.constantState?.newDrawable()?.mutate() ?: app.icon)
+            contentDescription = app.label
+            layoutParams = LinearLayout.LayoutParams(px(size), px(size))
+        }
+        fun label(app: AppItem, size: Float) = TextView(ctx).apply {
+            text = app.label
+            setTextColor(fg)
+            textSize = size
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+
+        apps.forEachIndexed { index, app ->
             val card = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
                     setColor(bg)
                     cornerRadius = 14 * d
                     setStroke(px(1), (fg and 0x00FFFFFF) or 0x33000000)
                 }
                 setOnClickListener { open(app) }
+                setOnLongClickListener { close(app); true }
             }
-            val header = LinearLayout(ctx).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(8), 0, 0, 0)
+            var width = 120
+            var height = 100
+            when (style) {
+                1 -> {
+                    height = 46
+                    card.setPadding(px(10), 0, px(10), 0)
+                    card.addView(label(app, 14f))
+                }
+                2 -> {
+                    width = 72
+                    height = 72
+                    card.addView(icon(app, 46))
+                }
+                else -> {
+                    val header = LinearLayout(ctx).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(px(8), 0, 0, 0)
+                    }
+                    header.addView(label(app, 12f), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    header.addView(TextView(ctx).apply {
+                        text = "×"
+                        setTextColor(fg)
+                        textSize = 17f
+                        gravity = Gravity.CENTER
+                        setOnClickListener { close(app) }
+                    }, LinearLayout.LayoutParams(px(30), px(30)))
+                    card.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(30)))
+                    card.addView(icon(app, 50))
+                    card.setPadding(0, 0, 0, px(10))
+                }
             }
-            header.addView(ImageView(ctx).apply { setImageDrawable(icon) }, LinearLayout.LayoutParams(px(18), px(18)))
-            header.addView(TextView(ctx).apply {
-                text = app.label
-                setTextColor(fg)
-                textSize = 12f
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(px(6), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            header.addView(TextView(ctx).apply {
-                text = "×"
-                setTextColor(fg)
-                textSize = 18f
-                gravity = Gravity.CENTER
-                setOnClickListener { close(app) }
-            }, LinearLayout.LayoutParams(px(32), px(32)))
-            card.addView(header)
-            card.addView(ImageView(ctx).apply { setImageDrawable(icon) },
-                LinearLayout.LayoutParams(px(52), px(52)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    setMargins(0, px(6), 0, px(12))
-                })
-            row.addView(card, LinearLayout.LayoutParams(px(130), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(8) })
+            rows[index % 2].addView(card, LinearLayout.LayoutParams(px(width), px(height)).apply {
+                setMargins(0, 0, px(8), px(8))
+            })
         }
     }
 }

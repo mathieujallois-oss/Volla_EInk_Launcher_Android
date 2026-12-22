@@ -301,6 +301,9 @@ object PrefsManager {
     fun getBubbleSize(ctx: Context): Int = prefs(ctx).getInt("bubble_size", 2)
     fun setBubbleSize(ctx: Context, i: Int) = prefs(ctx).edit().putInt("bubble_size", i).apply()
 
+    fun getRecentStyle(ctx: Context): Int = prefs(ctx).getInt("recent_style", 0)
+    fun setRecentStyle(ctx: Context, i: Int) = prefs(ctx).edit().putInt("recent_style", i).apply()
+
     fun getEInkMode(ctx: Context): Int = prefs(ctx).getInt(KEY_EINK_MODE, EINK_OFF)
     fun setEInkMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_EINK_MODE, mode).apply()
 
