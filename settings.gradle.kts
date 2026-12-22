@@ -14,5 +14,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "VollaEInkLauncher"
+rootProject.name = "EInkLauncher"
 include(":app")

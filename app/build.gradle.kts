@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.volla.einklauncher"
+    namespace = "org.einklauncher.home"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.volla.einklauncher"
+        applicationId = "org.einklauncher.home"
         minSdk = 26
         targetSdk = 34
         versionCode = 56

@@ -18,19 +18,19 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <com.volla.einklauncher.MatrixRainView
+    <org.einklauncher.home.MatrixRainView
         android:id="@+id/matrixRainView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <com.volla.einklauncher.CyberpunkBgView
+    <org.einklauncher.home.CyberpunkBgView
         android:id="@+id/cyberpunkBgView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <com.volla.einklauncher.ThemeArtBgView
+    <org.einklauncher.home.ThemeArtBgView
         android:id="@+id/themeArtBgView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -425,7 +425,7 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <!-- Smart Actions List OR Apple Watch Bubbles for Recent Apps -->
+                <!-- Smart Actions List OR Bubbles for Recent Apps -->
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -449,7 +449,7 @@
                         android:scrollbars="none"
                         android:visibility="gone">
 
-                        <com.volla.einklauncher.AppleWatchBubblesView
+                        <org.einklauncher.home.BubblesView
                             android:id="@+id/watchBubblesView"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -545,7 +545,7 @@
                             </LinearLayout>
                         </FrameLayout>
 
-                        <com.volla.einklauncher.FastScrollAlphabetView
+                        <org.einklauncher.home.FastScrollAlphabetView
                             android:id="@+id/fastScrollApps"
                             android:layout_width="24dp"
                             android:layout_height="match_parent"
@@ -1145,7 +1145,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                                 android:ellipsize="end"
                                 android:maxLines="1"
                                 android:singleLine="true"
-                                android:text="GAME BOY"
+                                android:text="CONSOLE RÉTRO"
                                 android:textSize="12.5sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -1175,7 +1175,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     </LinearLayout>
 
                     <!-- Crisp Pixel-Perfect Game Boy Display -->
-                    <com.volla.einklauncher.GameBoyScreenView
+                    <org.einklauncher.home.GameBoyScreenView
                         android:id="@+id/gbScreenView"
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
@@ -1256,7 +1256,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:orientation="horizontal"
                         android:paddingHorizontal="18dp">
 
-                        <com.volla.einklauncher.GameBoyDpadView
+                        <org.einklauncher.home.GameBoyDpadView
                             android:id="@+id/gbDpadView"
                             android:layout_width="148dp"
                             android:layout_height="148dp" />
@@ -1327,7 +1327,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Book Reader (CrossPoint Xteink X4 Style: Full-Page Typography, 3 Tap Zones, Thin Progress Footer) -->
+                <!-- Book Reader (Liseuse: Full-Page Typography, 3 Tap Zones, Thin Progress Footer) -->
                 <LinearLayout
                     android:id="@+id/bookReaderContainer"
                     android:layout_width="match_parent"
@@ -1437,7 +1437,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                                 android:paddingVertical="8dp"
                                 android:textSize="18sp" />
 
-                            <!-- CrossPoint 3-Zone Touch Overlay: Left 30% Prev | Center 40% Menu | Right 30% Next -->
+                            <!-- 3-Zone Touch Overlay: Left 30% Prev | Center 40% Menu | Right 30% Next -->
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
@@ -1464,7 +1464,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         </FrameLayout>
                     </FrameLayout>
 
-                    <!-- Collapsible CrossPoint Reader Menu Panel (Toggled by tapping center of page or footer) -->
+                    <!-- Collapsible Reader Menu Panel (Toggled by tapping center of page or footer) -->
                     <LinearLayout
                         android:id="@+id/readerToolbarPanel"
                         android:layout_width="match_parent"
@@ -1597,7 +1597,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         </LinearLayout>
                     </LinearLayout>
 
-                    <!-- CrossPoint Ultra-Thin Reading Footer (Progress Bar + Page/Chapter/Book %) -->
+                    <!-- Ultra-Thin Reading Footer (Progress Bar + Page/Chapter/Book %) -->
                     <LinearLayout
                         android:id="@+id/readerThinFooter"
                         android:layout_width="match_parent"
@@ -1952,6 +1952,15 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
                         android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnSetTtsEngine"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:text="Moteur de lecture vocale"
                         android:textSize="14sp" />
 
                     <TextView

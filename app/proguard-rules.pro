@@ -1,1 +1,1 @@
--keep class com.volla.einklauncher.** { *; }
+-keep class org.einklauncher.home.** { *; }

@@ -1,4 +1,4 @@
-# Volla E-Ink Launcher v4.0 (Springboard E-Ink)
+# E-Ink Launcher v4.0 (Springboard E-Ink)
 
 ## Nouveautés de la version 4.0
 - **Contacts dans la Bulle Rouge (`●`)** : l'onglet *Contacts* a été retiré de *Collections* (qui ne conserve que *Notes* et *Actualités*) et déplacé dans le menu rapide de la Bulle Rouge (`●`). Le raccourci `@nom` reste actif sur le Springboard.
@@ -23,5 +23,5 @@
 
 ## Compiler l'APK sur GitHub (sans PC)
 1. Créez ou ouvrez votre dépôt GitHub et importez tous les fichiers contenus dans cette archive (en conservant bien le dossier `.github/workflows/build.yml`).
-2. Allez dans l'onglet **Actions** de votre dépôt : le workflow **Build Volla E-Ink Launcher v4.0 APK** démarre automatiquement (ou cliquez sur **Run workflow**).
-3. Une fois terminé (environ 2 minutes), téléchargez l'artefact **`Volla-EInk-Launcher-v4.0-APK`** et installez `app-debug.apk`.
+2. Allez dans l'onglet **Actions** de votre dépôt : le workflow **Build E-Ink Launcher v4.0 APK** démarre automatiquement (ou cliquez sur **Run workflow**).
+3. Une fois terminé (environ 2 minutes), téléchargez l'artefact **`EInk-Launcher-v4.0-APK`** et installez `app-debug.apk`.
