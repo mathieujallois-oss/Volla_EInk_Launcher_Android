@@ -182,16 +182,44 @@ class BubblesView @JvmOverloads constructor(
         clipToPadding = false
     }
 
+    private val motion = java.util.WeakHashMap<View, FloatArray>()
+
+    /** Bulles qui roulent avec l'inclinaison, rebondissent et se repoussent. */
     fun setTiltOffset(normX: Float, normY: Float) {
         if (activeTouchedNode != null) return
-        val density = resources.displayMetrics.density
-        val maxShiftPx = 24f * density
-        tiltX = (normX.coerceIn(-1f, 1f)) * maxShiftPx
-        tiltY = (normY.coerceIn(-1f, 1f)) * maxShiftPx
-
-        for (node in bubbleNodes) {
-            node.view.translationX = tiltX * node.depthFactor
-            node.view.translationY = tiltY * node.depthFactor
+        val d = resources.displayMetrics.density
+        val views = bubbleNodes.map { it.view }
+        for (v in views) {
+            val m = motion.getOrPut(v) { FloatArray(2) }
+            m[0] = (m[0] + normX * 0.9f * d - v.translationX * 0.012f) * 0.91f
+            m[1] = (m[1] + normY * 0.9f * d - v.translationY * 0.012f) * 0.91f
+            val x = v.translationX + m[0]
+            val y = v.translationY + m[1]
+            val max = 44f * d
+            if (x < -max || x > max) m[0] = -m[0] * 0.6f
+            if (y < -max || y > max) m[1] = -m[1] * 0.6f
+            v.translationX = x.coerceIn(-max, max)
+            v.translationY = y.coerceIn(-max, max)
+        }
+        val a = IntArray(2)
+        val b = IntArray(2)
+        for (i in views.indices) for (j in i + 1 until views.size) {
+            val p = views[i]
+            val q = views[j]
+            p.getLocationOnScreen(a)
+            q.getLocationOnScreen(b)
+            val dx = b[0] + q.width / 2f - a[0] - p.width / 2f
+            val dy = b[1] + q.height / 2f - a[1] - p.height / 2f
+            val dist = kotlin.math.hypot(dx, dy)
+            val overlap = (p.width + q.width) / 2f - dist
+            if (overlap > 0f && dist > 0f) {
+                val px = dx / dist * overlap / 2f
+                val py = dy / dist * overlap / 2f
+                p.translationX -= px
+                p.translationY -= py
+                q.translationX += px
+                q.translationY += py
+            }
         }
     }
 

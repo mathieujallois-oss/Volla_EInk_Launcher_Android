@@ -986,6 +986,10 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     </LinearLayout>
                 </LinearLayout>
 
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:padding="12dp" android:gravity="center" android:tag="extra"
+                    android:onClick="openTarot" android:text="✦ Tirage de tarot" />
+
                 <!-- Game Boy / GBC ROM Library -->
                 <LinearLayout
                     android:id="@+id/gbLibraryContainer"
@@ -1098,6 +1102,10 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                             android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
+
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:padding="12dp" android:gravity="center" android:tag="extra"
+                    android:onClick="openTarot" android:text="✦ Tirage de tarot" />
 
                 <!-- Game Boy / GBC Fullscreen Emulator Player -->
                 <LinearLayout

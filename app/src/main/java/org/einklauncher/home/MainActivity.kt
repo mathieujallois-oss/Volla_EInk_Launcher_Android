@@ -686,6 +686,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         enableImmersiveFullscreen()
+        window.decorView.post { nextSlide(false) }
         try {
             ContextCompat.registerReceiver(
                 this,
@@ -1219,7 +1220,7 @@ class MainActivity : AppCompatActivity() {
             tiltSensor != null
         if (shouldRun && !tiltRegistered) {
             try {
-                sensorManager?.registerListener(tiltListener, tiltSensor, SensorManager.SENSOR_DELAY_UI)
+                sensorManager?.registerListener(tiltListener, tiltSensor, SensorManager.SENSOR_DELAY_GAME)
                 tiltRegistered = true
             } catch (_: Exception) {}
         } else if (!shouldRun && tiltRegistered) {
@@ -4937,6 +4938,7 @@ class MainActivity : AppCompatActivity() {
     private fun openRedDotMenu() {
         // Pure text only — no icons or symbols, v2 hold-drag-release style
         val items = mutableListOf<QuickMenuAction>()
+        items.add(QuickMenuAction("Applications récentes") { showRecentCards() })
         items.add(QuickMenuAction("Contacts") { showTab(TAB_CONTACTS) })
         items.add(QuickMenuAction("Téléphone") {
             try { startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) {}
@@ -5043,6 +5045,13 @@ class MainActivity : AppCompatActivity() {
         }
         redDotScrollView.scrollTo(0, 0)
         redDotScrim.visibility = View.VISIBLE
+        redDotScrim.post {
+            val lp = redDotCard.layoutParams as FrameLayout.LayoutParams
+            val room = redDotScrim.height - redDotScrim.paddingTop - redDotScrim.paddingBottom -
+                lp.bottomMargin - lastCutoutTopPx - dp(14)
+            lp.height = minOf(desiredCardH, room)
+            redDotCard.layoutParams = lp
+        }
     }
 
     private fun updateFloatingMenuHover(rawX: Float, rawY: Float) {
@@ -6066,11 +6075,49 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== THEME & BACKGROUND RENDERING ====================
 
+    fun openTarot(v: View) = Tarot.show(this)
+
+    private fun showRecentCards() =
+        RecentCards.show(this, AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)) {
+            AppRepository.launchApp(this, it)
+        }
+
+    private val pickSlides = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) Thread {
+            val count = Slideshow.import(this, uris)
+            runOnUiThread {
+                Toast.makeText(this, "$count fonds d'écran ajoutés", Toast.LENGTH_SHORT).show()
+                nextSlide(true)
+            }
+        }.start()
+    }
+
+    private fun nextSlide(force: Boolean) {
+        if (Slideshow.next(this, wallpaperFile(), force)) {
+            PrefsManager.setWallpaperEnabled(this, true)
+            applyThemeToUi()
+        }
+    }
+
+    private fun showSlideshowMenu() {
+        AlertDialog.Builder(this).setTitle("Diaporama (change toutes les 10 min)")
+            .setItems(arrayOf("Choisir des images", "Image suivante", "Arrêter")) { _, i ->
+                when (i) {
+                    0 -> pickSlides.launch(arrayOf("image/*"))
+                    1 -> nextSlide(true)
+                    else -> Slideshow.clear(this)
+                }
+            }.show()
+    }
+
     private fun showThemeMenu() {
         AlertDialog.Builder(this).setTitle("Thème")
-            .setItems(arrayOf("Choisir un thème", "Sauvegarder mon thème", "Restaurer mon thème")) { _, i ->
+            .setItems(arrayOf("Choisir un thème", "Sauvegarder mon thème", "Restaurer mon thème", "Fonds d'écran en diaporama")) { _, i ->
                 when (i) {
                     0 -> showThemePresetPicker()
+                    3 -> showSlideshowMenu()
                     1 -> { PrefsManager.saveTheme(this); Toast.makeText(this, "Thème sauvegardé", Toast.LENGTH_SHORT).show() }
                     else -> if (PrefsManager.restoreTheme(this)) recreate()
                         else Toast.makeText(this, "Aucun thème sauvegardé", Toast.LENGTH_SHORT).show()
@@ -6096,6 +6143,7 @@ class MainActivity : AppCompatActivity() {
     private fun fitDockLabels() {
         fun walk(v: android.view.View) {
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            if (v is TextView && v.tag == "extra") v.setTextColor(palette.accent)
             if (v is TextView && v.id != android.view.View.NO_ID &&
                 resources.getResourceEntryName(v.id).startsWith("tvTab")) {
                 v.maxLines = 1
