@@ -1173,7 +1173,7 @@ class MainActivity : AppCompatActivity() {
         //    - Left edge -> pull right = go to the page on the LEFT (or open Hub drawer when already on Hub)
         //    - Right edge -> pull left = go to the page on the RIGHT
         if (isEdgeSwipeAllowedNow()) {
-            val edgeZone = dp(50).toFloat()
+            val edgeZone = dp(56).toFloat()
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     edgeSwipeStartX = ev.rawX
@@ -1288,7 +1288,7 @@ class MainActivity : AppCompatActivity() {
                         val velocity = absDx / dt
                         val rightDir = (edgeSwipeSide == -1 && dx > 0f) || (edgeSwipeSide == 1 && dx < 0f)
                         val shouldCommit = ev.actionMasked == MotionEvent.ACTION_UP && rightDir &&
-                            (absDx > screenW * 0.20f || (absDx > dp(38) && velocity > 0.32f))
+                            (absDx > screenW * 0.16f || (absDx > dp(30) && velocity > 0.24f))
                         val side = edgeSwipeSide
                         val fromTab = edgeSwipeCurrentTab
                         val toTab = edgeSwipeTargetTab
@@ -6540,13 +6540,13 @@ class MainActivity : AppCompatActivity() {
                         showKeyboardOptionsDialog()
                     }
                     6 -> {
-                        PrefsManager.setHubTextScaleMode(this, (PrefsManager.getHubTextScaleMode(this) + 1) % 3)
+                        PrefsManager.setHubTextScaleMode(this, (PrefsManager.getHubTextScaleMode(this) + 1) % PrefsManager.HUB_TEXT_SCALE_LABELS.size)
                         renderSettingsTexts()
                         if (activeTab == TAB_HUB) renderHubPage(animateDir = 0)
                         showKeyboardOptionsDialog()
                     }
                     7 -> {
-                        PrefsManager.setHubSpacingMode(this, (PrefsManager.getHubSpacingMode(this) + 1) % 3)
+                        PrefsManager.setHubSpacingMode(this, (PrefsManager.getHubSpacingMode(this) + 1) % PrefsManager.HUB_SPACING_LABELS.size)
                         renderSettingsTexts()
                         if (activeTab == TAB_HUB) renderHubPage(animateDir = 0)
                         showKeyboardOptionsDialog()

@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.einklauncher.home.EInkController
@@ -17,16 +18,19 @@ import org.einklauncher.home.Palette
 import org.einklauncher.home.PrefsManager
 
 /**
- * Integrated launcher keyboard (IME) that automatically adapts its colors, borders,
- * E-Ink high-contrast mode, and typography to the active launcher theme.
+ * Integrated launcher keyboard (IME) with theme synchronization,
+ * AZERTY/QWERTY layouts, extended symbol pages, quick emoji strip,
+ * and cursor navigation keys.
  */
 class EInkKeyboardService : InputMethodService() {
 
     private var shifted = false
     private var symbolsMode = false
+    private var symbolsAlt = false
     private var rootContainer: LinearLayout? = null
 
     private val rowNum = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+    private val quickEmojis = listOf("😊", "👍", "❤️", "😂", "✓", "→", "@", "!", "?")
 
     private val azertyRows = listOf(
         listOf("a", "z", "e", "r", "t", "y", "u", "i", "o", "p"),
@@ -40,10 +44,16 @@ class EInkKeyboardService : InputMethodService() {
         listOf("SHIFT", "z", "x", "c", "v", "b", "n", "m", "DEL")
     )
 
-    private val symbolRows = listOf(
+    private val symbolRows1 = listOf(
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
         listOf("@", "#", "€", "_", "&", "-", "+", "(", ")", "/"),
-        listOf("SHIFT", "*", "\"", "'", ":", ";", "!", "?", "DEL")
+        listOf("ALT_SYM", "*", "\"", "'", ":", ";", "!", "?", "DEL")
+    )
+
+    private val symbolRows2 = listOf(
+        listOf("[", "]", "{", "}", "<", ">", "~", "^", "|", "\\"),
+        listOf("°", "§", "£", "$", "%", "=", "±", "•", "…", "—"),
+        listOf("ALT_SYM", "«", "»", "`", "¬", "×", "÷", "✓", "DEL")
     )
 
     override fun onCreateInputView(): View {
@@ -67,16 +77,45 @@ class EInkKeyboardService : InputMethodService() {
         fun px(v: Int) = (v * d).toInt()
 
         val keyH = when (PrefsManager.getImeHeight(this)) {
-            0 -> px(38)
-            2 -> px(52)
-            else -> px(45)
+            0 -> px(37)
+            2 -> px(51)
+            else -> px(44)
         }
         val showNumRow = PrefsManager.isImeNumRow(this)
         val isQwerty = PrefsManager.getImeLayout(this) == 1
 
         root.removeAllViews()
         root.setBackgroundColor(palette.bg)
-        root.setPadding(px(4), px(6), px(4), px(8))
+        root.setPadding(px(4), px(5), px(4), px(8))
+
+        // Quick utility/emoji strip + cursor arrows (bkey-inspired functions)
+        val utilScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = px(4) }
+        }
+        val utilRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        for (pair in listOf("←" to "LEFT", "→" to "RIGHT", "LANG" to "LANG")) {
+            utilRow.addView(
+                makeKeyButton(if (pair.second == "LANG") (if (isQwerty) "EN" else "FR") else pair.first, palette, px(30), true, false) {
+                    handleKey(pair.second)
+                },
+                LinearLayout.LayoutParams(px(44), px(30)).apply { marginEnd = px(4) }
+            )
+        }
+        for (em in quickEmojis) {
+            utilRow.addView(
+                makeKeyButton(em, palette, px(30), false, false) { commitChar(em) },
+                LinearLayout.LayoutParams(px(38), px(30)).apply { marginEnd = px(3) }
+            )
+        }
+        utilScroll.addView(utilRow)
+        root.addView(utilScroll)
 
         val rowsToDraw = mutableListOf<List<String>>()
         if (showNumRow && !symbolsMode) {
@@ -84,7 +123,8 @@ class EInkKeyboardService : InputMethodService() {
         }
         rowsToDraw.addAll(
             when {
-                symbolsMode -> symbolRows
+                symbolsMode && symbolsAlt -> symbolRows2
+                symbolsMode -> symbolRows1
                 isQwerty -> qwertyRows
                 else -> azertyRows
             }
@@ -100,17 +140,17 @@ class EInkKeyboardService : InputMethodService() {
                 ).apply { bottomMargin = px(4) }
             }
             for (k in keys) {
-                val weight = if (k == "SHIFT" || k == "DEL") 1.45f else 1f
+                val weight = if (k == "SHIFT" || k == "ALT_SYM" || k == "DEL") 1.45f else 1f
                 val label = when (k) {
                     "SHIFT" -> if (shifted) "⬆" else "⇧"
+                    "ALT_SYM" -> if (symbolsAlt) "1/2" else "2/2"
                     "DEL" -> "⌫"
                     else -> if (shifted && !symbolsMode) k.uppercase() else k
                 }
-                val isSpecial = k == "SHIFT" || k == "DEL"
+                val isSpecial = k == "SHIFT" || k == "ALT_SYM" || k == "DEL"
+                val isAccent = (k == "SHIFT" && shifted) || (k == "ALT_SYM" && symbolsAlt)
                 rowView.addView(
-                    makeKeyButton(label, palette, keyH, isSpecial, k == "SHIFT" && shifted) {
-                        handleKey(k)
-                    },
+                    makeKeyButton(label, palette, keyH, isSpecial, isAccent) { handleKey(k) },
                     LinearLayout.LayoutParams(0, keyH, weight).apply {
                         marginStart = px(2)
                         marginEnd = px(2)
@@ -132,6 +172,7 @@ class EInkKeyboardService : InputMethodService() {
         bottomRow.addView(
             makeKeyButton(if (symbolsMode) "ABC" else "?123", palette, keyH, true, symbolsMode) {
                 symbolsMode = !symbolsMode
+                if (!symbolsMode) symbolsAlt = false
                 vibrateKey()
                 rebuildKeyboard()
             },
@@ -185,7 +226,7 @@ class EInkKeyboardService : InputMethodService() {
             gravity = Gravity.CENTER
             typeface = if (isSpecial) palette.typefaceBold else palette.typeface
             setTextColor(textCol)
-            textSize = (if (label.length > 2) 13f else 17f) * palette.fontScale.coerceAtMost(1.15f)
+            textSize = (if (label.length > 2) 12.5f else 16.5f) * palette.fontScale.coerceAtMost(1.15f)
             background = GradientDrawable().apply {
                 cornerRadius = 7 * d
                 setColor(fill)
@@ -201,6 +242,27 @@ class EInkKeyboardService : InputMethodService() {
                 shifted = !shifted
                 vibrateKey()
                 rebuildKeyboard()
+            }
+            "ALT_SYM" -> {
+                symbolsAlt = !symbolsAlt
+                vibrateKey()
+                rebuildKeyboard()
+            }
+            "LANG" -> {
+                val next = if (PrefsManager.getImeLayout(this) == 0) 1 else 0
+                PrefsManager.setImeLayout(this, next)
+                vibrateKey()
+                rebuildKeyboard()
+            }
+            "LEFT" -> {
+                vibrateKey()
+                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
+                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT))
+            }
+            "RIGHT" -> {
+                vibrateKey()
+                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+                currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
             }
             "DEL" -> {
                 vibrateKey()

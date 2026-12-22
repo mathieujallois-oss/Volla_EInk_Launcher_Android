@@ -1196,8 +1196,8 @@ object HubOverlay {
                     "Applications E-mail (${installedEmailApps.size})",
                     "Ouvrir l’Agenda",
                     "Accès aux notifications",
-                    "Police Hub : cycler (Compact / Normal / Grand)",
-                    "Espacement Hub : cycler (Serré / Normal / Aéré)"
+                    "Police Hub : ${PrefsManager.HUB_TEXT_SCALE_LABELS[PrefsManager.getHubTextScaleMode(ctx)]} (cycler)",
+                    "Espacement Hub : ${PrefsManager.HUB_SPACING_LABELS[PrefsManager.getHubSpacingMode(ctx)]} (cycler)"
                 )) { _, which ->
                     when (which) {
                         0 -> refresh()
@@ -1207,11 +1207,11 @@ object HubOverlay {
                         4 -> onOpenCalendar()
                         5 -> try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
                         6 -> {
-                            PrefsManager.setHubTextScaleMode(ctx, (PrefsManager.getHubTextScaleMode(ctx) + 1) % 3)
+                            PrefsManager.setHubTextScaleMode(ctx, (PrefsManager.getHubTextScaleMode(ctx) + 1) % PrefsManager.HUB_TEXT_SCALE_LABELS.size)
                             refresh()
                         }
                         7 -> {
-                            PrefsManager.setHubSpacingMode(ctx, (PrefsManager.getHubSpacingMode(ctx) + 1) % 3)
+                            PrefsManager.setHubSpacingMode(ctx, (PrefsManager.getHubSpacingMode(ctx) + 1) % PrefsManager.HUB_SPACING_LABELS.size)
                             refresh()
                         }
                     }
