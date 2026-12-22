@@ -205,8 +205,6 @@ class AppListAdapter(
             h.badge.visibility = View.GONE
         }
 
-        h.btnOptions.setTextColor(palette.textMuted)
-        h.btnOptions.setOnClickListener { onLongClick(app) }
         h.root.setOnClickListener { onClick(app) }
         h.root.setOnLongClickListener {
             onLongClick(app)
