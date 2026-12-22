@@ -487,7 +487,6 @@ class MainActivity : AppCompatActivity() {
             matrixRainView.setActive(true)
         }
         loadDeviceData()
-        renderHomeFavDock(query.isBlank())
         updateTiltSensorState()
     }
 
@@ -1649,6 +1648,7 @@ class MainActivity : AppCompatActivity() {
             val actions = buildSpringboardActions(query)
             springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
         }
+        renderHomeFavDock(query.isBlank())
         updateTiltSensorState()
     }
 
