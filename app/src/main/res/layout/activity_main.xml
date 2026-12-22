@@ -186,7 +186,7 @@
                         android:textSize="12sp" />
                 </LinearLayout>
 
-                <!-- Music Player Shortcut Bar on Home Screen -->
+                <!-- Music Player Bar on Home Screen (Live Album Art Thumbnail + Track Info + Media Controls) -->
                 <LinearLayout
                     android:id="@+id/musicShortcutBar"
                     android:layout_width="match_parent"
@@ -194,40 +194,74 @@
                     android:layout_marginBottom="6dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="10dp"
+                    android:paddingHorizontal="8dp"
                     android:paddingVertical="6dp">
 
-                    <TextView
-                        android:id="@+id/btnMusicOpen"
+                    <FrameLayout
+                        android:id="@+id/musicThumbFrame"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="8dp">
+
+                        <ImageView
+                            android:id="@+id/ivMusicThumb"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:scaleType="centerCrop"
+                            android:src="@drawable/ic_music_note" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:id="@+id/musicInfoBox"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="♪  Lecteur de musique"
-                        android:textSize="13.5sp"
-                        android:textStyle="bold" />
+                        android:orientation="vertical"
+                        android:paddingEnd="4dp">
+
+                        <TextView
+                            android:id="@+id/btnMusicOpen"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:singleLine="true"
+                            android:text="Lecteur de musique"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvMusicSub"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:singleLine="true"
+                            android:text="Appui long pour changer de lecteur"
+                            android:textSize="11sp" />
+                    </LinearLayout>
 
                     <TextView
                         android:id="@+id/btnMusicPrev"
-                        android:layout_width="34dp"
-                        android:layout_height="30dp"
+                        android:layout_width="32dp"
+                        android:layout_height="34dp"
                         android:gravity="center"
                         android:text="⏮"
                         android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/btnMusicPlayPause"
-                        android:layout_width="36dp"
-                        android:layout_height="30dp"
+                        android:layout_width="38dp"
+                        android:layout_height="34dp"
                         android:gravity="center"
-                        android:text="⏯"
-                        android:textSize="15sp" />
+                        android:text="▶"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/btnMusicNext"
-                        android:layout_width="34dp"
-                        android:layout_height="30dp"
+                        android:layout_width="32dp"
+                        android:layout_height="34dp"
                         android:gravity="center"
                         android:text="⏭"
                         android:textSize="14sp" />
@@ -1538,6 +1572,15 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:layout_marginBottom="8dp"
                         android:padding="13dp"
                         android:text="Autoriser l'accès d'utilisation (Applis récentes)"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnOpenNotifPerm"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:text="Accès aux notifications (Vignette &amp; Play/Pause média)"
                         android:textSize="14sp" />
 
                     <TextView

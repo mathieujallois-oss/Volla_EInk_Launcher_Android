@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.ContentUris
 import android.content.IntentFilter
 import android.content.ClipboardManager
@@ -16,6 +17,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.RenderEffect
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Outline
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
@@ -23,6 +27,10 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -47,6 +55,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
@@ -131,6 +140,30 @@ class MainActivity : AppCompatActivity() {
     private var sportMatches: List<SportMatch> = emptyList()
     private var sportsLoading = false
     private var lastSportsFetchMs = 0L
+
+    // Live MediaSession / Album Art state
+    private var mediaSessionManager: MediaSessionManager? = null
+    private var activeMediaController: MediaController? = null
+    private var mediaSessionsListenerRegistered = false
+    private var lastLoadedArtUri: String? = null
+    private val remoteArtCache = HashMap<String, Bitmap>()
+    private val mediaGrayscaleFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+
+    private val activeSessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+        mainHandler.post { attachBestMediaController(controllers ?: emptyList()) }
+    }
+
+    private val mediaControllerCallback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            mainHandler.post { updateMusicShortcutLabel() }
+        }
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            mainHandler.post { updateMusicShortcutLabel() }
+        }
+        override fun onSessionDestroyed() {
+            mainHandler.post { refreshActiveMediaSessions() }
+        }
+    }
     private var nextCalendarEvent: UpcomingCalendarEvent? = null
     private var lastCutoutTopPx = 0
     private var lastCutoutCenterWidthPx = 0
@@ -215,7 +248,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvWeatherTemp: TextView
     private lateinit var tvWeatherCity: TextView
     private lateinit var musicShortcutBar: View
+    private lateinit var musicThumbFrame: FrameLayout
+    private lateinit var ivMusicThumb: ImageView
+    private lateinit var musicInfoBox: LinearLayout
     private lateinit var btnMusicOpen: TextView
+    private lateinit var tvMusicSub: TextView
     private lateinit var btnMusicPrev: TextView
     private lateinit var btnMusicPlayPause: TextView
     private lateinit var btnMusicNext: TextView
@@ -361,6 +398,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvSetSystemHeader: TextView
     private lateinit var btnSetDefaultHome: TextView
     private lateinit var btnOpenUsagePerm: TextView
+    private lateinit var btnOpenNotifPerm: TextView
     private lateinit var btnOpenDisplaySettings: TextView
     private lateinit var btnOpenTtsSettings: TextView
     private lateinit var btnCopyAdbEInk: TextView
@@ -524,6 +562,7 @@ class MainActivity : AppCompatActivity() {
             matrixRainView.setActive(true)
         }
         loadDeviceData()
+        startMediaSessionTracking()
         updateTiltSensorState()
     }
 
@@ -718,6 +757,7 @@ class MainActivity : AppCompatActivity() {
         flushReadingSessionDelta()
         readingSessionStartMs = 0L
         stopTiltSensor()
+        stopMediaSessionTracking()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
         clearHoldNavState(hideImmediately = true)
         mainHandler.removeCallbacks(clockRunnable)
@@ -731,6 +771,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopMediaSessionTracking()
         stopTtsPlayback()
         tts?.shutdown()
         tts = null
@@ -810,7 +851,8 @@ class MainActivity : AppCompatActivity() {
             collInputBar,
             contactSearchBox,
             homeFavDockContainer,
-            watchBubblesView
+            watchBubblesView,
+            musicShortcutBar
         )
         val loc = IntArray(2)
         for (v in excludedViews) {
@@ -1076,7 +1118,17 @@ class MainActivity : AppCompatActivity() {
         tvWeatherCity = findViewById(R.id.tvWeatherCity)
 
         musicShortcutBar = findViewById(R.id.musicShortcutBar)
+        musicThumbFrame = findViewById(R.id.musicThumbFrame)
+        ivMusicThumb = findViewById(R.id.ivMusicThumb)
+        musicInfoBox = findViewById(R.id.musicInfoBox)
         btnMusicOpen = findViewById(R.id.btnMusicOpen)
+        tvMusicSub = findViewById(R.id.tvMusicSub)
+        musicThumbFrame.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, dp(8).toFloat())
+            }
+        }
+        musicThumbFrame.clipToOutline = true
         btnMusicPrev = findViewById(R.id.btnMusicPrev)
         btnMusicPlayPause = findViewById(R.id.btnMusicPlayPause)
         btnMusicNext = findViewById(R.id.btnMusicNext)
@@ -1219,6 +1271,7 @@ class MainActivity : AppCompatActivity() {
         tvSetSystemHeader = findViewById(R.id.tvSetSystemHeader)
         btnSetDefaultHome = findViewById(R.id.btnSetDefaultHome)
         btnOpenUsagePerm = findViewById(R.id.btnOpenUsagePerm)
+        btnOpenNotifPerm = findViewById(R.id.btnOpenNotifPerm)
         btnOpenDisplaySettings = findViewById(R.id.btnOpenDisplaySettings)
         btnOpenTtsSettings = findViewById(R.id.btnOpenTtsSettings)
         btnCopyAdbEInk = findViewById(R.id.btnCopyAdbEInk)
@@ -1548,23 +1601,34 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        // Music player shortcut controls
-        btnMusicOpen.setOnClickListener { openMusicPlayerApp() }
-        btnMusicOpen.setOnLongClickListener {
+        // Music player shortcut controls (tap info/thumb = open player; long-press = pick any player)
+        val openMusicClick = View.OnClickListener {
+            vibrateSoft()
+            openMusicPlayerApp()
+        }
+        val pickMusicLongClick = View.OnLongClickListener {
+            vibrateSoft()
             showMusicAppPicker()
             true
         }
+        musicInfoBox.setOnClickListener(openMusicClick)
+        musicInfoBox.setOnLongClickListener(pickMusicLongClick)
+        musicThumbFrame.setOnClickListener(openMusicClick)
+        musicThumbFrame.setOnLongClickListener(pickMusicLongClick)
+        btnMusicOpen.setOnClickListener(openMusicClick)
+        btnMusicOpen.setOnLongClickListener(pickMusicLongClick)
+
         btnMusicPrev.setOnClickListener {
             vibrateSoft()
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            triggerMediaAction("PREV")
         }
         btnMusicPlayPause.setOnClickListener {
             vibrateSoft()
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            triggerMediaAction("PLAY_PAUSE")
         }
         btnMusicNext.setOnClickListener {
             vibrateSoft()
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+            triggerMediaAction("NEXT")
         }
 
         tvQuoteText.setOnClickListener {
@@ -1622,50 +1686,306 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ==================== LIVE MEDIA SESSION, ALBUM THUMBNAIL & RELIABLE PLAY/PAUSE ====================
+
+    private fun hasMediaNotificationAccess(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+        val cn = ComponentName(this, MediaNotificationListener::class.java)
+        return enabled.contains(cn.flattenToString()) || enabled.contains(cn.flattenToShortString())
+    }
+
+    private fun openNotificationListenerSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (_: Exception) {
+            try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
+        }
+    }
+
+    private fun startMediaSessionTracking() {
+        if (!hasMediaNotificationAccess()) {
+            detachMediaController()
+            updateMusicShortcutLabel()
+            return
+        }
+        try {
+            val msm = mediaSessionManager ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
+                .also { mediaSessionManager = it } ?: return
+            val cn = ComponentName(this, MediaNotificationListener::class.java)
+            if (!mediaSessionsListenerRegistered) {
+                msm.addOnActiveSessionsChangedListener(activeSessionsListener, cn)
+                mediaSessionsListenerRegistered = true
+            }
+            refreshActiveMediaSessions()
+        } catch (_: SecurityException) {
+            detachMediaController()
+            updateMusicShortcutLabel()
+        } catch (_: Exception) {
+            updateMusicShortcutLabel()
+        }
+    }
+
+    private fun stopMediaSessionTracking() {
+        try {
+            if (mediaSessionsListenerRegistered) {
+                mediaSessionManager?.removeOnActiveSessionsChangedListener(activeSessionsListener)
+                mediaSessionsListenerRegistered = false
+            }
+        } catch (_: Exception) {}
+        detachMediaController()
+    }
+
+    private fun refreshActiveMediaSessions() {
+        if (!hasMediaNotificationAccess()) {
+            detachMediaController()
+            updateMusicShortcutLabel()
+            return
+        }
+        try {
+            val msm = mediaSessionManager ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
+                .also { mediaSessionManager = it } ?: return
+            val cn = ComponentName(this, MediaNotificationListener::class.java)
+            val controllers = msm.getActiveSessions(cn)
+            attachBestMediaController(controllers)
+        } catch (_: Exception) {
+            updateMusicShortcutLabel()
+        }
+    }
+
+    private fun attachBestMediaController(controllers: List<MediaController>) {
+        val preferredPkg = PrefsManager.getMusicAppPackage(this)
+        val best = controllers.firstOrNull { c ->
+            val st = c.playbackState?.state
+            st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
+        } ?: controllers.firstOrNull { c ->
+            preferredPkg.isNotBlank() && c.packageName == preferredPkg
+        } ?: controllers.firstOrNull { c ->
+            c.metadata != null || c.playbackState != null
+        } ?: controllers.firstOrNull()
+
+        if (activeMediaController?.sessionToken != best?.sessionToken) {
+            detachMediaController()
+            activeMediaController = best
+            try {
+                best?.registerCallback(mediaControllerCallback, mainHandler)
+            } catch (_: Exception) {}
+        }
+        updateMusicShortcutLabel()
+    }
+
+    private fun detachMediaController() {
+        try {
+            activeMediaController?.unregisterCallback(mediaControllerCallback)
+        } catch (_: Exception) {}
+        activeMediaController = null
+    }
+
+    private fun isMediaCurrentlyPlaying(controller: MediaController?): Boolean {
+        val st = controller?.playbackState?.state
+        if (st != null) {
+            return st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
+        }
+        return try {
+            (getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun updateMusicShortcutLabel() {
         musicShortcutBar.visibility = if (PrefsManager.isShowMusicShortcut(this)) View.VISIBLE else View.GONE
-        val pkg = PrefsManager.getMusicAppPackage(this)
-        val appName = if (pkg.isNotBlank()) {
-            allApps.firstOrNull { it.packageName == pkg }?.label ?: "Lecteur de musique"
+        if (musicShortcutBar.visibility != View.VISIBLE) return
+
+        val ctrl = activeMediaController
+        val meta = ctrl?.metadata
+        val isPlaying = isMediaCurrentlyPlaying(ctrl)
+        btnMusicPlayPause.text = if (isPlaying) "⏸" else "▶"
+
+        val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)?.takeIf { it.isNotBlank() }
+        val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() }
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.takeIf { it.isNotBlank() }
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)?.takeIf { it.isNotBlank() }
+
+        val activePkg = ctrl?.packageName?.takeIf { it.isNotBlank() }
+        val configuredPkg = PrefsManager.getMusicAppPackage(this)
+        val displayPkg = activePkg ?: configuredPkg
+        val appItem = if (displayPkg.isNotBlank()) allApps.firstOrNull { it.packageName == displayPkg } else null
+        val appName = appItem?.label ?: if (displayPkg.isNotBlank()) displayPkg else "Lecteur de musique"
+
+        if (title != null) {
+            btnMusicOpen.text = title
+            tvMusicSub.text = listOfNotNull(artist, appItem?.label).joinToString(" · ").ifBlank { appName }
         } else {
-            "Lecteur de musique"
+            btnMusicOpen.text = appName
+            tvMusicSub.text = when {
+                !hasMediaNotificationAccess() -> "Appui long : lecteur · Autoriser notif. pour vignette"
+                configuredPkg.isBlank() -> "Appuyer pour choisir un lecteur"
+                else -> "Appui long pour changer de lecteur"
+            }
         }
-        btnMusicOpen.text = "♪  $appName"
+
+        // Update Album Art Thumbnail
+        val bmp = try {
+            meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        } catch (_: Exception) {
+            null
+        }
+
+        if (bmp != null && !bmp.isRecycled) {
+            lastLoadedArtUri = null
+            ivMusicThumb.scaleType = ImageView.ScaleType.CENTER_CROP
+            ivMusicThumb.setImageBitmap(bmp)
+            ivMusicThumb.colorFilter = if (palette.isEInkMax) mediaGrayscaleFilter else null
+            return
+        }
+
+        val artUriStr = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)?.takeIf { it.isNotBlank() }
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_ART_URI)?.takeIf { it.isNotBlank() }
+            ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)?.takeIf { it.isNotBlank() }
+
+        if (artUriStr != null) {
+            val cached = remoteArtCache[artUriStr]
+            if (cached != null && !cached.isRecycled) {
+                ivMusicThumb.scaleType = ImageView.ScaleType.CENTER_CROP
+                ivMusicThumb.setImageBitmap(cached)
+                ivMusicThumb.colorFilter = if (palette.isEInkMax) mediaGrayscaleFilter else null
+                return
+            }
+            if (lastLoadedArtUri != artUriStr) {
+                lastLoadedArtUri = artUriStr
+                loadAlbumArtFromUriAsync(artUriStr)
+            }
+        }
+
+        // Fallback thumbnail: active/selected player's app icon, or crisp music note glyph
+        if (appItem?.icon != null) {
+            ivMusicThumb.scaleType = ImageView.ScaleType.FIT_CENTER
+            ivMusicThumb.setImageDrawable(AppleWatchBubblesView.cloneDrawableSafely(appItem.icon, this))
+            ivMusicThumb.colorFilter = if (palette.isEInkMax) mediaGrayscaleFilter else null
+        } else {
+            ivMusicThumb.scaleType = ImageView.ScaleType.CENTER_INSIDE
+            ivMusicThumb.setImageResource(R.drawable.ic_music_note)
+            ivMusicThumb.setColorFilter(palette.accent)
+        }
+    }
+
+    private fun loadAlbumArtFromUriAsync(uriStr: String) {
+        ioExecutor.execute {
+            val bmp: Bitmap? = try {
+                if (uriStr.startsWith("http://") || uriStr.startsWith("https://")) {
+                    val conn = (java.net.URL(uriStr).openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 4000
+                        readTimeout = 4000
+                    }
+                    try {
+                        if (conn.responseCode in 200..299) {
+                            conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                        } else null
+                    } finally {
+                        conn.disconnect()
+                    }
+                } else {
+                    contentResolver.openInputStream(Uri.parse(uriStr))?.use { BitmapFactory.decodeStream(it) }
+                }
+            } catch (_: Exception) {
+                null
+            }
+
+            if (bmp != null) {
+                val scaled = try {
+                    Bitmap.createScaledBitmap(bmp, dp(48).coerceAtLeast(64), dp(48).coerceAtLeast(64), true)
+                } catch (_: Exception) {
+                    bmp
+                }
+                if (scaled != bmp) bmp.recycle()
+                synchronized(remoteArtCache) {
+                    if (remoteArtCache.size > 16) remoteArtCache.clear()
+                    remoteArtCache[uriStr] = scaled
+                }
+                mainHandler.post {
+                    if (lastLoadedArtUri == uriStr && !scaled.isRecycled) {
+                        ivMusicThumb.scaleType = ImageView.ScaleType.CENTER_CROP
+                        ivMusicThumb.setImageBitmap(scaled)
+                        ivMusicThumb.colorFilter = if (palette.isEInkMax) mediaGrayscaleFilter else null
+                    }
+                }
+            }
+        }
     }
 
     private fun openMusicPlayerApp() {
+        // 1. If a media session is actively playing/paused, open that exact app
+        val activePkg = activeMediaController?.packageName
+        if (!activePkg.isNullOrBlank()) {
+            val match = allApps.firstOrNull { it.packageName == activePkg }
+            if (match != null && AppRepository.launchApp(this, match)) return
+            val launch = packageManager.getLaunchIntentForPackage(activePkg)
+            if (launch != null) {
+                try { startActivity(launch); return } catch (_: Exception) {}
+            }
+        }
+
+        // 2. Otherwise open user's selected preferred music app
         val customPkg = PrefsManager.getMusicAppPackage(this)
         if (customPkg.isNotBlank()) {
             val match = allApps.firstOrNull { it.packageName == customPkg }
             if (match != null && AppRepository.launchApp(this, match)) return
             val launch = packageManager.getLaunchIntentForPackage(customPkg)
             if (launch != null) {
-                startActivity(launch)
-                return
+                try { startActivity(launch); return } catch (_: Exception) {}
             }
         }
-        try {
-            val musicIntent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_APP_MUSIC)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(musicIntent)
-            return
-        } catch (_: Exception) {}
 
-        // Fallback: look for popular music players installed
-        val knownPkgs = listOf(
-            "com.spotify.music", "com.google.android.apps.youtube.music",
-            "org.videolan.vlc", "in.krosbits.musicolet", "com.maxmpz.audioplayer",
-            "deezer.android.app", "com.apple.android.music", "com.sec.android.app.music"
-        )
-        val found = allApps.firstOrNull { knownPkgs.contains(it.packageName) }
-            ?: allApps.firstOrNull { it.label.contains("musi", ignoreCase = true) }
-        if (found != null) {
-            AppRepository.launchApp(this, found)
-        } else {
-            Toast.makeText(this, "Choisissez votre lecteur de musique dans les Paramètres", Toast.LENGTH_SHORT).show()
-            showMusicAppPicker()
+        // 3. No player configured yet -> open our FULL picker (all music apps + all installed apps, NOT limited to YouTube/AntennaPod!)
+        showMusicAppPicker()
+    }
+
+    private fun triggerMediaAction(action: String) {
+        // Refresh session list first in case a player started in background
+        if (activeMediaController == null && hasMediaNotificationAccess()) {
+            refreshActiveMediaSessions()
+        }
+
+        val ctrl = activeMediaController
+        if (ctrl != null) {
+            try {
+                val tc = ctrl.transportControls
+                when (action) {
+                    "PLAY_PAUSE" -> {
+                        val playing = isMediaCurrentlyPlaying(ctrl)
+                        if (playing) tc.pause() else tc.play()
+                        btnMusicPlayPause.text = if (playing) "▶" else "⏸"
+                    }
+                    "PREV" -> tc.skipToPrevious()
+                    "NEXT" -> tc.skipToNext()
+                }
+                return
+            } catch (_: Exception) {}
+        }
+
+        // Fallback when Notification Access isn't granted or no active session exists yet
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        when (action) {
+            "PLAY_PAUSE" -> {
+                val currentlyPlaying = am.isMusicActive
+                // Send explicit PAUSE / PLAY first, then PLAY_PAUSE for maximum compatibility across players
+                val specificKey = if (currentlyPlaying) KeyEvent.KEYCODE_MEDIA_PAUSE else KeyEvent.KEYCODE_MEDIA_PLAY
+                sendMediaKey(specificKey)
+                sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                btnMusicPlayPause.text = if (currentlyPlaying) "▶" else "⏸"
+                if (!hasMediaNotificationAccess()) {
+                    Toast.makeText(
+                        this,
+                        "Activez « Accès aux notifications » dans Paramètres pour la vignette et Play/Pause fiable",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            "PREV" -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            "NEXT" -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
         }
     }
 
@@ -1675,9 +1995,7 @@ class MainActivity : AppCompatActivity() {
             val now = SystemClock.uptimeMillis()
             am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
             am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
-        } catch (_: Exception) {
-            Toast.makeText(this, "Impossible d'envoyer la commande média", Toast.LENGTH_SHORT).show()
-        }
+        } catch (_: Exception) {}
     }
 
     private fun renderWeatherWidget() {
@@ -3739,6 +4057,9 @@ class MainActivity : AppCompatActivity() {
         btnSetDefaultHome.setOnClickListener {
             try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (_: Exception) {}
         }
+        btnOpenNotifPerm.setOnClickListener {
+            openNotificationListenerSettings()
+        }
         btnOpenUsagePerm.setOnClickListener {
             try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) {}
         }
@@ -4128,25 +4449,61 @@ class MainActivity : AppCompatActivity() {
             .showSafely()
     }
 
-        private fun showMusicAppPicker() {
-        val labels = mutableListOf("Détection automatique (Android)")
+        private fun isLikelyAudioApp(app: AppItem): Boolean {
+        val hay = "${app.packageName} ${app.label}".lowercase(Locale.FRANCE)
+        val keywords = listOf(
+            "music", "musiq", "spotify", "deezer", "tidal", "qobuz", "soundcloud",
+            "audiomack", "bandcamp", "vlc", "musicolet", "poweramp", "aimp", "foobar",
+            "neutron", "symfonium", "plexamp", "jellyfin", "finamp", "auxio", "metrolist",
+            "outertune", "innertune", "rimusic", "kreate", "vimusic", "newpipe", "pipepipe",
+            "grayjay", "antenna", "podcast", "pocketcasts", "audible", "radio", "tunein",
+            "shazam", "youtube", "mp3", "audio", "sound", "player", "kodi", "plex", "retro", "son"
+        )
+        return keywords.any { hay.contains(it) }
+    }
+
+    private fun showMusicAppPicker() {
+        val sortedApps = allApps.sortedBy { it.label.lowercase(Locale.FRANCE) }
+        val audioApps = sortedApps.filter { isLikelyAudioApp(it) }
+        val otherApps = sortedApps.filterNot { isLikelyAudioApp(it) }
+
+        val labels = mutableListOf("Détection automatique (lecteur en cours)")
         val pkgs = mutableListOf("")
-        for (a in allApps) {
-            labels.add(a.label)
+
+        for (a in audioApps) {
+            val proTag = if (a.isWorkProfile) " [PRO]" else ""
+            labels.add("♪  ${a.label}$proTag")
             pkgs.add(a.packageName)
         }
+        for (a in otherApps) {
+            val proTag = if (a.isWorkProfile) " [PRO]" else ""
+            labels.add("${a.label}$proTag")
+            pkgs.add(a.packageName)
+        }
+
         val cur = PrefsManager.getMusicAppPackage(this)
         val curIdx = pkgs.indexOf(cur).coerceAtLeast(0)
 
-        AlertDialog.Builder(this)
-            .setTitle("Application Lecteur de musique")
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Choisir le lecteur multimédia")
             .setSingleChoiceItems(labels.toTypedArray(), curIdx) { d, which ->
                 PrefsManager.setMusicAppPackage(this, pkgs[which])
                 updateMusicShortcutLabel()
                 renderSettingsTexts()
                 d.dismiss()
+                if (pkgs[which].isNotBlank()) {
+                    val chosen = allApps.firstOrNull { it.packageName == pkgs[which] }
+                    if (chosen != null) AppRepository.launchApp(this, chosen)
+                }
             }
-            .showSafely()
+            .setNegativeButton("Fermer", null)
+
+        if (!hasMediaNotificationAccess()) {
+            builder.setNeutralButton("Vignette/Play") { _, _ ->
+                openNotificationListenerSettings()
+            }
+        }
+        builder.showSafely()
     }
 
     private fun cycleEInkMode() {
@@ -4233,6 +4590,7 @@ class MainActivity : AppCompatActivity() {
         btnSetSecondDotApps.text = "Raccourcis du 2e bouton (◆) : $secondCount appli(s)"
         btnSetMusicShortcut.text = "Raccourci Musique (Accueil) : ${if (PrefsManager.isShowMusicShortcut(this)) "Affiché" else "Masqué"}"
         btnSetMusicApp.text = "Lecteur de musique : $musicLabel"
+        btnOpenNotifPerm.text = "Vignette & Play/Pause média : ${if (hasMediaNotificationAccess()) "Autorisé ✓" else "Autoriser (Accès notifications)"}"
         btnSetRecentBubbles.text = "Applis récentes (Accueil) : ${if (PrefsManager.isHomeRecentBubbles(this)) "Bulles (Apple Watch)" else "Liste classique"}"
         val bubbleModeIdx = PrefsManager.getBubbleColorMode(this)
         val bubbleModeName = PrefsManager.BUBBLE_COLOR_LABELS[bubbleModeIdx]
@@ -4295,7 +4653,9 @@ class MainActivity : AppCompatActivity() {
         } else {
             styleBox(musicShortcutBar, palette.surface, true, 10f)
         }
-        styleText(btnMusicOpen, 14f, true, palette.textPrimary)
+        styleText(btnMusicOpen, 13f, true, palette.textPrimary)
+        styleText(tvMusicSub, 11f, false, palette.textSecondary)
+        styleBox(musicThumbFrame, palette.bg, !flat || palette.isEInkMax, 8f)
         styleText(btnMusicPrev, 15f, false, palette.accent)
         styleText(btnMusicPlayPause, 16f, true, palette.accent)
         styleText(btnMusicNext, 15f, false, palette.accent)
@@ -4401,7 +4761,7 @@ class MainActivity : AppCompatActivity() {
             btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, btnSetHomeFavDock,
             btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac,
             btnSetShowWisdom, btnSetSearchEngine, btnSetRssFeeds,
-            btnSetDefaultHome, btnOpenUsagePerm, btnOpenDisplaySettings,
+            btnSetDefaultHome, btnOpenUsagePerm, btnOpenNotifPerm, btnOpenDisplaySettings,
             btnOpenTtsSettings, btnCopyAdbEInk
         )
         for (b in settingBtns) {
