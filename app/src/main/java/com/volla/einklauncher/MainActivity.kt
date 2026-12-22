@@ -4988,6 +4988,10 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Thème visuel")
             .setSingleChoiceItems(PrefsManager.THEME_LABELS, PrefsManager.getThemePreset(this)) { d, which ->
+                val previousTheme = PrefsManager.getThemePreset(this)
+                val hadCustomWallpaperActive = PrefsManager.isWallpaperEnabled(this) && wallpaperFile().exists()
+                var customToastShown = false
+
                 PrefsManager.setThemePreset(this, which)
                 PrefsManager.setEInkMode(this, PrefsManager.EINK_OFF)
                 if (which != PrefsManager.THEME_CUSTOM) {
@@ -4995,19 +4999,42 @@ class MainActivity : AppCompatActivity() {
                     PrefsManager.setCustomTextColor(this, 0)
                     PrefsManager.setCustomBgColor(this, 0)
                 }
+
+                // Switch wallpaper automatically so two universes are never mixed:
+                // - Preset themes use their own background/decor (saved personal photo is kept on disk, just paused)
+                // - Intelligent & Personalisé automatically restore the saved personal photo
+                when (which) {
+                    PrefsManager.THEME_ADAPTIVE -> {
+                        if (wallpaperFile().exists()) {
+                            PrefsManager.setWallpaperEnabled(this, true)
+                        }
+                    }
+                    PrefsManager.THEME_CUSTOM -> {
+                        if (previousTheme != PrefsManager.THEME_CUSTOM &&
+                            wallpaperFile().exists() &&
+                            PrefsManager.getCustomBgColor(this) == 0
+                        ) {
+                            PrefsManager.setWallpaperEnabled(this, true)
+                        }
+                    }
+                    else -> {
+                        PrefsManager.setWallpaperEnabled(this, false)
+                    }
+                }
+
                 when (which) {
                     PrefsManager.THEME_MATRIX -> PrefsManager.setFontStyle(this, PrefsManager.FONT_MATRIX)
                     PrefsManager.THEME_CYBERPUNK -> PrefsManager.setFontStyle(this, PrefsManager.FONT_CYBERPUNK)
                     PrefsManager.THEME_JUNJI_ITO -> PrefsManager.setFontStyle(this, PrefsManager.FONT_SERIF)
                     PrefsManager.THEME_STRAY_KIDS -> {
                         PrefsManager.setFontStyle(this, PrefsManager.FONT_CYBERPUNK)
-                        PrefsManager.setWallpaperEnabled(this, false)
                         val added = PrefsManager.addKpopRssFeeds(this)
                         refreshRssFeeds()
                         if (PrefsManager.isKpopSlideshowEnabled(this)) {
                             loadNextKpopPhotoAsync(advance = false, notifyUser = false)
                         }
                         if (added > 0) {
+                            customToastShown = true
                             Toast.makeText(this, "Thème Stray Kids activé · Photos K-Pop & Actualités ajoutées !", Toast.LENGTH_LONG).show()
                         }
                     }
@@ -5017,7 +5044,6 @@ class MainActivity : AppCompatActivity() {
                             PrefsManager.setFontStyle(this, PrefsManager.FONT_SANS)
                         }
                         if (wallpaperFile().exists()) {
-                            PrefsManager.setWallpaperEnabled(this, true)
                             ioExecutor.execute {
                                 val bmp = cachedWallpaperBitmap ?: try {
                                     BitmapFactory.decodeFile(wallpaperFile().absolutePath).also { cachedWallpaperBitmap = it }
@@ -5028,6 +5054,7 @@ class MainActivity : AppCompatActivity() {
                                 }
                             }
                         } else {
+                            customToastShown = true
                             Toast.makeText(this, "Choisissez un fond d'écran pour générer les couleurs du thème intelligent", Toast.LENGTH_LONG).show()
                             try { pickWallpaperLauncher.launch("image/*") } catch (_: Exception) {}
                         }
@@ -5040,6 +5067,19 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
+
+                if (hadCustomWallpaperActive &&
+                    which != PrefsManager.THEME_ADAPTIVE &&
+                    which != PrefsManager.THEME_CUSTOM &&
+                    !customToastShown
+                ) {
+                    Toast.makeText(
+                        this,
+                        "Fond du thème « ${PrefsManager.THEME_LABELS[which]} » appliqué (image perso en pause)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+
                 EInkController.applySystemMonochrome(this, false)
                 applyThemeToUi()
                 d.dismiss()
@@ -5567,7 +5607,12 @@ class MainActivity : AppCompatActivity() {
         val accentStr = formatColorLabel(PrefsManager.getCustomAccentColor(this))
         val textStr = formatColorLabel(PrefsManager.getCustomTextColor(this))
         val bgStr = formatColorLabel(PrefsManager.getCustomBgColor(this))
-        val wallStatus = if (PrefsManager.isWallpaperEnabled(this) && wallpaperFile().exists()) "Image active" else "Couleur unie"
+        val hasWallFile = wallpaperFile().exists()
+        val wallStatus = when {
+            PrefsManager.isWallpaperEnabled(this) && hasWallFile -> "Image active"
+            hasWallFile -> "En pause (fond du thème actif)"
+            else -> "Couleur unie"
+        }
         val blurName = PrefsManager.BLUR_LABELS[PrefsManager.getWallpaperBlurLevel(this)]
 
         btnSetTheme.text = "Thème visuel : $themeName"
