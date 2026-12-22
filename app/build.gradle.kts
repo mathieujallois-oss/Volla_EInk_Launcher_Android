@@ -11,8 +11,8 @@ android {
         applicationId = "com.volla.einklauncher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 44
-        versionName = "4.3"
+        versionCode = 45
+        versionName = "4.4"
     }
 
     buildTypes {

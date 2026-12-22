@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
-import android.graphics.PorterDuff
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -62,18 +61,57 @@ class AppleWatchBubblesView @JvmOverloads constructor(
             }
         }
 
+        fun bestContrastTextColor(fillColor: Int, bgColor: Int): Int {
+            val opaqueBg = bgColor or (0xFF shl 24)
+            val effectiveFill = if (Color.alpha(fillColor) < 255) {
+                ColorUtils.compositeColors(fillColor, opaqueBg)
+            } else {
+                fillColor
+            }
+            val contrastWhite = ColorUtils.calculateContrast(Color.WHITE, effectiveFill)
+            val contrastBlack = ColorUtils.calculateContrast(Color.BLACK, effectiveFill)
+            return if (contrastWhite >= contrastBlack) Color.WHITE else Color.BLACK
+        }
+
+        fun buildLuminanceTintFilter(tintColor: Int): ColorMatrixColorFilter {
+            val r = Color.red(tintColor) / 255f
+            val g = Color.green(tintColor) / 255f
+            val b = Color.blue(tintColor) / 255f
+            val boost = 1.12f
+            val m = floatArrayOf(
+                0.299f * r * boost, 0.587f * r * boost, 0.114f * r * boost, 0f, 0f,
+                0.299f * g * boost, 0.587f * g * boost, 0.114f * g * boost, 0f, 0f,
+                0.299f * b * boost, 0.587f * b * boost, 0.114f * b * boost, 0f, 0f,
+                0f,                 0f,                 0f,                 1f, 0f
+            )
+            return ColorMatrixColorFilter(ColorMatrix(m))
+        }
+
+        fun cloneDrawableSafely(drawable: Drawable?, context: Context): Drawable? {
+            if (drawable == null) return null
+            val copy = try {
+                drawable.constantState?.newDrawable(context.resources)?.mutate() ?: drawable.mutate()
+            } catch (_: Exception) {
+                drawable
+            }
+            copy.clearColorFilter()
+            return copy
+        }
+
         fun extractDominantColor(drawable: Drawable?, cacheKey: String, fallbackAccent: Int): Int {
             dominantColorCache[cacheKey]?.let { return it }
             if (drawable == null) return fallbackAccent
 
             val size = 24
             val bmp = try {
+                val fresh = drawable.constantState?.newDrawable()?.mutate() ?: drawable
+                fresh.clearColorFilter()
                 Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { b ->
                     val c = Canvas(b)
-                    val oldBounds = drawable.copyBounds()
-                    drawable.setBounds(0, 0, size, size)
-                    drawable.draw(c)
-                    drawable.bounds = oldBounds
+                    val oldBounds = fresh.copyBounds()
+                    fresh.setBounds(0, 0, size, size)
+                    fresh.draw(c)
+                    fresh.bounds = oldBounds
                 }
             } catch (_: Exception) {
                 return fallbackAccent
@@ -95,7 +133,10 @@ class AppleWatchBubblesView @JvmOverloads constructor(
                     val r = Color.red(px)
                     val g = Color.green(px)
                     val b = Color.blue(px)
-                    fallbackR += r; fallbackG += g; fallbackB += b; fallbackCount++
+                    fallbackR += r.toLong()
+                    fallbackG += g.toLong()
+                    fallbackB += b.toLong()
+                    fallbackCount += 1L
 
                     Color.RGBToHSV(r, g, b, hsv)
                     val sat = hsv[1]
@@ -106,7 +147,10 @@ class AppleWatchBubblesView @JvmOverloads constructor(
                     val weight = 0.4f + sat * 2.4f
                     buckets[key] = (buckets[key] ?: 0f) + weight
                     val sums = bucketSums.getOrPut(key) { LongArray(4) }
-                    sums[0] += r.toLong(); sums[1] += g.toLong(); sums[2] += b.toLong(); sums[3] += 1L
+                    sums[0] += r.toLong()
+                    sums[1] += g.toLong()
+                    sums[2] += b.toLong()
+                    sums[3] += 1L
                 }
             }
             bmp.recycle()
@@ -194,9 +238,9 @@ class AppleWatchBubblesView @JvmOverloads constructor(
                 val isCenter = (rows.size == 3 && rowIdx == 1 && (colIdx == 1 || colIdx == 2)) ||
                     (rows.size == 2 && rowIdx == 0 && colIdx == 1)
                 val sizeDp = when {
-                    isCenter && isMiddleLarge -> 72
-                    rowApps.size >= 4 -> 64
-                    else -> 68
+                    isCenter && isMiddleLarge -> 66
+                    rowApps.size >= 4 -> 58
+                    else -> 62
                 }
                 val depthFactor = if (isCenter) 1.15f else 0.72f
                 val bubbleView = createBubble(
@@ -229,12 +273,11 @@ class AppleWatchBubblesView @JvmOverloads constructor(
         onLongClick: (AppItem) -> Unit
     ): FrameLayout {
         val density = resources.displayMetrics.density
-        val marginPx = (5 * density).toInt()
+        val marginPx = (4 * density).toInt()
         val dominant = extractDominantColor(app.icon, app.uniqueKey(), palette.accent)
 
         val fillColor: Int
         val strokeColor: Int
-        val textColor: Int
         val useGrayscale: Boolean
         val tintIconColor: Int?
 
@@ -242,47 +285,43 @@ class AppleWatchBubblesView @JvmOverloads constructor(
             palette.isEInkMax -> {
                 fillColor = palette.surface
                 strokeColor = palette.border
-                textColor = palette.textPrimary
                 useGrayscale = true
                 tintIconColor = null
             }
             colorMode == PrefsManager.BUBBLE_COLOR_CUSTOM && customBubbleColor != 0 -> {
-                fillColor = ColorUtils.setAlphaComponent(customBubbleColor, 225)
+                fillColor = if (showIcons) ColorUtils.setAlphaComponent(customBubbleColor, 48) else customBubbleColor
                 strokeColor = customBubbleColor
-                textColor = if (ColorUtils.calculateLuminance(customBubbleColor) > 0.52) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
                 useGrayscale = true
-                tintIconColor = null
+                tintIconColor = if (ColorUtils.calculateLuminance(customBubbleColor) > 0.20) customBubbleColor else null
             }
             colorMode == PrefsManager.BUBBLE_COLOR_ACCENT -> {
                 fillColor = if (showIcons) ColorUtils.setAlphaComponent(palette.accent, 34) else palette.accent
-                strokeColor = ColorUtils.setAlphaComponent(palette.accent, 190)
-                textColor = if (showIcons) palette.textPrimary else palette.accentText
+                strokeColor = ColorUtils.setAlphaComponent(palette.accent, 195)
                 useGrayscale = true
                 tintIconColor = palette.accent
             }
             colorMode == PrefsManager.BUBBLE_COLOR_MONO -> {
                 fillColor = palette.surface
                 strokeColor = palette.border
-                textColor = palette.textPrimary
                 useGrayscale = true
                 tintIconColor = null
             }
-            else -> { // BUBBLE_COLOR_APP: full icon colors OR dominant icon color fill with 2-letter initials!
+            else -> {
                 if (showIcons) {
                     fillColor = ColorUtils.setAlphaComponent(dominant, 38)
-                    strokeColor = ColorUtils.setAlphaComponent(dominant, 150)
-                    textColor = palette.textPrimary
+                    strokeColor = ColorUtils.setAlphaComponent(dominant, 155)
                     useGrayscale = false
                     tintIconColor = null
                 } else {
                     fillColor = dominant
-                    strokeColor = ColorUtils.blendARGB(dominant, if (palette.isDark) Color.WHITE else Color.BLACK, 0.18f)
-                    textColor = if (ColorUtils.calculateLuminance(dominant) > 0.48) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
+                    strokeColor = ColorUtils.blendARGB(dominant, if (palette.isDark) Color.WHITE else Color.BLACK, 0.22f)
                     useGrayscale = false
                     tintIconColor = null
                 }
             }
         }
+
+        val textColor = bestContrastTextColor(fillColor, palette.bg)
 
         val container = FrameLayout(context).apply {
             layoutParams = LayoutParams(sizePx, sizePx).apply {
@@ -297,13 +336,13 @@ class AppleWatchBubblesView @JvmOverloads constructor(
         }
 
         if (showIcons && app.icon != null) {
-            val iconSize = (sizePx * 0.54f).toInt()
+            val iconSize = (sizePx * 0.56f).toInt()
             val iv = ImageView(context).apply {
                 layoutParams = FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setImageDrawable(app.icon)
+                setImageDrawable(cloneDrawableSafely(app.icon, context))
                 when {
-                    tintIconColor != null -> setColorFilter(tintIconColor, PorterDuff.Mode.SRC_ATOP)
+                    tintIconColor != null -> colorFilter = buildLuminanceTintFilter(tintIconColor)
                     useGrayscale -> colorFilter = grayscaleFilter
                     else -> clearColorFilter()
                 }
@@ -323,7 +362,7 @@ class AppleWatchBubblesView @JvmOverloads constructor(
                 letterSpacing = 0.04f
                 typeface = palette.typefaceBold
                 setTextColor(textColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f * palette.fontScale.coerceAtMost(1.12f))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f * palette.fontScale.coerceAtMost(1.10f))
             }
             container.addView(tv)
         }

@@ -228,6 +228,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rvSpringboard: RecyclerView
     private lateinit var scrollWatchBubbles: ScrollView
     private lateinit var watchBubblesView: AppleWatchBubblesView
+    private lateinit var homeFavDockContainer: LinearLayout
     private lateinit var springboardBox: View
     private lateinit var etSpringboard: EditText
     private lateinit var btnClearSpringboard: TextView
@@ -328,6 +329,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetMusicApp: TextView
     private lateinit var btnSetRecentBubbles: TextView
     private lateinit var btnSetBubbleColor: TextView
+    private lateinit var btnSetHomeFavDock: TextView
 
     private lateinit var tvSportsHeader: TextView
     private lateinit var tvSportsUpdated: TextView
@@ -353,7 +355,9 @@ class MainActivity : AppCompatActivity() {
     // Bottom Dock & Overlays
     private lateinit var bottomDivider: View
     private lateinit var bottomDockBar: LinearLayout
-    private lateinit var btnSecondDot: TextView
+    private lateinit var btnSecondDot: FrameLayout
+    private lateinit var tvSecondDotGlyph: TextView
+    private lateinit var ivSecondDotPill: ImageView
     private lateinit var tabSpringboard: FrameLayout
     private lateinit var ivTabSpringboard: ImageView
     private lateinit var tvTabSpringboard: TextView
@@ -381,7 +385,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ivTabSettings: ImageView
     private lateinit var tvTabSettings: TextView
     private lateinit var indTabSettings: View
-    private lateinit var btnRedDot: TextView
+    private lateinit var btnRedDot: FrameLayout
+    private lateinit var tvRedDotGlyph: TextView
+    private lateinit var ivRedDotPill: ImageView
     private lateinit var redDotScrim: FrameLayout
     private lateinit var redDotScrollView: ScrollView
     private lateinit var llRedDotMenu: LinearLayout
@@ -481,7 +487,194 @@ class MainActivity : AppCompatActivity() {
             matrixRainView.setActive(true)
         }
         loadDeviceData()
+        renderHomeFavDock(query.isBlank())
         updateTiltSensorState()
+    }
+
+    private fun renderHomeFavDock(showWhenIdle: Boolean) {
+        if (!showWhenIdle || !PrefsManager.isShowHomeFavDock(this)) {
+            homeFavDockContainer.visibility = View.GONE
+            return
+        }
+        homeFavDockContainer.visibility = View.VISIBLE
+        homeFavDockContainer.removeAllViews()
+
+        val favKeys = PrefsManager.getHomeFavDockApps(this)
+        val appByKey = allApps.associateBy { it.uniqueKey() }
+        val favApps = favKeys.mapNotNull { appByKey[it] }
+        val showIcons = PrefsManager.isShowAppIcons(this)
+        val colorMode = PrefsManager.getBubbleColorMode(this)
+        val customColor = PrefsManager.getBubbleCustomColor(this)
+        val grayFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+
+        styleBox(
+            homeFavDockContainer,
+            ColorUtils.setAlphaComponent(palette.surface, if (palette.isEInkMax) 255 else 185),
+            !palette.flatUi || palette.isEInkMax,
+            18f
+        )
+
+        if (favApps.isEmpty()) {
+            val addBtn = TextView(this).apply {
+                text = "+ Choisir mes applications du dock"
+                typeface = palette.typefaceBold
+                setTextColor(palette.textSecondary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f * palette.fontScale.coerceAtMost(1.1f))
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener {
+                    vibrateSoft()
+                    showHomeFavDockPicker()
+                }
+            }
+            homeFavDockContainer.addView(addBtn)
+            return
+        }
+
+        val slotSize = dp(46)
+        for (app in favApps) {
+            val dominant = AppleWatchBubblesView.extractDominantColor(app.icon, app.uniqueKey(), palette.accent)
+            val fillColor: Int
+            val strokeColor: Int
+            val useGray: Boolean
+            val tintCol: Int?
+            when {
+                palette.isEInkMax -> {
+                    fillColor = palette.surface; strokeColor = palette.border; useGray = true; tintCol = null
+                }
+                colorMode == PrefsManager.BUBBLE_COLOR_CUSTOM && customColor != 0 -> {
+                    fillColor = if (showIcons) ColorUtils.setAlphaComponent(customColor, 48) else customColor
+                    strokeColor = customColor; useGray = true
+                    tintCol = if (ColorUtils.calculateLuminance(customColor) > 0.20) customColor else null
+                }
+                colorMode == PrefsManager.BUBBLE_COLOR_ACCENT -> {
+                    fillColor = if (showIcons) ColorUtils.setAlphaComponent(palette.accent, 32) else palette.accent
+                    strokeColor = ColorUtils.setAlphaComponent(palette.accent, 180)
+                    useGray = true; tintCol = palette.accent
+                }
+                colorMode == PrefsManager.BUBBLE_COLOR_MONO -> {
+                    fillColor = palette.bg; strokeColor = palette.border; useGray = true; tintCol = null
+                }
+                else -> {
+                    if (showIcons) {
+                        fillColor = ColorUtils.setAlphaComponent(dominant, 32)
+                        strokeColor = ColorUtils.setAlphaComponent(dominant, 140)
+                    } else {
+                        fillColor = dominant
+                        strokeColor = ColorUtils.blendARGB(dominant, if (palette.isDark) Color.WHITE else Color.BLACK, 0.2f)
+                    }
+                    useGray = false; tintCol = null
+                }
+            }
+
+            val slot = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(slotSize, slotSize).apply {
+                    marginStart = dp(5)
+                    marginEnd = dp(5)
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(fillColor)
+                    setStroke(if (palette.isEInkMax) palette.strokeWidthPx else dp(1), strokeColor)
+                }
+                setOnClickListener {
+                    vibrateSoft()
+                    AppRepository.launchApp(this@MainActivity, app)
+                }
+                setOnLongClickListener {
+                    vibrateSoft()
+                    showHomeFavDockPicker()
+                    true
+                }
+            }
+
+            if (showIcons && app.icon != null) {
+                val iv = ImageView(this).apply {
+                    val sz = dp(26)
+                    layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageDrawable(AppleWatchBubblesView.cloneDrawableSafely(app.icon, this@MainActivity))
+                    when {
+                        tintCol != null -> colorFilter = AppleWatchBubblesView.buildLuminanceTintFilter(tintCol)
+                        useGray -> colorFilter = grayFilter
+                        else -> clearColorFilter()
+                    }
+                }
+                slot.addView(iv)
+            } else {
+                val tv = TextView(this).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        Gravity.CENTER
+                    )
+                    gravity = Gravity.CENTER
+                    text = AppleWatchBubblesView.extractInitials(app.label)
+                    maxLines = 1
+                    typeface = palette.typefaceBold
+                    setTextColor(AppleWatchBubblesView.bestContrastTextColor(fillColor, palette.bg))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f * palette.fontScale.coerceAtMost(1.08f))
+                }
+                slot.addView(tv)
+            }
+            homeFavDockContainer.addView(slot)
+        }
+
+        if (favApps.size < 6) {
+            val editSlot = TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                    marginStart = dp(4)
+                }
+                gravity = Gravity.CENTER
+                text = "+"
+                typeface = palette.typefaceBold
+                setTextColor(palette.textMuted)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(1), ColorUtils.setAlphaComponent(palette.border, 150))
+                }
+                setOnClickListener {
+                    vibrateSoft()
+                    showHomeFavDockPicker()
+                }
+            }
+            homeFavDockContainer.addView(editSlot)
+        }
+    }
+
+    private fun showHomeFavDockPicker() {
+        val sorted = allApps.sortedBy { it.label.lowercase(Locale.FRANCE) }
+        if (sorted.isEmpty()) return
+        val current = PrefsManager.getHomeFavDockApps(this).toMutableSet()
+        val labels = sorted.map { if (it.isWorkProfile) "${it.label} [PRO]" else it.label }.toTypedArray()
+        val checked = BooleanArray(sorted.size) { i -> current.contains(sorted[i].uniqueKey()) }
+
+        AlertDialog.Builder(this)
+            .setTitle("Dock d'applis favorites (max 6)")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                val key = sorted[which].uniqueKey()
+                if (isChecked) {
+                    if (current.size >= 6) {
+                        Toast.makeText(this, "Maximum 6 applications dans le dock", Toast.LENGTH_SHORT).show()
+                    }
+                    current.add(key)
+                } else {
+                    current.remove(key)
+                }
+            }
+            .setPositiveButton("Enregistrer") { _, _ ->
+                PrefsManager.setHomeFavDockApps(this, current.toList())
+                renderSpringboard()
+                renderSettingsTexts()
+            }
+            .setNeutralButton(if (PrefsManager.isShowHomeFavDock(this)) "Masquer le dock" else "Afficher le dock") { _, _ ->
+                PrefsManager.setShowHomeFavDock(this, !PrefsManager.isShowHomeFavDock(this))
+                renderSpringboard()
+                renderSettingsTexts()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     override fun onPause() {
@@ -712,6 +905,7 @@ class MainActivity : AppCompatActivity() {
         rvSpringboard = findViewById(R.id.rvSpringboard)
         scrollWatchBubbles = findViewById(R.id.scrollWatchBubbles)
         watchBubblesView = findViewById(R.id.watchBubblesView)
+        homeFavDockContainer = findViewById(R.id.homeFavDockContainer)
         springboardBox = findViewById(R.id.springboardBox)
         etSpringboard = findViewById(R.id.etSpringboard)
         btnClearSpringboard = findViewById(R.id.btnClearSpringboard)
@@ -807,6 +1001,7 @@ class MainActivity : AppCompatActivity() {
         btnSetMusicApp = findViewById(R.id.btnSetMusicApp)
         btnSetRecentBubbles = findViewById(R.id.btnSetRecentBubbles)
         btnSetBubbleColor = findViewById(R.id.btnSetBubbleColor)
+        btnSetHomeFavDock = findViewById(R.id.btnSetHomeFavDock)
 
         tvSportsHeader = findViewById(R.id.tvSportsHeader)
         tvSportsUpdated = findViewById(R.id.tvSportsUpdated)
@@ -832,6 +1027,8 @@ class MainActivity : AppCompatActivity() {
         bottomDivider = findViewById(R.id.bottomDivider)
         bottomDockBar = findViewById(R.id.bottomDockBar)
         btnSecondDot = findViewById(R.id.btnSecondDot)
+        tvSecondDotGlyph = findViewById(R.id.tvSecondDotGlyph)
+        ivSecondDotPill = findViewById(R.id.ivSecondDotPill)
         tabSpringboard = findViewById(R.id.tabSpringboard)
         ivTabSpringboard = findViewById(R.id.ivTabSpringboard)
         tvTabSpringboard = findViewById(R.id.tvTabSpringboard)
@@ -860,6 +1057,8 @@ class MainActivity : AppCompatActivity() {
         tvTabSettings = findViewById(R.id.tvTabSettings)
         indTabSettings = findViewById(R.id.indTabSettings)
         btnRedDot = findViewById(R.id.btnRedDot)
+        tvRedDotGlyph = findViewById(R.id.tvRedDotGlyph)
+        ivRedDotPill = findViewById(R.id.ivRedDotPill)
 
         redDotScrim = findViewById(R.id.redDotScrim)
         redDotScrollView = findViewById(R.id.redDotScrollView)
@@ -1184,9 +1383,9 @@ class MainActivity : AppCompatActivity() {
         val timeStr = timeOverride ?: SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
         if (batteryPct >= 0) {
             val bolt = if (batteryCharging) "⚡" else ""
-            tvBatteryHome.text = "· $bolt$batteryPct%"
+            tvBatteryHome.text = "·$bolt$batteryPct%"
             tvBatteryHome.visibility = View.VISIBLE
-            tvReaderClock.text = "$timeStr·$bolt$batteryPct%"
+            tvReaderClock.text = "$timeStr · $bolt$batteryPct%"
         } else {
             tvBatteryHome.visibility = View.GONE
             tvReaderClock.text = timeStr
@@ -1734,7 +1933,9 @@ class MainActivity : AppCompatActivity() {
         val isRedPinned = PrefsManager.getPinnedApps(this).contains(key)
         val isSecondPinned = PrefsManager.getSecondDotApps(this).contains(key)
 
+        val isFavDock = PrefsManager.getHomeFavDockApps(this).contains(key)
         val options = arrayOf(
+            if (isFavDock) "Retirer du Dock Accueil" else "Ajouter au Dock Accueil",
             if (isRedPinned) "Retirer de la Bulle Rouge (●)" else "Épingler à la Bulle Rouge (●)",
             if (isSecondPinned) "Retirer du 2e bouton (◆)" else "Épingler au 2e bouton (◆)",
             "Masquer cette application",
@@ -1746,22 +1947,27 @@ class MainActivity : AppCompatActivity() {
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> {
+                        val added = PrefsManager.toggleHomeFavDockApp(this, key)
+                        Toast.makeText(this, if (added) "Ajoutée au Dock Accueil" else "Retirée du Dock Accueil", Toast.LENGTH_SHORT).show()
+                        renderSpringboard()
+                    }
+                    1 -> {
                         val added = PrefsManager.togglePinnedApp(this, key)
                         Toast.makeText(this, if (added) "Épinglée au Point Rouge" else "Retirée du Point Rouge", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                     }
-                    1 -> {
+                    2 -> {
                         val added = PrefsManager.toggleSecondDotApp(this, key)
                         Toast.makeText(this, if (added) "Ajoutée au 2e bouton (◆)" else "Retirée du 2e bouton (◆)", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                     }
-                    2 -> {
+                    3 -> {
                         PrefsManager.hideApp(this, key)
                         Toast.makeText(this, "${app.label} masquée (réaffichable dans Paramètres)", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                         renderSpringboard()
                     }
-                    3 -> {
+                    4 -> {
                         try {
                             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = Uri.parse("package:${app.packageName}")
@@ -2096,6 +2302,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnReaderChapters.setOnClickListener { showChaptersDialog() }
+        tvChapterProgress.setOnClickListener { showChaptersDialog() }
         btnChapterPrev.setOnClickListener { epubGoPrev() }
         btnChapterNext.setOnClickListener { epubGoNext() }
         zonePagePrev.setOnClickListener { epubGoPrev() }
@@ -2323,7 +2530,7 @@ class MainActivity : AppCompatActivity() {
         val paged = PrefsManager.isEpubPageMode(this)
 
         tvReaderTitle.text = meta.title
-        btnReaderModeToggle.text = if (paged) "P." else "Sc."
+        btnReaderModeToggle.text = if (paged) "Pages" else "Scroll"
         updateTtsButtons()
 
         if (paged) {
@@ -2371,9 +2578,9 @@ class MainActivity : AppCompatActivity() {
         tvPagedContent.text = slice.text
         val chCount = parsed.chapters.size
         val pgCount = currentPages.size.coerceAtLeast(1)
-        tvChapterProgress.text = "Ch. ${currentChapterIdx + 1}/$chCount · Page ${currentPageIdx + 1}/$pgCount"
-        btnChapterPrev.text = "◀ Page"
-        btnChapterNext.text = "Page ▶"
+        tvChapterProgress.text = "Ch. ${currentChapterIdx + 1}/$chCount · P. ${currentPageIdx + 1}/$pgCount"
+        btnChapterPrev.text = "◀"
+        btnChapterNext.text = "▶"
         saveOpenBookProgress()
     }
 
@@ -2385,8 +2592,8 @@ class MainActivity : AppCompatActivity() {
             readerLM.scrollToPositionWithOffset(currentParagraphIdx, dp(24))
         }
         tvChapterProgress.text = "Chapitre ${currentChapterIdx + 1} / ${parsed.chapters.size}"
-        btnChapterPrev.text = "◀ Chap."
-        btnChapterNext.text = "Chap. ▶"
+        btnChapterPrev.text = "◀"
+        btnChapterNext.text = "▶"
         saveOpenBookProgress()
     }
 
@@ -2576,7 +2783,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateTtsButtons() {
-        btnTtsPlayPause.text = if (ttsPlaying) "⏸ Pause" else "▶ Lire (Voix Google)"
+        btnTtsPlayPause.text = if (ttsPlaying) "⏸ Pause" else "▶ Lire"
         btnTtsSpeed.text = String.format(Locale.US, "%.2gx", PrefsManager.getTtsRate(this))
     }
 
@@ -2730,7 +2937,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         val alignLeft = PrefsManager.isDotOnLeft(this)
-        showFloatingActionMenu(items, palette.accent, alignLeft)
+        val redAccent = if (palette.themePreset == PrefsManager.THEME_MATRIX && !palette.isEInkMax) Color.parseColor("#E6192E") else palette.accent
+        showFloatingActionMenu(items, redAccent, alignLeft)
     }
 
     private fun openSecondDotMenu() {
@@ -2742,7 +2950,8 @@ class MainActivity : AppCompatActivity() {
         }
         items.add(QuickMenuAction("Gérer les raccourcis") { showSecondDotAppsPicker() })
         val alignLeft = !PrefsManager.isDotOnLeft(this)
-        showFloatingActionMenu(items, palette.secondAccent, alignLeft)
+        val blueAccent = if (palette.themePreset == PrefsManager.THEME_MATRIX && !palette.isEInkMax) Color.parseColor("#1877F2") else palette.secondAccent
+        showFloatingActionMenu(items, blueAccent, alignLeft)
     }
 
     private fun showFloatingActionMenu(items: List<QuickMenuAction>, accentColor: Int, alignLeft: Boolean) {
@@ -2804,7 +3013,7 @@ class MainActivity : AppCompatActivity() {
             for (i in floatingMenuItemViews.indices) {
                 val tv = floatingMenuItemViews[i]
                 val sel = i == hoveredMenuIdx
-                tv.setTextColor(if (sel) palette.accentText else palette.textPrimary)
+                tv.setTextColor(if (sel) AppleWatchBubblesView.bestContrastTextColor(activeFloatingAccent, palette.bg) else palette.textPrimary)
                 styleBox(
                     tv,
                     if (sel) activeFloatingAccent else palette.surface,
@@ -2922,6 +3131,7 @@ class MainActivity : AppCompatActivity() {
             renderSettingsTexts()
         }
         btnSetBubbleColor.setOnClickListener { showBubbleColorPicker() }
+        btnSetHomeFavDock.setOnClickListener { showHomeFavDockPicker() }
 
         // Reading, Weather, Home
         btnSetEpubMode.setOnClickListener {
@@ -3342,6 +3552,9 @@ class MainActivity : AppCompatActivity() {
         val bubbleModeName = PrefsManager.BUBBLE_COLOR_LABELS[bubbleModeIdx]
         val bubbleColorExtra = if (bubbleModeIdx == PrefsManager.BUBBLE_COLOR_CUSTOM) " (${formatColorLabel(PrefsManager.getBubbleCustomColor(this))})" else ""
         btnSetBubbleColor.text = "Couleur des bulles : $bubbleModeName$bubbleColorExtra"
+        val favDockCount = PrefsManager.getHomeFavDockApps(this).size
+        val favDockState = if (PrefsManager.isShowHomeFavDock(this)) "$favDockCount appli(s)" else "Masqué"
+        btnSetHomeFavDock.text = "Dock d'applis favorites (Accueil) : $favDockState"
 
         btnSetEpubMode.text = "Lecture EPUB : ${if (PrefsManager.isEpubPageMode(this)) "Par pages (sans scroll)" else "Défilement continu (Scroll)"}"
         btnSetEpubVolumeKeys.text = "EPUB — Tourner les pages (Volume +/-) : ${if (PrefsManager.isEpubVolumeTurn(this)) "Activé" else "Désactivé"}"
@@ -3375,8 +3588,8 @@ class MainActivity : AppCompatActivity() {
         val flat = palette.flatUi
 
         // Cutout-Aware Header, Date/Saint, Next Event & Weather (NO borders!)
-        styleText(tvClock, 28f, true, palette.textPrimary)
-        styleText(tvBatteryHome, 12f, true, palette.accent)
+        styleText(tvClock, 26f, true, palette.textPrimary)
+        styleText(tvBatteryHome, 11.5f, true, palette.accent)
         weatherBox.background = null
         styleText(tvWeatherIcon, 17f, false, palette.accent)
         styleText(tvWeatherTemp, 16f, true, palette.textPrimary)
@@ -3494,7 +3707,7 @@ class MainActivity : AppCompatActivity() {
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
-            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor,
+            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, btnSetHomeFavDock,
             btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac,
             btnSetShowWisdom, btnSetSearchEngine,
             btnSetDefaultHome, btnOpenUsagePerm, btnOpenDisplaySettings,
@@ -3517,8 +3730,20 @@ class MainActivity : AppCompatActivity() {
         )
         styleBox(btnEInkSwitch, if (palette.isEInkMax) palette.accent else palette.surface, !flat, 8f)
 
-        btnRedDot.setTextColor(palette.accent)
-        btnSecondDot.setTextColor(palette.secondAccent)
+        val matrixPills = palette.themePreset == PrefsManager.THEME_MATRIX && !palette.isEInkMax
+        if (matrixPills) {
+            tvRedDotGlyph.visibility = View.GONE
+            ivRedDotPill.visibility = View.VISIBLE
+            tvSecondDotGlyph.visibility = View.GONE
+            ivSecondDotPill.visibility = View.VISIBLE
+        } else {
+            tvRedDotGlyph.visibility = View.VISIBLE
+            ivRedDotPill.visibility = View.GONE
+            tvRedDotGlyph.setTextColor(palette.accent)
+            tvSecondDotGlyph.visibility = View.VISIBLE
+            ivSecondDotPill.visibility = View.GONE
+            tvSecondDotGlyph.setTextColor(palette.secondAccent)
+        }
 
         // Refresh visible lists
         renderSettingsTexts()

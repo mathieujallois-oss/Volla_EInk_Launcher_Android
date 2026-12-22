@@ -91,6 +91,8 @@ object PrefsManager {
     private const val KEY_DOCK_USE_ICONS = "dock_use_icons"
     private const val KEY_IMMERSIVE_FULLSCREEN = "immersive_fullscreen"
     private const val KEY_RECENT_BUBBLES = "home_recent_bubbles"
+    private const val KEY_HOME_FAV_DOCK = "home_fav_dock_apps"
+    private const val KEY_SHOW_HOME_FAV_DOCK = "show_home_fav_dock"
     private const val KEY_BUBBLE_COLOR_MODE = "home_bubble_color_mode"
     private const val KEY_BUBBLE_CUSTOM_COLOR = "home_bubble_custom_color"
     private const val KEY_SPORT_LEAGUE = "sport_selected_league"
@@ -166,6 +168,39 @@ object PrefsManager {
 
     fun isHomeRecentBubbles(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_RECENT_BUBBLES, true)
     fun setHomeRecentBubbles(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_RECENT_BUBBLES, enabled).apply()
+
+    fun isShowHomeFavDock(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_HOME_FAV_DOCK, true)
+    fun setShowHomeFavDock(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_HOME_FAV_DOCK, enabled).apply()
+
+    fun getHomeFavDockApps(ctx: Context): List<String> {
+        val raw = prefs(ctx).getString(KEY_HOME_FAV_DOCK, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<String>()
+            for (i in 0 until arr.length()) list.add(arr.getString(i))
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun setHomeFavDockApps(ctx: Context, keys: List<String>) {
+        val arr = JSONArray()
+        keys.distinct().take(6).forEach { arr.put(it) }
+        prefs(ctx).edit().putString(KEY_HOME_FAV_DOCK, arr.toString()).apply()
+    }
+
+    fun toggleHomeFavDockApp(ctx: Context, uniqueKey: String): Boolean {
+        val list = getHomeFavDockApps(ctx).toMutableList()
+        val added = if (list.contains(uniqueKey)) {
+            list.remove(uniqueKey); false
+        } else {
+            if (list.size >= 6) list.removeAt(0)
+            list.add(uniqueKey); true
+        }
+        setHomeFavDockApps(ctx, list)
+        return added
+    }
 
     fun getBubbleColorMode(ctx: Context): Int = prefs(ctx).getInt(KEY_BUBBLE_COLOR_MODE, BUBBLE_COLOR_MONO).coerceIn(0, BUBBLE_COLOR_LABELS.lastIndex)
     fun setBubbleColorMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_BUBBLE_COLOR_MODE, mode.coerceIn(0, BUBBLE_COLOR_LABELS.lastIndex)).apply()

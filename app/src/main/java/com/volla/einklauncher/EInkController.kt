@@ -175,7 +175,7 @@ object EInkController {
                 textSecondary = Color.parseColor("#00C832")
                 textMuted = Color.parseColor("#008F23")
                 accent = Color.parseColor("#00FF41")
-                secondAccent = Color.parseColor("#39FF14")
+                secondAccent = Color.parseColor("#1877F2")
                 isDark = true
             }
             PrefsManager.THEME_CYBERPUNK -> {
@@ -230,7 +230,7 @@ object EInkController {
             secondAccent = customAccent
         }
 
-        val accentText = if (ColorUtils.calculateLuminance(accent) > 0.5) Color.BLACK else Color.WHITE
+        val accentText = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= ColorUtils.calculateContrast(Color.BLACK, accent)) Color.WHITE else Color.BLACK
         val scrim = if (isDark) Color.parseColor("#CC05070B") else Color.parseColor("#CCF2F2EE")
         val hasWall = PrefsManager.isWallpaperEnabled(ctx)
         val effectiveSurface = if (hasWall) {

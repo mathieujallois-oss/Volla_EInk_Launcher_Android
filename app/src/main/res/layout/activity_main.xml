@@ -74,17 +74,21 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:singleLine="true"
                             android:text="07:39"
-                            android:textSize="28sp"
+                            android:textSize="26sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/tvBatteryHome"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="· 100%"
-                            android:textSize="12sp"
+                            android:layout_marginStart="5dp"
+                            android:maxLines="1"
+                            android:singleLine="true"
+                            android:text="·100%"
+                            android:textSize="11.5sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -361,9 +365,20 @@
                             android:id="@+id/watchBubblesView"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:paddingVertical="4dp" />
+                            android:paddingVertical="2dp" />
                     </ScrollView>
                 </FrameLayout>
+
+                <!-- Custom Favorite Apps Dock (User-Selected Apps, right under Recent Apps) -->
+                <LinearLayout
+                    android:id="@+id/homeFavDockContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="6dp" />
             </LinearLayout>
 
             <!-- ==================== PAGE 1: APPLICATIONS ==================== -->
@@ -749,7 +764,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     android:paddingBottom="4dp"
                     android:visibility="gone">
 
-                    <!-- Cutout-Aware Reader Top Bar -->
+                    <!-- Cutout-Aware Reader Top Bar (Clean: Back + Title | Camera | Time + Battery) -->
                     <LinearLayout
                         android:id="@+id/readerCutoutTopBar"
                         android:layout_width="match_parent"
@@ -757,7 +772,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
                         android:paddingHorizontal="4dp"
-                        android:paddingBottom="3dp">
+                        android:paddingBottom="4dp">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -772,8 +787,9 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                                 android:layout_height="wrap_content"
                                 android:paddingHorizontal="6dp"
                                 android:paddingVertical="4dp"
+                                android:maxLines="1"
                                 android:text="←"
-                                android:textSize="15sp"
+                                android:textSize="16sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -784,11 +800,11 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                                 android:layout_weight="1"
                                 android:ellipsize="end"
                                 android:maxLines="1"
+                                android:singleLine="true"
                                 android:textSize="12.5sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
-                        <!-- Dynamic Camera Cutout Clearance Spacer -->
                         <View
                             android:id="@+id/readerCutoutSpacer"
                             android:layout_width="38dp"
@@ -805,29 +821,10 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                                 android:id="@+id/tvReaderClock"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginEnd="5dp"
-                                android:text="07:39·100%"
-                                android:textSize="11sp" />
-
-                            <TextView
-                                android:id="@+id/btnReaderModeToggle"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginEnd="4dp"
-                                android:paddingHorizontal="5dp"
-                                android:paddingVertical="3dp"
-                                android:text="P."
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/btnReaderChapters"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:paddingHorizontal="5dp"
-                                android:paddingVertical="3dp"
-                                android:text="Ch.▾"
-                                android:textSize="11sp"
+                                android:maxLines="1"
+                                android:singleLine="true"
+                                android:text="08:19 · 100%"
+                                android:textSize="12sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
@@ -888,22 +885,24 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         </FrameLayout>
                     </FrameLayout>
 
-                    <!-- Page / Chapter Progress & Nav -->
+                    <!-- Clear Bottom Progress, Chapters & Mode Controls (Thumb Zone) -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="4dp"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="2dp">
 
                         <TextView
                             android:id="@+id/btnChapterPrev"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="6dp"
-                            android:text="◀ Préc."
-                            android:textSize="12sp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="5dp"
+                            android:text="◀"
+                            android:textSize="13sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -911,18 +910,47 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
+                            android:ellipsize="end"
                             android:gravity="center"
-                            android:text="Chapitre 1 / 1"
-                            android:textSize="12sp" />
+                            android:maxLines="1"
+                            android:paddingHorizontal="4dp"
+                            android:paddingVertical="5dp"
+                            android:text="Ch. 1/1 · P. 1/1"
+                            android:textSize="11.5sp" />
+
+                        <TextView
+                            android:id="@+id/btnReaderChapters"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="7dp"
+                            android:paddingVertical="5dp"
+                            android:text="Chapitres"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnReaderModeToggle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="7dp"
+                            android:paddingVertical="5dp"
+                            android:text="Pages"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/btnChapterNext"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="6dp"
-                            android:text="Suiv. ▶"
-                            android:textSize="12sp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="5dp"
+                            android:text="▶"
+                            android:textSize="13sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -1309,6 +1337,14 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:id="@+id/btnSetBubbleColor"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnSetHomeFavDock"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:layout_marginBottom="16dp"
                         android:padding="13dp"
                         android:textSize="14sp" />
@@ -1545,15 +1581,29 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
             android:orientation="horizontal"
             android:paddingHorizontal="6dp">
 
-            <TextView
+            <FrameLayout
                 android:id="@+id/btnSecondDot"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:layout_marginHorizontal="2dp"
-                android:gravity="center"
-                android:text="◆"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+                android:layout_marginHorizontal="2dp">
+
+                <TextView
+                    android:id="@+id/tvSecondDotGlyph"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="◆"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/ivSecondDotPill"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_pill_blue"
+                    android:visibility="gone" />
+            </FrameLayout>
 
             <FrameLayout
                 android:id="@+id/tabSpringboard"
@@ -1766,14 +1816,28 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     android:visibility="gone" />
             </FrameLayout>
 
-            <TextView
+            <FrameLayout
                 android:id="@+id/btnRedDot"
                 android:layout_width="42dp"
                 android:layout_height="42dp"
-                android:layout_marginHorizontal="2dp"
-                android:gravity="center"
-                android:text="●"
-                android:textSize="22sp" />
+                android:layout_marginHorizontal="2dp">
+
+                <TextView
+                    android:id="@+id/tvRedDotGlyph"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="●"
+                    android:textSize="22sp" />
+
+                <ImageView
+                    android:id="@+id/ivRedDotPill"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_pill_red"
+                    android:visibility="gone" />
+            </FrameLayout>
         </LinearLayout>
     </LinearLayout>
 
