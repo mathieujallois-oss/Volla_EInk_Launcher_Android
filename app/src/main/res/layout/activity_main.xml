@@ -382,51 +382,7 @@
                 </LinearLayout>
 
                 <!-- Springboard Input Box directly below header (never covered by soft keyboard) -->
-                <LinearLayout
-                    android:id="@+id/springboardBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="12dp"
-                    android:paddingVertical="3dp">
-
-                    <EditText
-                        android:id="@+id/etSpringboard"
-                        android:layout_width="0dp"
-                        android:layout_height="44dp"
-                        android:layout_weight="1"
-                        android:background="@android:color/transparent"
-                        android:hint="@string/springboard_hint"
-                        android:imeOptions="actionSearch"
-                        android:inputType="text"
-                        android:singleLine="true"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/btnClearSpringboard"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
-                        android:gravity="center"
-                        android:text="✕"
-                        android:textSize="15sp"
-                        android:visibility="gone" />
-                </LinearLayout>
-
-                <!-- Springboard Section Header -->
-                <TextView
-                    android:id="@+id/tvSpringboardSection"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="6dp"
-                    android:letterSpacing="0.06"
-                    android:text="DERNIÈRES APPLICATIONS OUVERTES"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-
-                <!-- Smart Actions List OR Bubbles for Recent Apps -->
+                <!-- Bubbles / Active Frames / Horizontal Cards for Recent Apps -->
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -445,13 +401,6 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical" />
                 </HorizontalScrollView>
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/rvSpringboard"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:clipToPadding="false"
-                        android:paddingBottom="14dp" />
 
                     <ScrollView
                         android:id="@+id/scrollWatchBubbles"
@@ -520,6 +469,7 @@
 
                 <!-- Content area + Right-side Fast Scroll A-Z Rail -->
                 <FrameLayout
+                    android:id="@+id/appsContentArea"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="1">
@@ -584,6 +534,34 @@
                         android:textStyle="bold"
                         android:visibility="gone" />
                 </FrameLayout>
+
+                <!-- Merged Smart Actions (Contacts @, Phone, URL, Note, Agenda, Web Search) -->
+                <LinearLayout
+                    android:id="@+id/appsSmartSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginEnd="8dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tvAppsSmartHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:letterSpacing="0.06"
+                        android:text="ACTIONS INTELLIGENTES"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvAppSmartActions"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clipToPadding="false"
+                        android:paddingBottom="4dp" />
+                </LinearLayout>
 
                 <!-- Filter Chips + Layout Toggle + A-Z Jump MOVED TO BOTTOM (Thumb Zone!) -->
                 <LinearLayout
@@ -678,8 +656,8 @@
                         android:layout_height="42dp"
                         android:layout_weight="1"
                         android:background="@android:color/transparent"
-                        android:hint="@string/app_filter_hint"
-                        android:imeOptions="actionDone"
+                        android:hint="@string/springboard_hint"
+                        android:imeOptions="actionSearch"
                         android:inputType="text"
                         android:singleLine="true"
                         android:textSize="15sp" />
@@ -2251,15 +2229,6 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                 android:visibility="gone" />
 
         </FrameLayout>
-
-        <!-- Slim Ripe/BB10 horizontal page indicator strip (Hub • Home • Frames • Apps • ...) -->
-        <LinearLayout
-            android:id="@+id/llPageIndicatorStrip"
-            android:layout_width="match_parent"
-            android:layout_height="22dp"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingHorizontal="12dp" />
 
         <View
             android:id="@+id/bottomDivider"

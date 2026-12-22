@@ -331,7 +331,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pageContacts: View
     private lateinit var pageHub: FrameLayout
     private lateinit var homeActiveFramesContainer: FrameLayout
-    private lateinit var llPageIndicatorStrip: LinearLayout
 
     // Springboard Views
     private lateinit var tvClock: TextView
@@ -365,15 +364,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvStepsCount: TextView
     private lateinit var fitnessDivider: View
     private lateinit var btnBikeSpeed: TextView
-    private lateinit var tvSpringboardSection: TextView
-    private lateinit var rvSpringboard: RecyclerView
     private lateinit var scrollWatchBubbles: ScrollView
     private lateinit var watchBubblesView: BubblesView
     private lateinit var tvKpopPhotoCaption: TextView
     private lateinit var homeFavDockContainer: LinearLayout
-    private lateinit var springboardBox: View
-    private lateinit var etSpringboard: EditText
-    private lateinit var btnClearSpringboard: TextView
 
     // Apps Views
     private lateinit var chipAppAll: TextView
@@ -391,6 +385,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appSearchBox: View
     private lateinit var etAppFilter: EditText
     private lateinit var btnClearAppFilter: TextView
+    private lateinit var appsContentArea: View
+    private lateinit var appsSmartSection: View
+    private lateinit var tvAppsSmartHeader: TextView
+    private lateinit var rvAppSmartActions: RecyclerView
 
     // Collections Views (Notes & News)
     private lateinit var subNotes: TextView
@@ -721,15 +719,13 @@ class MainActivity : AppCompatActivity() {
             if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
                 renderHubPage(animateDir = 0)
             } else if (activeTab == TAB_SPRINGBOARD && ::homeActiveFramesContainer.isInitialized &&
-                PrefsManager.getHomeRecentMode(this) == PrefsManager.HOME_RECENT_ACTIVE_FRAMES &&
-                etSpringboard.text.isBlank()
+                PrefsManager.getHomeRecentMode(this) == PrefsManager.HOME_RECENT_ACTIVE_FRAMES
             ) {
                 renderHomeActiveFrames()
             }
-            if (::llPageIndicatorStrip.isInitialized) updatePageIndicatorStrip()
         }
         ActiveFrameStore.setUpdateListener {
-            if (activeTab == TAB_SPRINGBOARD && ::homeActiveFramesContainer.isInitialized && etSpringboard.text.isBlank()) {
+            if (activeTab == TAB_SPRINGBOARD && ::homeActiveFramesContainer.isInitialized) {
                 val mode = PrefsManager.getHomeRecentMode(this)
                 if (mode == PrefsManager.HOME_RECENT_ACTIVE_FRAMES) {
                     renderHomeActiveFrames()
@@ -1116,84 +1112,6 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun updatePageIndicatorStrip() {
-        if (!::llPageIndicatorStrip.isInitialized) return
-        val inGb = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_GB && gbCore != null
-        val inReader = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && openBookParsed != null
-        if (inGb || inReader) {
-            llPageIndicatorStrip.visibility = View.GONE
-            return
-        }
-        llPageIndicatorStrip.visibility = View.VISIBLE
-        llPageIndicatorStrip.setBackgroundColor(
-            if (PrefsManager.isWallpaperEnabled(this) && !palette.isEInkMax) {
-                ColorUtils.setAlphaComponent(palette.bg, 210)
-            } else {
-                palette.bg
-            }
-        )
-        llPageIndicatorStrip.removeAllViews()
-
-        val seq = buildHorizontalPageSequence()
-        val unreadHub = MediaNotificationListener.totalUnreadCount(this)
-        val d = resources.displayMetrics.density
-
-        for (tab in seq) {
-            val selected = tab == activeTab
-            val color = if (selected) palette.accent else palette.textMuted
-            val slot = FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(28), dp(22)).apply {
-                    marginStart = dp(2)
-                    marginEnd = dp(2)
-                }
-                setOnClickListener {
-                    vibrateSoft()
-                    showTab(tab)
-                }
-            }
-            when (tab) {
-                TAB_HUB -> {
-                    slot.addView(TextView(this).apply {
-                        text = "✉"
-                        textSize = 13f
-                        setTextColor(color)
-                        gravity = Gravity.CENTER
-                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-                    if (unreadHub > 0) {
-                        slot.addView(View(this).apply {
-                            background = GradientDrawable().apply {
-                                shape = GradientDrawable.OVAL
-                                setColor(palette.accent)
-                            }
-                        }, FrameLayout.LayoutParams(dp(6), dp(6), Gravity.TOP or Gravity.END).apply {
-                            topMargin = dp(3)
-                            marginEnd = dp(3)
-                        })
-                    }
-                }
-                TAB_SPRINGBOARD -> {
-                    slot.addView(TextView(this).apply {
-                        text = "⌂"
-                        textSize = 14.5f
-                        setTextColor(color)
-                        typeface = palette.typefaceBold
-                        gravity = Gravity.CENTER
-                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-                }
-                else -> {
-                    val sz = if (selected) dp(7) else dp(5)
-                    slot.addView(View(this).apply {
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            setColor(color)
-                        }
-                    }, FrameLayout.LayoutParams(sz, sz, Gravity.CENTER))
-                }
-            }
-            llPageIndicatorStrip.addView(slot)
-        }
-    }
-
     private fun isInsideBottomDock(rawX: Float, rawY: Float): Boolean {
         if (!::bottomDockBar.isInitialized || !bottomDockBar.isShown) return false
         val loc = IntArray(2)
@@ -1453,7 +1371,6 @@ class MainActivity : AppCompatActivity() {
         val excludedViews = listOf<View>(
             bottomDockBar,
             fastScrollApps,
-            springboardBox,
             appSearchBox,
             collInputBar,
             contactSearchBox,
@@ -1924,7 +1841,6 @@ class MainActivity : AppCompatActivity() {
         pageContacts = findViewById(R.id.pageContacts)
         pageHub = findViewById(R.id.pageHub)
         homeActiveFramesContainer = findViewById(R.id.homeActiveFramesContainer)
-        llPageIndicatorStrip = findViewById(R.id.llPageIndicatorStrip)
 
         tvClock = findViewById(R.id.tvClock)
         tvDate = findViewById(R.id.tvDate)
@@ -1966,8 +1882,6 @@ class MainActivity : AppCompatActivity() {
         fitnessDivider = findViewById(R.id.fitnessDivider)
         btnBikeSpeed = findViewById(R.id.btnBikeSpeed)
 
-        tvSpringboardSection = findViewById(R.id.tvSpringboardSection)
-        rvSpringboard = findViewById(R.id.rvSpringboard)
         scrollWatchBubbles = findViewById(R.id.scrollWatchBubbles)
         watchBubblesView = findViewById(R.id.watchBubblesView)
         tvKpopPhotoCaption = findViewById(R.id.tvKpopPhotoCaption)
@@ -1981,9 +1895,6 @@ class MainActivity : AppCompatActivity() {
             showKpopPhotosSettingsDialog()
             true
         }
-        springboardBox = findViewById(R.id.springboardBox)
-        etSpringboard = findViewById(R.id.etSpringboard)
-        btnClearSpringboard = findViewById(R.id.btnClearSpringboard)
 
         chipAppAll = findViewById(R.id.chipAppAll)
         chipAppFreq = findViewById(R.id.chipAppFreq)
@@ -2000,6 +1911,10 @@ class MainActivity : AppCompatActivity() {
         appSearchBox = findViewById(R.id.appSearchBox)
         etAppFilter = findViewById(R.id.etAppFilter)
         btnClearAppFilter = findViewById(R.id.btnClearAppFilter)
+        appsContentArea = findViewById(R.id.appsContentArea)
+        appsSmartSection = findViewById(R.id.appsSmartSection)
+        tvAppsSmartHeader = findViewById(R.id.tvAppsSmartHeader)
+        rvAppSmartActions = findViewById(R.id.rvAppSmartActions)
 
         subNotes = findViewById(R.id.subNotes)
         subNews = findViewById(R.id.subNews)
@@ -2443,7 +2358,6 @@ class MainActivity : AppCompatActivity() {
             tvEInkSwitch.setTextColor(einkColor)
             tvEInkSwitch.typeface = palette.typefaceBold
         }
-        updatePageIndicatorStrip()
     }
 
     private fun setupBackHandler() {
@@ -2457,8 +2371,8 @@ class MainActivity : AppCompatActivity() {
                     activeTab == TAB_HUB && HubOverlay.isDrawerOpen() -> HubOverlay.closeDrawer(palette)
                     activeTab == TAB_HUB -> showTab(previousTabBeforeHub)
                     activeTab == TAB_CONTACTS -> showTab(previousTabBeforeContacts)
+                    activeTab == TAB_APPS && etAppFilter.text.isNotEmpty() -> etAppFilter.setText("")
                     activeTab != TAB_SPRINGBOARD -> showTab(TAB_SPRINGBOARD)
-                    etSpringboard.text.isNotEmpty() -> etSpringboard.setText("")
                 }
             }
         })
@@ -3033,27 +2947,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupSpringboard() {
         springboardAdapter = SpringboardAdapter(palette)
-        rvSpringboard.layoutManager = LinearLayoutManager(this)
-        rvSpringboard.adapter = springboardAdapter
-
-        etSpringboard.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                btnClearSpringboard.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
-                renderSpringboard()
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-
-        etSpringboard.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
-                val actions = buildSpringboardActions(etSpringboard.text.toString())
-                if (actions.isNotEmpty()) actions.first().onExecute()
-                true
-            } else false
-        }
-
-        btnClearSpringboard.setOnClickListener { etSpringboard.setText("") }
     }
 
     private val hiddenRecents = mutableSetOf<String>()
@@ -3068,24 +2961,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderSpringboard() {
-        val query = etSpringboard.text.toString()
-        dailyWisdomCard.visibility = if (PrefsManager.isShowWisdom(this) && query.isBlank()) View.VISIBLE else View.GONE
-        homeFitnessBar.visibility = if (PrefsManager.isShowFitnessBar(this) && query.isBlank()) View.VISIBLE else View.GONE
+        dailyWisdomCard.visibility = if (PrefsManager.isShowWisdom(this)) View.VISIBLE else View.GONE
+        homeFitnessBar.visibility = if (PrefsManager.isShowFitnessBar(this)) View.VISIBLE else View.GONE
         updateFitnessBarUi()
-        tvSpringboardSection.text = if (query.isBlank()) "DERNIÈRES APPLICATIONS OUVERTES" else "ACTIONS INTELLIGENTES"
 
-        tvSpringboardSection.visibility = if (query.isBlank()) View.GONE else View.VISIBLE
         val recentMode = PrefsManager.getHomeRecentMode(this)
-        val showBubbles = query.isBlank() && recentMode == PrefsManager.HOME_RECENT_BUBBLES
-        val showActiveFrames = query.isBlank() && recentMode == PrefsManager.HOME_RECENT_ACTIVE_FRAMES
-        val showCards = query.isBlank() && recentMode == PrefsManager.HOME_RECENT_CARDS
+        val showBubbles = recentMode == PrefsManager.HOME_RECENT_BUBBLES
+        val showActiveFrames = recentMode == PrefsManager.HOME_RECENT_ACTIVE_FRAMES
+        val showCards = recentMode == PrefsManager.HOME_RECENT_CARDS
 
         renderRecentStrip(showCards)
 
         when {
             showBubbles -> {
                 homeActiveFramesContainer.visibility = View.GONE
-                rvSpringboard.visibility = View.GONE
                 scrollWatchBubbles.visibility = View.VISIBLE
                 val recentApps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)
                 watchBubblesView.render(
@@ -3100,39 +2989,23 @@ class MainActivity : AppCompatActivity() {
             }
             showActiveFrames -> {
                 scrollWatchBubbles.visibility = View.GONE
-                rvSpringboard.visibility = View.GONE
                 homeActiveFramesContainer.visibility = View.VISIBLE
                 renderHomeActiveFrames()
             }
             else -> {
                 scrollWatchBubbles.visibility = View.GONE
                 homeActiveFramesContainer.visibility = View.GONE
-                // en mode cartes, la liste garde sa place mais reste invisible tant qu'on ne tape rien
-                rvSpringboard.visibility = if (query.isBlank()) View.INVISIBLE else View.VISIBLE
-                val actions = buildSpringboardActions(query)
-                springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
             }
         }
-        tvKpopPhotoCaption.visibility = if (query.isBlank() && isKpopPhotoSlideshowActive() && currentKpopPhoto != null) View.VISIBLE else View.GONE
-        renderHomeFavDock(query.isBlank())
+        tvKpopPhotoCaption.visibility = if (isKpopPhotoSlideshowActive() && currentKpopPhoto != null) View.VISIBLE else View.GONE
+        renderHomeFavDock(true)
         updateTiltSensorState()
     }
 
-    private fun buildSpringboardActions(rawInput: String): List<SpringboardAction> {
+    private fun buildSpringboardActions(rawInput: String, includeApps: Boolean = false): List<SpringboardAction> {
         val raw = rawInput.trim()
+        if (raw.isEmpty()) return emptyList()
         val visApps = visibleApps()
-        if (raw.isEmpty()) {
-            return AppRepository.getRecentlyOpenedApps(this, visApps, 8).map { app ->
-                SpringboardAction(
-                    title = app.label,
-                    subtitle = if (app.isWorkProfile) "Application Pro" else null,
-                    icon = app.icon,
-                    glyph = if (!PrefsManager.isShowAppIcons(this)) app.label.take(1).uppercase() else null,
-                    onExecute = { AppRepository.launchApp(this, app) }
-                )
-            }
-        }
-
         val actions = mutableListOf<SpringboardAction>()
         val norm = AlphabetHelper.normalizeForSearch(raw)
 
@@ -3148,30 +3021,44 @@ class MainActivity : AppCompatActivity() {
                     contactQ.isEmpty() || AlphabetHelper.normalizeForSearch(it.name).contains(contactQ)
                 }.take(5)
                 for (c in matched) {
-                    actions.add(SpringboardAction("Appeler ${c.name}", c.phone, glyph = "☎") { dialNumber(c.phone) })
-                    actions.add(SpringboardAction("SMS à ${c.name}", c.phone, glyph = "✉") { sendSms(c.phone, "") })
+                    actions.add(SpringboardAction("Appeler ${c.name}", c.phone, glyph = "☎") {
+                        dialNumber(c.phone)
+                        etAppFilter.setText("")
+                    })
+                    actions.add(SpringboardAction("SMS à ${c.name}", c.phone, glyph = "✉") {
+                        sendSms(c.phone, "")
+                        etAppFilter.setText("")
+                    })
                 }
             }
-        } else if (raw.matches(Regex("^[+0-9][0-9\\s.-]{3,}$"))) {
-            actions.add(SpringboardAction("Appeler $raw", "Téléphone", glyph = "☎") { dialNumber(raw) })
-            actions.add(SpringboardAction("Envoyer un SMS à $raw", "Message texte", glyph = "✉") { sendSms(raw, "") })
+        } else if (raw.matches(Regex("^[+0-9][0-9\s.-]{3,}$"))) {
+            actions.add(SpringboardAction("Appeler $raw", "Téléphone", glyph = "☎") {
+                dialNumber(raw)
+                etAppFilter.setText("")
+            })
+            actions.add(SpringboardAction("Envoyer un SMS à $raw", "Message texte", glyph = "✉") {
+                sendSms(raw, "")
+                etAppFilter.setText("")
+            })
         }
 
-        // Matching apps (includes hidden apps only if exact query matches, otherwise visible apps first)
-        val matchedApps = visApps.filter {
-            AlphabetHelper.normalizeForSearch(it.label).contains(norm)
-        }.take(5)
-        for (app in matchedApps) {
-            actions.add(SpringboardAction(
-                title = app.label,
-                subtitle = if (app.isWorkProfile) "Ouvrir [PRO]" else "Ouvrir l'application",
-                icon = app.icon,
-                glyph = "▸",
-                onExecute = {
-                    AppRepository.launchApp(this, app)
-                    etSpringboard.setText("")
-                }
-            ))
+        // Include matching apps when requested (e.g. active filter hid them or keyboard Enter)
+        if (includeApps && !raw.startsWith("@")) {
+            val matchedApps = visApps.filter {
+                AlphabetHelper.normalizeForSearch(it.label).contains(norm)
+            }.take(5)
+            for (app in matchedApps) {
+                actions.add(SpringboardAction(
+                    title = app.label,
+                    subtitle = if (app.isWorkProfile) "Ouvrir [PRO]" else "Ouvrir l'application",
+                    icon = app.icon,
+                    glyph = "▸",
+                    onExecute = {
+                        AppRepository.launchApp(this, app)
+                        etAppFilter.setText("")
+                    }
+                ))
+            }
         }
 
         // URL detection
@@ -3179,14 +3066,14 @@ class MainActivity : AppCompatActivity() {
             val fullUrl = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
             actions.add(SpringboardAction("Ouvrir l'adresse", fullUrl, glyph = "↗") {
                 openUrl(fullUrl)
-                etSpringboard.setText("")
+                etAppFilter.setText("")
             })
         }
 
         // Quick Note & Calendar
         actions.add(SpringboardAction("Créer une note", raw, glyph = "✎") {
             addQuickNote(raw)
-            etSpringboard.setText("")
+            etAppFilter.setText("")
         })
 
         actions.add(SpringboardAction("Créer un événement Agenda", raw, glyph = "📅") {
@@ -3196,7 +3083,7 @@ class MainActivity : AppCompatActivity() {
                     putExtra(CalendarContract.Events.TITLE, raw)
                 }
                 startActivity(intent)
-                etSpringboard.setText("")
+                etAppFilter.setText("")
             } catch (_: Exception) {
                 Toast.makeText(this, "Aucune appli Agenda trouvée", Toast.LENGTH_SHORT).show()
             }
@@ -3207,7 +3094,7 @@ class MainActivity : AppCompatActivity() {
         actions.add(SpringboardAction("Rechercher sur $engine", raw, glyph = "⌕") {
             val encoded = URLEncoder.encode(raw, "UTF-8")
             openUrl(PrefsManager.getSearchUrl(this, encoded))
-            etSpringboard.setText("")
+            etAppFilter.setText("")
         })
 
         return actions
@@ -3265,6 +3152,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        rvAppSmartActions.layoutManager = LinearLayoutManager(this)
+        rvAppSmartActions.adapter = springboardAdapter
+
         etAppFilter.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -3273,6 +3163,34 @@ class MainActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+        etAppFilter.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                val raw = etAppFilter.text.toString().trim()
+                if (raw.isNotEmpty()) {
+                    val isDirectContactOrPhone = raw.startsWith("@") || raw.matches(Regex("^[+0-9][0-9\s.-]{3,}$"))
+                    val norm = AlphabetHelper.normalizeForSearch(raw)
+                    val matchingApp = if (isDirectContactOrPhone) null else {
+                        val visApps = visibleApps()
+                        val scoped = when (activeAppFilterMode) {
+                            APP_FILTER_FREQ -> AppRepository.getRecentlyOpenedApps(this, visApps, 20)
+                            APP_FILTER_PERSONAL -> visApps.filter { !it.isWorkProfile }
+                            APP_FILTER_WORK -> visApps.filter { it.isWorkProfile }
+                            else -> visApps
+                        }
+                        scoped.firstOrNull { AlphabetHelper.normalizeForSearch(it.label).contains(norm) }
+                            ?: visApps.firstOrNull { AlphabetHelper.normalizeForSearch(it.label).contains(norm) }
+                    }
+                    if (matchingApp != null) {
+                        AppRepository.launchApp(this, matchingApp)
+                        etAppFilter.setText("")
+                    } else {
+                        val actions = buildSpringboardActions(raw, includeApps = true)
+                        if (actions.isNotEmpty()) actions.first().onExecute()
+                    }
+                }
+                true
+            } else false
+        }
         btnClearAppFilter.setOnClickListener { etAppFilter.setText("") }
     }
 
@@ -3363,8 +3281,52 @@ class MainActivity : AppCompatActivity() {
         } else {
             appHeaderPositions.keys
         }
-        fastScrollApps.visibility = if (activeAppFilterMode == APP_FILTER_FREQ) View.GONE else View.VISIBLE
-        fastScrollApps.applyStyle(palette, availableForRail)
+        val rawQuery = etAppFilter.text.toString().trim()
+        val hasQuery = rawQuery.isNotEmpty()
+        val appsLp = appsContentArea.layoutParams as LinearLayout.LayoutParams
+        val smartLp = appsSmartSection.layoutParams as LinearLayout.LayoutParams
+        val rvSmartLp = rvAppSmartActions.layoutParams as LinearLayout.LayoutParams
+
+        if (!hasQuery) {
+            appsContentArea.visibility = View.VISIBLE
+            appsLp.height = 0
+            appsLp.weight = 1f
+            appsContentArea.layoutParams = appsLp
+            appsSmartSection.visibility = View.GONE
+            fastScrollApps.visibility = if (activeAppFilterMode == APP_FILTER_FREQ) View.GONE else View.VISIBLE
+            fastScrollApps.applyStyle(palette, availableForRail)
+        } else {
+            val needFallbackApps = filtered.isEmpty() && activeAppFilterMode != APP_FILTER_ALL && !rawQuery.startsWith("@")
+            val smartActions = buildSpringboardActions(rawQuery, includeApps = needFallbackApps)
+            springboardAdapter.update(smartActions, palette, showIcons)
+            tvAppsSmartHeader.text = when {
+                rawQuery.startsWith("@") -> "CONTACTS & ACTIONS"
+                rawQuery.matches(Regex("^[+0-9][0-9\s.-]{3,}$")) -> "TÉLÉPHONE & SMS"
+                else -> "ACTIONS INTELLIGENTES"
+            }
+            appsSmartSection.visibility = if (smartActions.isNotEmpty()) View.VISIBLE else View.GONE
+
+            if (filtered.isEmpty()) {
+                appsContentArea.visibility = View.GONE
+                smartLp.height = 0
+                smartLp.weight = 1f
+                appsSmartSection.layoutParams = smartLp
+                rvSmartLp.height = LinearLayout.LayoutParams.MATCH_PARENT
+                rvAppSmartActions.layoutParams = rvSmartLp
+            } else {
+                appsContentArea.visibility = View.VISIBLE
+                appsLp.height = 0
+                appsLp.weight = 1f
+                appsContentArea.layoutParams = appsLp
+                smartLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
+                smartLp.weight = 0f
+                appsSmartSection.layoutParams = smartLp
+                rvSmartLp.height = minOf(smartActions.size * dp(58), dp(176))
+                rvAppSmartActions.layoutParams = rvSmartLp
+                fastScrollApps.visibility = View.GONE
+                fastScrollApps.applyStyle(palette, availableForRail)
+            }
+        }
     }
 
     private fun updateAppsPageIndicator(currentPage: Int, totalPages: Int) {
@@ -4216,7 +4178,6 @@ class MainActivity : AppCompatActivity() {
             readerToolbarPanel.visibility = View.GONE
             bottomDockBar.visibility = View.GONE
             bottomDivider.visibility = View.GONE
-            if (::llPageIndicatorStrip.isInitialized) llPageIndicatorStrip.visibility = View.GONE
             return
         }
         val inReader = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && openBookParsed != null
@@ -4224,14 +4185,12 @@ class MainActivity : AppCompatActivity() {
             readerToolbarPanel.visibility = View.GONE
             bottomDockBar.visibility = View.VISIBLE
             bottomDivider.visibility = View.VISIBLE
-            if (::llPageIndicatorStrip.isInitialized) llPageIndicatorStrip.visibility = View.VISIBLE
             return
         }
         val showControls = readerChromeVisible || ttsPlaying
         readerToolbarPanel.visibility = if (showControls) View.VISIBLE else View.GONE
         bottomDockBar.visibility = if (readerChromeVisible) View.VISIBLE else View.GONE
         bottomDivider.visibility = if (readerChromeVisible) View.VISIBLE else View.GONE
-        if (::llPageIndicatorStrip.isInitialized) llPageIndicatorStrip.visibility = View.GONE
 
         // Extra bottom & side safe padding when full-screen footer sits directly at the screen's rounded bottom corners
         if (readerChromeVisible) {
@@ -5726,7 +5685,6 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.btnSetHubSwipe).setOnClickListener {
             PrefsManager.setHubSwipeEnabled(this, !PrefsManager.isHubSwipeEnabled(this))
-            updatePageIndicatorStrip()
             renderSettingsTexts()
         }
         findViewById<TextView>(R.id.btnSetActiveFramesPerm).setOnClickListener {
@@ -6810,12 +6768,6 @@ class MainActivity : AppCompatActivity() {
         styleText(btnBikeSpeed, 12f, true, if (bikeSpeedActive) palette.accent else palette.textPrimary)
         updateFitnessBarUi()
 
-        // Springboard
-        styleText(tvSpringboardSection, 11f, true, palette.textMuted)
-        styleBox(springboardBox, palette.surface, !flat, 12f)
-        styleEditText(etSpringboard)
-        styleText(btnClearSpringboard, 15f, true, palette.textSecondary)
-
         styleBox(tvHoldNavToast, palette.accent, false, 18f)
         tvHoldNavToast.setTextColor(palette.accentText)
         tvHoldNavToast.typeface = palette.typefaceBold
@@ -6830,7 +6782,8 @@ class MainActivity : AppCompatActivity() {
         styleBox(btnRefreshSports, palette.surface, !flat, 10f)
         styleText(btnRefreshSports, 15f, true, palette.accent)
 
-        // Apps search
+        // Apps merged search & smart actions
+        styleText(tvAppsSmartHeader, 11f, true, palette.textMuted)
         styleBox(appSearchBox, palette.surface, !flat, 12f)
         styleEditText(etAppFilter)
         styleText(btnClearAppFilter, 15f, true, palette.textSecondary)
@@ -7027,7 +6980,7 @@ class MainActivity : AppCompatActivity() {
                     )
                 )
                 applyBitmapToWallpaperView(loaded.bitmap, blurLevel = 0, animateFade = true)
-                tvKpopPhotoCaption.visibility = if (etSpringboard.text.isNullOrBlank()) View.VISIBLE else View.GONE
+                tvKpopPhotoCaption.visibility = View.VISIBLE
                 tvKpopPhotoCaption.text = "✦ ${loaded.label}  ↻"
                 styleBox(tvKpopPhotoCaption, ColorUtils.setAlphaComponent(palette.surface, 200), true, 14f, borderOverride = palette.accent)
                 styleText(tvKpopPhotoCaption, 11f, true, palette.textPrimary)

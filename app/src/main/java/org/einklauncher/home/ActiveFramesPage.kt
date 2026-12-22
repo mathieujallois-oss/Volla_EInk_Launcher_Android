@@ -46,6 +46,14 @@ object ActiveFramesPage {
         val bordered = !palette.flatUi || palette.isEInkMax
         val strokeW = palette.strokeWidthPx.coerceAtLeast(1)
 
+        if (embeddedOnHome && container.height == 0) {
+            container.post {
+                if (container.height > 0) {
+                    renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                }
+            }
+            return
+        }
         container.removeAllViews()
 
         val root = LinearLayout(ctx).apply {
@@ -164,8 +172,11 @@ object ActiveFramesPage {
 
         val dm = ctx.resources.displayMetrics
         val colWidth = (dm.widthPixels - px(if (embeddedOnHome) 36 else 28)) / 2
+        val serviceBannerH = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !serviceOn) px(46) else 0
         val cardTotalH = if (embeddedOnHome) {
-            (dm.heightPixels * 0.22f).toInt().coerceIn(px(164), px(218))
+            val avail = (container.height - px(34) - serviceBannerH - px(12)).takeIf { container.height > 0 }
+                ?: (dm.heightPixels * 0.42f).toInt()
+            (avail / 2).coerceIn(px(150), px(228))
         } else {
             val availableH = (dm.heightPixels - px(175)).coerceAtLeast(px(360))
             (availableH / 3).coerceIn(px(190), px(255))
