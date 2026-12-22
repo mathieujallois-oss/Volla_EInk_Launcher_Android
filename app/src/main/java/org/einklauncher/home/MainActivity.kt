@@ -105,7 +105,6 @@ class MainActivity : AppCompatActivity() {
         private const val TAB_SETTINGS = 4
         private const val TAB_CONTACTS = 5
         private const val TAB_HUB = 6
-        private const val TAB_FRAMES = 7
 
         private const val APP_FILTER_ALL = 0
         private const val APP_FILTER_FREQ = 1
@@ -135,7 +134,6 @@ class MainActivity : AppCompatActivity() {
     private var activeTab = TAB_SPRINGBOARD
     private var previousTabBeforeContacts = TAB_SPRINGBOARD
     private var previousTabBeforeHub = TAB_SPRINGBOARD
-    private var previousTabBeforeFrames = TAB_SPRINGBOARD
     private var activeAppFilterMode = APP_FILTER_ALL
     private var activeCollSub = COLL_NEWS
     private var activeBooksSub = BOOKS_SUB_EPUB
@@ -332,7 +330,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pageSettings: ScrollView
     private lateinit var pageContacts: View
     private lateinit var pageHub: FrameLayout
-    private lateinit var pageFrames: FrameLayout
+    private lateinit var homeActiveFramesContainer: FrameLayout
     private lateinit var llPageIndicatorStrip: LinearLayout
 
     // Springboard Views
@@ -722,23 +720,26 @@ class MainActivity : AppCompatActivity() {
         MediaNotificationListener.setChangeListener {
             if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
                 renderHubPage(animateDir = 0)
-            } else if (activeTab == TAB_FRAMES && ::pageFrames.isInitialized) {
-                renderFramesPage()
+            } else if (activeTab == TAB_SPRINGBOARD && ::homeActiveFramesContainer.isInitialized &&
+                PrefsManager.getHomeRecentMode(this) == PrefsManager.HOME_RECENT_ACTIVE_FRAMES &&
+                etSpringboard.text.isBlank()
+            ) {
+                renderHomeActiveFrames()
             }
             if (::llPageIndicatorStrip.isInitialized) updatePageIndicatorStrip()
         }
         ActiveFrameStore.setUpdateListener {
-            if (activeTab == TAB_FRAMES && ::pageFrames.isInitialized) {
-                renderFramesPage()
-            } else if (activeTab == TAB_SPRINGBOARD && !PrefsManager.isHomeRecentBubbles(this) && PrefsManager.getRecentStyle(this) == 3) {
-                renderRecentStrip(etSpringboard.text.isBlank())
+            if (activeTab == TAB_SPRINGBOARD && ::homeActiveFramesContainer.isInitialized && etSpringboard.text.isBlank()) {
+                val mode = PrefsManager.getHomeRecentMode(this)
+                if (mode == PrefsManager.HOME_RECENT_ACTIVE_FRAMES) {
+                    renderHomeActiveFrames()
+                } else if (mode == PrefsManager.HOME_RECENT_CARDS && PrefsManager.getRecentStyle(this) == 3) {
+                    renderRecentStrip(true)
+                }
             }
         }
         if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
             renderHubPage(animateDir = 0)
-        }
-        if (activeTab == TAB_FRAMES && ::pageFrames.isInitialized) {
-            renderFramesPage()
         }
         applyEdgeGestureExclusion()
         maybeAutoRotateKpopPhoto(isResumeTrigger = true)
@@ -1025,12 +1026,7 @@ class MainActivity : AppCompatActivity() {
         val order = PrefsManager.getDockOrder(this)
         for (key in order) {
             when (key) {
-                "home" -> {
-                    seq.add(TAB_SPRINGBOARD)
-                    if (PrefsManager.isShowFramesPage(this)) {
-                        seq.add(TAB_FRAMES)
-                    }
-                }
+                "home" -> seq.add(TAB_SPRINGBOARD)
                 "apps" -> seq.add(TAB_APPS)
                 "collections" -> seq.add(TAB_COLLECTIONS)
                 "books" -> seq.add(TAB_BOOKS)
@@ -1038,17 +1034,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (TAB_SPRINGBOARD !in seq) seq.add(TAB_SPRINGBOARD)
-        if (PrefsManager.isShowFramesPage(this) && TAB_FRAMES !in seq) {
-            val homeIdx = seq.indexOf(TAB_SPRINGBOARD)
-            seq.add((homeIdx + 1).coerceAtMost(seq.size), TAB_FRAMES)
-        }
         return seq.distinct()
     }
 
     private fun pageViewForTab(tab: Int): View = when (tab) {
         TAB_HUB -> pageHub
         TAB_SPRINGBOARD -> pageSpringboard
-        TAB_FRAMES -> pageFrames
         TAB_APPS -> pageApps
         TAB_COLLECTIONS -> pageCollections
         TAB_BOOKS -> pageBooks
@@ -1059,7 +1050,6 @@ class MainActivity : AppCompatActivity() {
     private fun prepareTabViewContent(tab: Int) {
         when (tab) {
             TAB_HUB -> renderHubPage(animateDir = 0)
-            TAB_FRAMES -> renderFramesPage()
             TAB_SPRINGBOARD -> renderSpringboard()
             TAB_APPS -> renderAppsList()
             TAB_COLLECTIONS -> renderCollections()
@@ -1098,27 +1088,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderFramesPage() {
-        if (!::pageFrames.isInitialized) return
-        val apps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 18)
-            .filter { it.uniqueKey() !in hiddenRecents }
+    private fun renderHomeActiveFrames() {
+        if (!::homeActiveFramesContainer.isInitialized) return
+        val allRecent = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 18)
+        val apps = allRecent.filter { it.uniqueKey() !in hiddenRecents }
         ActiveFramesPage.renderInto(
             ctx = this,
-            container = pageFrames,
+            container = homeActiveFramesContainer,
             palette = palette,
             apps = apps,
             onOpenApp = { app -> AppRepository.launchApp(this, app) },
             onCloseApp = { app ->
                 hiddenRecents.add(app.uniqueKey())
-                renderFramesPage()
-                updatePageIndicatorStrip()
+                renderHomeActiveFrames()
             },
             onClearAll = {
                 apps.forEach { hiddenRecents.add(it.uniqueKey()) }
-                renderFramesPage()
-                updatePageIndicatorStrip()
+                renderHomeActiveFrames()
             },
-            onOpenAppInfo = { app -> openAppInfo(app.packageName) }
+            onOpenAppInfo = { app -> openAppInfo(app.packageName) },
+            embeddedOnHome = true,
+            hasHiddenFrames = allRecent.isNotEmpty() && apps.isEmpty(),
+            onRestoreAll = {
+                hiddenRecents.clear()
+                renderHomeActiveFrames()
+            }
         )
     }
 
@@ -1142,8 +1136,6 @@ class MainActivity : AppCompatActivity() {
 
         val seq = buildHorizontalPageSequence()
         val unreadHub = MediaNotificationListener.totalUnreadCount(this)
-        val activeFramesCount = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 18)
-            .count { it.uniqueKey() !in hiddenRecents }
         val d = resources.displayMetrics.density
 
         for (tab in seq) {
@@ -1187,21 +1179,6 @@ class MainActivity : AppCompatActivity() {
                         typeface = palette.typefaceBold
                         gravity = Gravity.CENTER
                     }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-                }
-                TAB_FRAMES -> {
-                    slot.addView(TextView(this).apply {
-                        text = activeFramesCount.coerceAtMost(99).toString()
-                        textSize = 10f
-                        typeface = palette.typefaceBold
-                        setTextColor(if (selected) palette.accentText else color)
-                        gravity = Gravity.CENTER
-                        background = GradientDrawable().apply {
-                            cornerRadius = 4 * d
-                            setColor(if (selected) palette.accent else Color.TRANSPARENT)
-                            setStroke(dp(1), color)
-                        }
-                        setPadding(dp(4), 0, dp(4), 0)
-                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(14), Gravity.CENTER))
                 }
                 else -> {
                     val sz = if (selected) dp(7) else dp(5)
@@ -1482,6 +1459,7 @@ class MainActivity : AppCompatActivity() {
             contactSearchBox,
             homeFavDockContainer,
             watchBubblesView,
+            homeActiveFramesContainer,
             musicShortcutBar,
             tvKpopPhotoCaption,
             homeFitnessBar
@@ -1504,10 +1482,7 @@ class MainActivity : AppCompatActivity() {
         val order = PrefsManager.getDockOrder(this)
         for (key in order) {
             when (key) {
-                "home" -> {
-                    cycle.add(TAB_SPRINGBOARD to "Accueil")
-                    if (PrefsManager.isShowFramesPage(this)) cycle.add(TAB_FRAMES to "Active Frames")
-                }
+                "home" -> cycle.add(TAB_SPRINGBOARD to "Accueil")
                 "apps" -> cycle.add(TAB_APPS to "Applications")
                 "collections" -> cycle.add(TAB_COLLECTIONS to "Actualités · Sport · Notes")
                 "books" -> cycle.add(TAB_BOOKS to "Livres · Jeux · Tarot")
@@ -1948,7 +1923,7 @@ class MainActivity : AppCompatActivity() {
         pageSettings = findViewById(R.id.pageSettings)
         pageContacts = findViewById(R.id.pageContacts)
         pageHub = findViewById(R.id.pageHub)
-        pageFrames = findViewById(R.id.pageFrames)
+        homeActiveFramesContainer = findViewById(R.id.homeActiveFramesContainer)
         llPageIndicatorStrip = findViewById(R.id.llPageIndicatorStrip)
 
         tvClock = findViewById(R.id.tvClock)
@@ -2243,7 +2218,6 @@ class MainActivity : AppCompatActivity() {
                 renderCollections()
                 if (activeTab == TAB_CONTACTS) renderContactsList()
         if (activeTab == TAB_HUB) renderHubPage(animateDir = 0)
-        if (activeTab == TAB_FRAMES) renderFramesPage()
                 renderBooksTab()
         if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
                 updateMusicShortcutLabel()
@@ -2358,18 +2332,15 @@ class MainActivity : AppCompatActivity() {
             mainHandler.removeCallbacks(hideHoldToastRunnable)
             tvHoldNavToast.visibility = View.GONE
         }
-        if (tab != TAB_CONTACTS && tab != TAB_HUB && tab != TAB_FRAMES) {
+        if (tab != TAB_CONTACTS && tab != TAB_HUB) {
             previousTabBeforeContacts = tab
         }
         if (tab != TAB_HUB && tab != TAB_CONTACTS) {
             previousTabBeforeHub = tab
         }
-        if (tab != TAB_FRAMES && tab != TAB_CONTACTS) {
-            previousTabBeforeFrames = tab
-        }
         activeTab = tab
 
-        for (pv in listOf(pageSpringboard, pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub, pageFrames)) {
+        for (pv in listOf(pageSpringboard, pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub)) {
             pv.animate().cancel()
             pv.translationX = 0f
             pv.alpha = 1f
@@ -2382,7 +2353,6 @@ class MainActivity : AppCompatActivity() {
         pageSettings.visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
         pageContacts.visibility = if (tab == TAB_CONTACTS) View.VISIBLE else View.GONE
         pageHub.visibility = if (tab == TAB_HUB) View.VISIBLE else View.GONE
-        pageFrames.visibility = if (tab == TAB_FRAMES) View.VISIBLE else View.GONE
 
         if (tab != TAB_BOOKS) {
             flushReadingSessionDelta()
@@ -2406,7 +2376,6 @@ class MainActivity : AppCompatActivity() {
             TAB_SETTINGS -> renderSettingsTexts()
             TAB_CONTACTS -> openContactsListInternal()
             TAB_HUB -> renderHubPage(animateDir = 0)
-            TAB_FRAMES -> renderFramesPage()
         }
         updateTabStyles()
         updateReaderChromeVisibility()
@@ -2487,7 +2456,6 @@ class MainActivity : AppCompatActivity() {
                     activeTab == TAB_BOOKS && bookReaderContainer.visibility == View.VISIBLE -> closeBookReader()
                     activeTab == TAB_HUB && HubOverlay.isDrawerOpen() -> HubOverlay.closeDrawer(palette)
                     activeTab == TAB_HUB -> showTab(previousTabBeforeHub)
-                    activeTab == TAB_FRAMES -> showTab(previousTabBeforeFrames)
                     activeTab == TAB_CONTACTS -> showTab(previousTabBeforeContacts)
                     activeTab != TAB_SPRINGBOARD -> showTab(TAB_SPRINGBOARD)
                     etSpringboard.text.isNotEmpty() -> etSpringboard.setText("")
@@ -3107,27 +3075,43 @@ class MainActivity : AppCompatActivity() {
         tvSpringboardSection.text = if (query.isBlank()) "DERNIÈRES APPLICATIONS OUVERTES" else "ACTIONS INTELLIGENTES"
 
         tvSpringboardSection.visibility = if (query.isBlank()) View.GONE else View.VISIBLE
-        renderRecentStrip(query.isBlank() && !PrefsManager.isHomeRecentBubbles(this))
-        val useBubbles = query.isBlank() && PrefsManager.isHomeRecentBubbles(this)
-        if (useBubbles) {
-            rvSpringboard.visibility = View.GONE
-            scrollWatchBubbles.visibility = View.VISIBLE
-            val recentApps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)
-            watchBubblesView.render(
-                apps = recentApps,
-                palette = palette,
-                showIcons = PrefsManager.isShowAppIcons(this),
-                colorMode = PrefsManager.getBubbleColorMode(this),
-                customBubbleColor = PrefsManager.getBubbleCustomColor(this),
-                onClick = { app -> AppRepository.launchApp(this, app) },
-                onLongClick = { app -> showAppLongPressMenu(app) }
-            )
-        } else {
-            scrollWatchBubbles.visibility = View.GONE
-            // en mode cartes, la liste garde sa place mais reste invisible tant qu'on ne tape rien
-            rvSpringboard.visibility = if (query.isBlank()) View.INVISIBLE else View.VISIBLE
-            val actions = buildSpringboardActions(query)
-            springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
+        val recentMode = PrefsManager.getHomeRecentMode(this)
+        val showBubbles = query.isBlank() && recentMode == PrefsManager.HOME_RECENT_BUBBLES
+        val showActiveFrames = query.isBlank() && recentMode == PrefsManager.HOME_RECENT_ACTIVE_FRAMES
+        val showCards = query.isBlank() && recentMode == PrefsManager.HOME_RECENT_CARDS
+
+        renderRecentStrip(showCards)
+
+        when {
+            showBubbles -> {
+                homeActiveFramesContainer.visibility = View.GONE
+                rvSpringboard.visibility = View.GONE
+                scrollWatchBubbles.visibility = View.VISIBLE
+                val recentApps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)
+                watchBubblesView.render(
+                    apps = recentApps,
+                    palette = palette,
+                    showIcons = PrefsManager.isShowAppIcons(this),
+                    colorMode = PrefsManager.getBubbleColorMode(this),
+                    customBubbleColor = PrefsManager.getBubbleCustomColor(this),
+                    onClick = { app -> AppRepository.launchApp(this, app) },
+                    onLongClick = { app -> showAppLongPressMenu(app) }
+                )
+            }
+            showActiveFrames -> {
+                scrollWatchBubbles.visibility = View.GONE
+                rvSpringboard.visibility = View.GONE
+                homeActiveFramesContainer.visibility = View.VISIBLE
+                renderHomeActiveFrames()
+            }
+            else -> {
+                scrollWatchBubbles.visibility = View.GONE
+                homeActiveFramesContainer.visibility = View.GONE
+                // en mode cartes, la liste garde sa place mais reste invisible tant qu'on ne tape rien
+                rvSpringboard.visibility = if (query.isBlank()) View.INVISIBLE else View.VISIBLE
+                val actions = buildSpringboardActions(query)
+                springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
+            }
         }
         tvKpopPhotoCaption.visibility = if (query.isBlank() && isKpopPhotoSlideshowActive() && currentKpopPhoto != null) View.VISIBLE else View.GONE
         renderHomeFavDock(query.isBlank())
@@ -5451,13 +5435,15 @@ class MainActivity : AppCompatActivity() {
         // Pure text only — no icons or symbols, v2 hold-drag-release style
         val items = mutableListOf<QuickMenuAction>()
         items.add(QuickMenuAction("Centre Hub") { showTab(TAB_HUB) })
-        items.add(QuickMenuAction("Active Frames") { showTab(TAB_FRAMES) })
         items.add(QuickMenuAction("Applications récentes") { showRecentCards() })
         items.add(QuickMenuAction("Contacts") { showTab(TAB_CONTACTS) })
         items.add(QuickMenuAction("Téléphone") {
             try { startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) {}
         })
-        items.add(QuickMenuAction("Messages") { sendSms("", "") })
+        items.add(QuickMenuAction("Messages") {
+            val smsApp = HubOverlay.resolveDefaultSmsApp(this, visibleApps())
+            if (smsApp != null) AppRepository.launchApp(this, smsApp) else sendSms("", "")
+        })
         items.add(QuickMenuAction("Appareil photo") {
             try { startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) } catch (_: Exception) {}
         })
@@ -5727,7 +5713,8 @@ class MainActivity : AppCompatActivity() {
         }
         btnSetMusicApp.setOnClickListener { showMusicAppPicker() }
         btnSetRecentBubbles.setOnClickListener {
-            PrefsManager.setHomeRecentBubbles(this, !PrefsManager.isHomeRecentBubbles(this))
+            val next = (PrefsManager.getHomeRecentMode(this) + 1) % PrefsManager.HOME_RECENT_MODE_LABELS.size
+            PrefsManager.setHomeRecentMode(this, next)
             renderSpringboard()
             renderSettingsTexts()
         }
@@ -5739,11 +5726,6 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.btnSetHubSwipe).setOnClickListener {
             PrefsManager.setHubSwipeEnabled(this, !PrefsManager.isHubSwipeEnabled(this))
-            updatePageIndicatorStrip()
-            renderSettingsTexts()
-        }
-        findViewById<TextView>(R.id.btnSetFramesPage).setOnClickListener {
-            PrefsManager.setShowFramesPage(this, !PrefsManager.isShowFramesPage(this))
             updatePageIndicatorStrip()
             renderSettingsTexts()
         }
@@ -6630,13 +6612,11 @@ class MainActivity : AppCompatActivity() {
         btnSetMusicShortcut.text = "Raccourci Musique (Accueil) : ${if (PrefsManager.isShowMusicShortcut(this)) "Affiché" else "Masqué"}"
         btnSetMusicApp.text = "Lecteur de musique : $musicLabel"
         btnOpenNotifPerm.text = "Vignette & Play/Pause média : ${if (hasMediaNotificationAccess()) "Autorisé ✓" else "Autoriser (Accès notifications)"}"
-        btnSetRecentBubbles.text = "Applis récentes (Accueil) : ${if (PrefsManager.isHomeRecentBubbles(this)) "Bulles" else "Cartes horizontales"}"
+        btnSetRecentBubbles.text = "Applis récentes (Accueil) : ${PrefsManager.HOME_RECENT_MODE_LABELS[PrefsManager.getHomeRecentMode(this)]}"
         findViewById<TextView>(R.id.btnSetRecentStyle).text =
             "Style des cartes récentes : ${RecentStrip.STYLES[PrefsManager.getRecentStyle(this).coerceIn(0, RecentStrip.STYLES.lastIndex)]}"
         findViewById<TextView>(R.id.btnSetHubSwipe).text =
             "Swipe bords gauche/droit (Hub & pages) : ${if (PrefsManager.isHubSwipeEnabled(this)) "Activé" else "Désactivé"}"
-        findViewById<TextView>(R.id.btnSetFramesPage).text =
-            "Page Active Frames (grille d'aperçus) : ${if (PrefsManager.isShowFramesPage(this)) "Affichée" else "Masquée"}"
         findViewById<TextView>(R.id.btnSetActiveFramesPerm).text =
             "Aperçus d'écran réels (Accessibilité) : ${if (ActiveFrameStore.isServiceEnabled(this)) "Autorisé ✓" else "Activer"}"
         findViewById<TextView>(R.id.btnSetKeyboard).text =
@@ -6921,7 +6901,7 @@ class MainActivity : AppCompatActivity() {
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim, btnSetKpopPhotos,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
-            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, findViewById(R.id.btnSetRecentStyle), findViewById(R.id.btnSetHubSwipe), findViewById(R.id.btnSetFramesPage), findViewById(R.id.btnSetActiveFramesPerm), findViewById(R.id.btnSetKeyboard), findViewById(R.id.btnSetBubbleSpeed), findViewById(R.id.btnSetBubbleSize), btnSetHomeFavDock,
+            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, findViewById(R.id.btnSetRecentStyle), findViewById(R.id.btnSetHubSwipe), findViewById(R.id.btnSetActiveFramesPerm), findViewById(R.id.btnSetKeyboard), findViewById(R.id.btnSetBubbleSpeed), findViewById(R.id.btnSetBubbleSize), btnSetHomeFavDock,
             btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac, findViewById(R.id.btnSetTtsEngine),
             btnSetShowWisdom, btnSetShowFitness, btnSetSearchEngine, btnSetRssFeeds,
             btnSetDefaultHome, btnOpenUsagePerm, btnOpenNotifPerm, btnOpenDisplaySettings,

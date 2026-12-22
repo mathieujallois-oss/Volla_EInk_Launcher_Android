@@ -359,8 +359,36 @@ object PrefsManager {
     fun isImmersiveFullscreen(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_IMMERSIVE_FULLSCREEN, true)
     fun setImmersiveFullscreen(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_IMMERSIVE_FULLSCREEN, enabled).apply()
 
-    fun isHomeRecentBubbles(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_RECENT_BUBBLES, true)
-    fun setHomeRecentBubbles(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_RECENT_BUBBLES, enabled).apply()
+    const val HOME_RECENT_BUBBLES = 0
+    const val HOME_RECENT_ACTIVE_FRAMES = 1
+    const val HOME_RECENT_CARDS = 2
+    private const val KEY_HOME_RECENT_MODE = "home_recent_mode"
+    val HOME_RECENT_MODE_LABELS = arrayOf(
+        "Bulles",
+        "Active Frames (aperçus réels)",
+        "Cartes horizontales"
+    )
+
+    fun getHomeRecentMode(ctx: Context): Int {
+        val p = prefs(ctx)
+        return if (p.contains(KEY_HOME_RECENT_MODE)) {
+            p.getInt(KEY_HOME_RECENT_MODE, HOME_RECENT_BUBBLES).coerceIn(0, 2)
+        } else {
+            if (p.getBoolean(KEY_RECENT_BUBBLES, true)) HOME_RECENT_BUBBLES else HOME_RECENT_CARDS
+        }
+    }
+
+    fun setHomeRecentMode(ctx: Context, mode: Int) {
+        val safe = mode.coerceIn(0, 2)
+        prefs(ctx).edit()
+            .putInt(KEY_HOME_RECENT_MODE, safe)
+            .putBoolean(KEY_RECENT_BUBBLES, safe == HOME_RECENT_BUBBLES)
+            .apply()
+    }
+
+    fun isHomeRecentBubbles(ctx: Context): Boolean = getHomeRecentMode(ctx) == HOME_RECENT_BUBBLES
+    fun setHomeRecentBubbles(ctx: Context, enabled: Boolean) =
+        setHomeRecentMode(ctx, if (enabled) HOME_RECENT_BUBBLES else HOME_RECENT_CARDS)
 
     fun isShowHomeFavDock(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_HOME_FAV_DOCK, true)
     fun setShowHomeFavDock(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_HOME_FAV_DOCK, enabled).apply()
@@ -1033,9 +1061,4 @@ object PrefsManager {
     fun isImeVibrate(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_IME_VIBRATE, true)
     fun setImeVibrate(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_IME_VIBRATE, v).apply()
 
-    // Active Frames Page & Edge Swipe (v6.4)
-    private const val KEY_SHOW_FRAMES_PAGE = "show_frames_page"
-
-    fun isShowFramesPage(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_FRAMES_PAGE, true)
-    fun setShowFramesPage(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_FRAMES_PAGE, v).apply()
 }

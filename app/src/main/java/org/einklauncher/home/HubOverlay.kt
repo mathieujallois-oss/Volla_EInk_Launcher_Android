@@ -3,6 +3,7 @@ package org.einklauncher.home
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -285,6 +286,50 @@ object HubOverlay {
         return pkgs
     }
 
+    fun resolveDefaultSmsApp(ctx: Context, allApps: List<AppItem>): AppItem? {
+        val defaultPkg = try { Telephony.Sms.getDefaultSmsPackage(ctx) } catch (_: Exception) { null }
+        if (!defaultPkg.isNullOrBlank()) {
+            allApps.firstOrNull { it.packageName == defaultPkg }?.let { return it }
+        }
+        val preferred = listOf(
+            "com.google.android.apps.messaging",
+            "com.samsung.android.messaging",
+            "com.hihonor.mms",
+            "com.huawei.mms",
+            "com.tcl.mms",
+            "com.tct.mms",
+            "com.android.messaging",
+            "com.android.mms"
+        )
+        for (p in preferred) {
+            allApps.firstOrNull { it.packageName == p }?.let { return it }
+        }
+        return allApps.firstOrNull { it.label.equals("Messages", ignoreCase = true) }
+    }
+
+    private fun resolveDefaultEmailApp(ctx: Context, installedEmailApps: List<AppItem>): AppItem? {
+        if (installedEmailApps.isEmpty()) return null
+        val mailtoIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+        val resolved = try {
+            ctx.packageManager.resolveActivity(mailtoIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        } catch (_: Exception) { null }
+        val defPkg = resolved?.activityInfo?.packageName
+        if (!defPkg.isNullOrBlank() && defPkg != "android") {
+            installedEmailApps.firstOrNull { it.packageName == defPkg }?.let { return it }
+        }
+        val preferred = listOf(
+            "com.google.android.gm",
+            "com.microsoft.office.outlook",
+            "net.thunderbird.android",
+            "ch.protonmail.android",
+            "eu.faircode.email"
+        )
+        for (p in preferred) {
+            installedEmailApps.firstOrNull { it.packageName == p }?.let { return it }
+        }
+        return installedEmailApps.first()
+    }
+
     private fun isEmailApp(pkg: String, label: String, knownEmail: Set<String>): Boolean {
         if (pkg in knownEmail) return true
         val hp = pkg.lowercase(Locale.ROOT)
@@ -369,10 +414,14 @@ object HubOverlay {
         }
 
         // Dynamic account list for side drawer (matching 11846.png!)
+        val defaultSmsApp = resolveDefaultSmsApp(ctx, allApps)
+        val defaultEmailApp = resolveDefaultEmailApp(ctx, installedEmailApps)
+        val defaultSmsPkg = defaultSmsApp?.packageName
+
         val activeNotifPkgs = notifs.map { it.packageName }.distinct()
         val drawerAppAccounts = (activeNotifPkgs + installedMsgApps.map { it.packageName })
             .distinct()
-            .filter { it != ctx.packageName && it !in emailPkgSet }
+            .filter { it != ctx.packageName && it !in emailPkgSet && it != defaultSmsPkg }
             .mapNotNull { pkg ->
                 val app = allApps.firstOrNull { it.packageName == pkg }
                 val unread = MediaNotificationListener.unreadCountForPackage(ctx, pkg)
@@ -386,7 +435,7 @@ object HubOverlay {
                     .thenByDescending { it.third }
                     .thenBy { AlphabetHelper.normalizeForSearch(it.first.label) }
             )
-            .take(18)
+            .take(40)
 
         val upcomingEvents = CalendarRepository.loadUpcomingEvents(ctx, 14)
         val cachedWeather = PrefsManager.loadCachedWeather(ctx)
@@ -449,6 +498,28 @@ object HubOverlay {
                     ctx.packageManager.getLaunchIntentForPackage(n.packageName)?.let { ctx.startActivity(it) }
                 } catch (_: Exception) {}
             }
+        }
+
+        fun openDefaultMessagesApp() {
+            if (defaultSmsApp != null) {
+                onOpenApp(defaultSmsApp)
+                return
+            }
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")))
+            } catch (_: Exception) {
+                try { ctx.startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) {}
+            }
+        }
+
+        fun openDefaultEmailApp() {
+            if (defaultEmailApp != null) {
+                onOpenApp(defaultEmailApp)
+                return
+            }
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")))
+            } catch (_: Exception) {}
         }
 
         fun showComposePicker() {
@@ -737,7 +808,7 @@ object HubOverlay {
                     val emptyText = when {
                         searchQuery.isNotBlank() -> "Aucun résultat pour « $searchQuery »."
                         activeAccount == ACCT_EMAIL -> "Aucun e-mail actif.\nApplis e-mail détectées : ${installedEmailApps.size}."
-                        activeAccount == ACCT_MESSAGES -> "Aucun message actif.\nToutes vos messageries (${installedMsgApps.size}) sont accessibles via Rédiger ou le menu ≡."
+                        activeAccount == ACCT_MESSAGES -> "Aucun message actif.\nTouchez une application ci-dessous ou Rédiger pour ouvrir ${defaultSmsApp?.label ?: "Messages"}."
                         else -> "Boîte calme — aucune notification active."
                     }
                     feedCol.addView(TextView(ctx).apply {
@@ -940,7 +1011,7 @@ object HubOverlay {
             setPadding(px(6), px(4), px(6), px(4))
         }
 
-        fun makeActionItem(glyph: String, lbl: String?, isCircleAccent: Boolean = false, onClick: () -> Unit): LinearLayout {
+        fun makeActionItem(glyph: String, lbl: String?, isCircleAccent: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): LinearLayout {
             return LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -977,11 +1048,33 @@ object HubOverlay {
                     })
                 }
                 setOnClickListener { onClick() }
+                if (onLongClick != null) {
+                    setOnLongClickListener { onLongClick(); true }
+                }
+            }
+        }
+
+        val handleComposeTap: () -> Unit = {
+            when {
+                activeAccount == ACCT_MESSAGES -> openDefaultMessagesApp()
+                activeAccount == ACCT_EMAIL -> openDefaultEmailApp()
+                activeAccount == ACCT_AGENDA -> onOpenCalendar()
+                activeAccount == ACCT_WEATHER -> onOpenWeather()
+                activeAccount.startsWith(ACCT_APP_PREFIX) -> {
+                    val pkg = activeAccount.removePrefix(ACCT_APP_PREFIX)
+                    val target = allApps.firstOrNull { it.packageName == pkg }
+                    if (target != null) {
+                        onOpenApp(target)
+                    } else {
+                        try { ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { ctx.startActivity(it) } } catch (_: Exception) {}
+                    }
+                }
+                else -> showComposePicker()
             }
         }
 
         actionBar.addView(makeActionItem("≡", null) { toggleDrawer(palette) }, LinearLayout.LayoutParams(px(52), LinearLayout.LayoutParams.WRAP_CONTENT))
-        actionBar.addView(makeActionItem("✎", "Rédiger", isCircleAccent = true) { showComposePicker() }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        actionBar.addView(makeActionItem("✎", "Rédiger", isCircleAccent = true, onLongClick = { showComposePicker() }, onClick = handleComposeTap), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         actionBar.addView(makeActionItem("⌕", "Rechercher") {
             searchOpen = !searchOpen
             if (!searchOpen) searchQuery = ""
@@ -1140,15 +1233,33 @@ object HubOverlay {
         addDrawerRow(ACCT_NOTIFS, "🔔", null, "Notifications", "Alertes des apps", MediaNotificationListener.unreadCount(ctx, appAlertNotifs), {
             activeAccount = ACCT_NOTIFS; closeDrawer(palette); refresh()
         })
-        addDrawerRow(ACCT_MESSAGES, "💬", null, "Messages", "SMS et discussions (${installedMsgApps.size - installedEmailApps.size})", MediaNotificationListener.unreadCount(ctx, msgNotifs), {
-            activeAccount = ACCT_MESSAGES; closeDrawer(palette); refresh()
-        }, onLongTap = { showComposePicker() })
+        val msgSub = if (msgNotifs.isNotEmpty()) {
+            "SMS et discussions"
+        } else {
+            "Ouvrir ${defaultSmsApp?.label ?: "Messages"}"
+        }
+        addDrawerRow(ACCT_MESSAGES, "💬", defaultSmsApp?.icon, "Messages", msgSub, MediaNotificationListener.unreadCount(ctx, msgNotifs), {
+            closeDrawer(palette)
+            if (msgNotifs.isEmpty()) {
+                openDefaultMessagesApp()
+            } else {
+                activeAccount = ACCT_MESSAGES
+                refresh()
+            }
+        }, onLongTap = { closeDrawer(palette); openDefaultMessagesApp() })
 
-        // Dynamic rows for EVERY active / installed messaging app
-        for ((app, unread, _) in drawerAppAccounts) {
+        // Dynamic rows for EVERY active / installed messaging app (Instagram, Telegram, LinkedIn, etc.)
+        for ((app, unread, total) in drawerAppAccounts) {
             val key = "$ACCT_APP_PREFIX${app.packageName}"
-            addDrawerRow(key, null, app.icon, app.label, null, unread, {
-                activeAccount = key; closeDrawer(palette); refresh()
+            val sub = if (total == 0) "Ouvrir" else null
+            addDrawerRow(key, null, app.icon, app.label, sub, unread, {
+                closeDrawer(palette)
+                if (total == 0) {
+                    onOpenApp(app)
+                } else {
+                    activeAccount = key
+                    refresh()
+                }
             }, onLongTap = { closeDrawer(palette); onOpenApp(app) })
         }
 
@@ -1162,9 +1273,19 @@ object HubOverlay {
             activeAccount = ACCT_AGENDA; closeDrawer(palette); refresh()
         }, onLongTap = { closeDrawer(palette); onOpenCalendar() })
 
-        val emailSub = if (installedEmailApps.isNotEmpty()) "${installedEmailApps.size} appli(s) · appui long" else "Aucune appli mail"
-        addDrawerRow(ACCT_EMAIL, "📧", null, "E-mail", emailSub, MediaNotificationListener.unreadCount(ctx, emailNotifs), {
-            activeAccount = ACCT_EMAIL; closeDrawer(palette); refresh()
+        val emailSub = if (emailNotifs.isNotEmpty()) {
+            "${installedEmailApps.size} appli(s) · appui long"
+        } else {
+            "Ouvrir ${defaultEmailApp?.label ?: "E-mail"}"
+        }
+        addDrawerRow(ACCT_EMAIL, "📧", defaultEmailApp?.icon, "E-mail", emailSub, MediaNotificationListener.unreadCount(ctx, emailNotifs), {
+            closeDrawer(palette)
+            if (emailNotifs.isEmpty()) {
+                openDefaultEmailApp()
+            } else {
+                activeAccount = ACCT_EMAIL
+                refresh()
+            }
         }, onLongTap = { showEmailAppsPicker() })
 
         drawerScroll.addView(drawerList)
