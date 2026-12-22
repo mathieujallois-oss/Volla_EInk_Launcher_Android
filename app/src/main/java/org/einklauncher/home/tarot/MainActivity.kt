@@ -64,7 +64,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var overlayCardDetail: View
     private lateinit var tvDetailPosition: TextView
-    private lateinit var detailCardView: ItoTarotCardView
+    private lateinit var detailCardView: TarotCardView
     private lateinit var tvDetailTitle: TextView
     private lateinit var tvDetailOrientation: TextView
     private lateinit var tvDetailKeywords: TextView
@@ -532,7 +532,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(4), dp(4), dp(4), dp(6))
         }
 
-        val cardView = ItoTarotCardView(this).apply {
+        val cardView = TarotCardView(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(widthDp), dp(heightDp))
             card = drawn.card
             faceUp = drawn.revealed

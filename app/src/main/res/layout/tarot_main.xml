@@ -488,7 +488,7 @@
                         android:background="@drawable/bg_btn_ghost" />
                 </LinearLayout>
 
-                <com.tarot.marseilleito.ItoTarotCardView
+                <com.tarot.marseilleito.TarotCardView
                     android:id="@+id/detailCardView"
                     android:layout_width="210dp"
                     android:layout_height="340dp"
