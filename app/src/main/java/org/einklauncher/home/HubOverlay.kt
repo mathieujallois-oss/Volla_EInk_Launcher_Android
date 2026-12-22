@@ -387,7 +387,8 @@ object HubOverlay {
         onOpenCalendar: () -> Unit,
         onOpenSettings: () -> Unit,
         onOpenWeather: () -> Unit,
-        animateDirection: Int = 0
+        animateDirection: Int = 0,
+        topInsetPx: Int = 0
     ) {
         lastRenderCtx = ctx
         lastRenderContainer = container
@@ -616,7 +617,7 @@ object HubOverlay {
         fun refresh() {
             renderInto(
                 ctx, container, basePalette, allApps, recentApps,
-                hasNotifAccess, onOpenApp, onOpenCalendar, onOpenSettings, onOpenWeather, 0
+                hasNotifAccess, onOpenApp, onOpenCalendar, onOpenSettings, onOpenWeather, 0, topInsetPx
             )
         }
 
@@ -635,10 +636,11 @@ object HubOverlay {
         }
 
         // Top Bar
+        val topInset = topInsetPx.coerceAtLeast(0)
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(16), px(10), px(12), px(10))
+            setPadding(px(16), topInset + px(8), px(12), px(10))
             setBackgroundColor(palette.bg)
         }
         val titleBtn = LinearLayout(ctx).apply {
@@ -926,7 +928,7 @@ object HubOverlay {
                     val visible = if (unreadOnly) filteredItems.filter { !MediaNotificationListener.isRead(ctx, it) } else filteredItems
                     val grouping = activeAccount == ACCT_ALL || activeAccount == ACCT_NOTIFS
                     fun groupOf(n: LiveNotifItem) =
-                        if (!grouping || n.isMessaging || n in emailNotifs) "${n.packageName}|${n.title}|${n.text}" else n.packageName
+                        if (!grouping || n.isMessaging || n in emailNotifs) n.key else n.packageName
                     val groups = visible.sortedByDescending { it.postTime }.groupBy { groupOf(it) }
                     if (groups.isEmpty()) {
                         feedCol.addView(TextView(ctx).apply {
@@ -969,12 +971,9 @@ object HubOverlay {
 
                         val unread = !MediaNotificationListener.isRead(ctx, n)
                         val isExpanded = expandedKeys.contains(n.key)
-                        // expéditeur pour un message, nom de l'application pour le reste
-                        val person = n.isMessaging || n in emailNotifs
-                        val displayTitle = if (person && n.title.isNotBlank()) n.title else n.appLabel
-                        val displayBody = if (person) n.text
-                            else listOf(n.title, n.text).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-                        val canExpand = false
+                        val displayTitle = if (n.title.isNotBlank()) n.title else n.appLabel
+                        val displayBody = n.text
+                        val canExpand = displayBody.length > 78 || displayBody.contains("\n")
 
                         val row = LinearLayout(ctx).apply {
                             orientation = LinearLayout.HORIZONTAL
@@ -1053,7 +1052,7 @@ object HubOverlay {
                         })
                         if (displayBody.isNotBlank()) {
                             mid.addView(TextView(ctx).apply {
-                                text = if (unread) android.text.SpannableString("●\u00A0\u00A0$displayBody").apply {
+                                text = if (unread) android.text.SpannableString("●  $displayBody").apply {
                                     setSpan(android.text.style.ForegroundColorSpan(palette.accent), 0, 1, 0)
                                 } else displayBody
                                 typeface = palette.typeface
@@ -1084,16 +1083,15 @@ object HubOverlay {
                             orientation = LinearLayout.VERTICAL
                             gravity = Gravity.END
                             setPadding(px(8), px(2), 0, 0)
-                            minimumWidth = px(52)
                         }
                         rightCol.addView(TextView(ctx).apply {
                             text = formatShortTime(n.postTime)
                             typeface = palette.typeface
                             setTextColor(if (unread) palette.accent else palette.textMuted)
                             textSize = 13f
-                            maxLines = 1
+                            setSingleLine(true)
                         })
-                        if (group.size > 1 && !person) {
+                        if (group.size > 1) {
                             rightCol.addView(TextView(ctx).apply {
                                 text = group.size.toString()
                                 typeface = palette.typefaceBold
@@ -1137,7 +1135,7 @@ object HubOverlay {
                     gravity = Gravity.CENTER
                     maxLines = 1
                     setTextColor(if (isCircleAccent) palette.accentText else palette.textPrimary)
-                    textSize = if (isCircleAccent || glyph.length <= 2 && lbl == null) 22f else 13f
+                    textSize = if (isCircleAccent || lbl == null) 22f else 13f
                     background = GradientDrawable().apply {
                         cornerRadius = if (isCircleAccent) 30 * d else 14 * d
                         setColor(if (isCircleAccent) palette.accent else palette.surface)
@@ -1177,7 +1175,7 @@ object HubOverlay {
             refresh()
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         actionBar.addView(makeActionItem("✎", "Rédiger", isCircleAccent = true, onLongClick = { showComposePicker() }, onClick = handleComposeTap), LinearLayout.LayoutParams(px(68), LinearLayout.LayoutParams.WRAP_CONTENT))
-        actionBar.addView(makeActionItem("Rechercher", null) {
+        actionBar.addView(makeActionItem("⌕", "Rechercher") {
             searchOpen = !searchOpen
             if (!searchOpen) searchQuery = ""
             refresh()
@@ -1233,7 +1231,10 @@ object HubOverlay {
             isFillViewport = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
-        val drawerList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val drawerList = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, topInset, 0, 0)
+        }
 
         fun addDrawerRow(
             accountKey: String,

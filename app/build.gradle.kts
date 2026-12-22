@@ -11,7 +11,7 @@ android {
         applicationId = "org.einklauncher.home"
         minSdk = 26
         targetSdk = 34
-        versionCode = 69
+        versionCode = 72
         versionName = "7.2"
     }
 
