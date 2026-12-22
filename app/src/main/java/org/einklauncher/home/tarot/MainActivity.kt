@@ -87,13 +87,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableImmersiveFullscreen()
-        try {
-            setContentView(R.layout.tarot_main)
-        } catch (_: Throwable) {
-            Toast.makeText(this, "Erreur de chargement du Tarot", Toast.LENGTH_SHORT).show()
-            finish()
-            return
-        }
+        setContentView(R.layout.tarot_main)
 
         useFullDeck = JournalStorage.isFullDeck(this)
         allowReversed = JournalStorage.allowReversed(this)
