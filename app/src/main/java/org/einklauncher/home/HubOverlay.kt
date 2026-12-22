@@ -38,6 +38,7 @@ import java.util.Locale
 object HubOverlay {
 
     private const val ACCT_ALL = "acct:all"
+    private var unreadOnly = false
     private const val ACCT_NOTIFS = "acct:notifs"
     private const val ACCT_MESSAGES = "acct:messages"
     private const val ACCT_EMAIL = "acct:email"
@@ -441,7 +442,7 @@ object HubOverlay {
         val cachedWeather = PrefsManager.loadCachedWeather(ctx)
 
         val currentTitle = when {
-            activeAccount == ACCT_ALL -> "Centre Hub"
+            activeAccount == ACCT_ALL -> "Hub"
             activeAccount == ACCT_NOTIFS -> "Notifications"
             activeAccount == ACCT_MESSAGES -> "Messages"
             activeAccount == ACCT_EMAIL -> "E-mail"
@@ -453,7 +454,7 @@ object HubOverlay {
                     ?: notifs.firstOrNull { it.packageName == pkg }?.appLabel
                     ?: pkg.substringAfterLast('.')
             }
-            else -> "Centre Hub"
+            else -> "Hub"
         }
 
         val currentFeedItems = when {
@@ -591,9 +592,9 @@ object HubOverlay {
         }
         titleBtn.addView(TextView(ctx).apply {
             text = currentTitle
-            typeface = palette.typefaceBold
+            typeface = palette.typeface
             setTextColor(palette.textPrimary)
-            textSize = 21f * palette.fontScale.coerceAtMost(1.15f)
+            textSize = 30f * palette.fontScale.coerceAtMost(1.15f)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
@@ -604,6 +605,18 @@ object HubOverlay {
             textSize = 18f
         })
         topBar.addView(titleBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val totalUnread = MediaNotificationListener.unreadCount(ctx, filteredItems)
+        if (totalUnread > 0) {
+            topBar.addView(TextView(ctx).apply {
+                text = totalUnread.toString()
+                typeface = palette.typefaceBold
+                setTextColor(palette.accent)
+                textSize = 15f
+                setPadding(px(12), px(4), px(12), px(4))
+                background = GradientDrawable().apply { cornerRadius = 9 * d; setColor(palette.surface) }
+            })
+        }
 
         // Mark-all-read icon (matches right side of 11845.png)
         topBar.addView(TextView(ctx).apply {
@@ -621,11 +634,6 @@ object HubOverlay {
             }
         })
         mainCol.addView(topBar)
-
-        // Crisp accent hairline under top bar (signature BB10 / Ripe look!)
-        mainCol.addView(View(ctx).apply {
-            setBackgroundColor(palette.accent)
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(2)))
 
         // Optional inline search bar
         if (searchOpen) {
@@ -854,20 +862,49 @@ object HubOverlay {
                 } else {
                     // Date-grouped chronological feed (exact visual grammar of 11845.png!)
                     var lastDay = ""
-                    for (n in filteredItems.take(80)) {
+                    var dayCard = feedCol
+                    val visible = if (unreadOnly) filteredItems.filter { !MediaNotificationListener.isRead(ctx, it) } else filteredItems
+                    val grouping = activeAccount == ACCT_ALL || activeAccount == ACCT_NOTIFS
+                    fun groupOf(n: LiveNotifItem) =
+                        if (!grouping || n.isMessaging || n in emailNotifs) n.key else n.packageName
+                    val groups = visible.sortedByDescending { it.postTime }.groupBy { groupOf(it) }
+                    if (groups.isEmpty()) {
+                        feedCol.addView(TextView(ctx).apply {
+                            text = "Aucune notification non lue."
+                            setTextColor(palette.textSecondary)
+                            textSize = 14f
+                            setPadding(px(18), px(28), px(18), px(16))
+                        })
+                    }
+                    for (group in groups.values.take(80)) {
+                        val n = group.first()
                         val dayLbl = dayHeaderLabel(n.postTime)
                         if (dayLbl != lastDay) {
                             lastDay = dayLbl
                             feedCol.addView(TextView(ctx).apply {
                                 text = dayLbl
-                                typeface = palette.typefaceBold
-                                setTextColor(palette.textPrimary)
-                                textSize = 14.5f * palette.fontScale.coerceAtMost(1.1f)
-                                setPadding(px(16), px(12), px(16), px(6))
+                                typeface = palette.typeface
+                                setTextColor(palette.textSecondary)
+                                textSize = 15f * palette.fontScale.coerceAtMost(1.1f)
+                                setPadding(px(20), px(14), px(16), px(8))
                             })
-                            feedCol.addView(View(ctx).apply {
-                                setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, if (palette.isEInkMax) 255 else 150))
-                            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+                            dayCard = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.VERTICAL
+                                background = GradientDrawable().apply {
+                                    cornerRadius = 18 * d
+                                    setColor(palette.surface)
+                                    if (palette.isEInkMax) setStroke(strokeW, palette.border)
+                                }
+                            }
+                            feedCol.addView(dayCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                                setMargins(px(8), 0, px(8), 0)
+                            })
+                        } else {
+                            dayCard.addView(View(ctx).apply { setBackgroundColor(dividerCol) },
+                                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)).apply {
+                                    marginStart = px(78)
+                                    marginEnd = px(14)
+                                })
                         }
 
                         val unread = !MediaNotificationListener.isRead(ctx, n)
@@ -881,9 +918,12 @@ object HubOverlay {
                             gravity = Gravity.TOP
                             setPadding(px(14), px(12), px(14), px(10))
                             setBackgroundColor(Color.TRANSPARENT)
-                            setOnClickListener { openNotif(n) }
+                            setOnClickListener {
+                                MediaNotificationListener.markAllRead(ctx, group)
+                                openNotif(n)
+                            }
                             setOnLongClickListener {
-                                MediaNotificationListener.markRead(ctx, n)
+                                MediaNotificationListener.markAllRead(ctx, group)
                                 refresh()
                                 true
                             }
@@ -914,8 +954,8 @@ object HubOverlay {
                                 textSize = 14f
                             }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                         }
-                        row.addView(iconFrame, LinearLayout.LayoutParams(px(42), px(42)).apply {
-                            marginEnd = px(12)
+                        row.addView(iconFrame, LinearLayout.LayoutParams(px(50), px(50)).apply {
+                            marginEnd = px(14)
                             topMargin = px(2)
                         })
 
@@ -925,13 +965,15 @@ object HubOverlay {
                             text = displayTitle
                             typeface = if (unread) palette.typefaceBold else palette.typeface
                             setTextColor(palette.textPrimary)
-                            textSize = 16f * palette.fontScale.coerceAtMost(1.1f)
+                            textSize = 17f * palette.fontScale.coerceAtMost(1.1f)
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                         })
                         if (displayBody.isNotBlank()) {
                             mid.addView(TextView(ctx).apply {
-                                text = displayBody
+                                text = if (unread) android.text.SpannableString("●  $displayBody").apply {
+                                    setSpan(android.text.style.ForegroundColorSpan(palette.accent), 0, 1, 0)
+                                } else displayBody
                                 typeface = palette.typeface
                                 setTextColor(if (unread) palette.textPrimary else palette.textSecondary)
                                 textSize = 13.5f * palette.fontScale.coerceAtMost(1.1f)
@@ -964,29 +1006,26 @@ object HubOverlay {
                         rightCol.addView(TextView(ctx).apply {
                             text = formatShortTime(n.postTime)
                             typeface = palette.typeface
-                            setTextColor(if (unread) palette.textPrimary else palette.textMuted)
-                            textSize = 12f
+                            setTextColor(if (unread) palette.accent else palette.textMuted)
+                            textSize = 13f
                             setSingleLine(true)
                         })
-                        if (unread) {
-                            rightCol.addView(View(ctx).apply {
-                                background = GradientDrawable().apply {
-                                    shape = GradientDrawable.OVAL
-                                    setColor(palette.accent)
-                                }
-                            }, LinearLayout.LayoutParams(px(8), px(8)).apply {
-                                topMargin = px(12)
+                        if (group.size > 1) {
+                            rightCol.addView(TextView(ctx).apply {
+                                text = group.size.toString()
+                                typeface = palette.typefaceBold
+                                setTextColor(palette.accent)
+                                textSize = 13f
+                                setPadding(px(9), px(2), px(9), px(2))
+                                background = GradientDrawable().apply { cornerRadius = 8 * d; setColor(palette.bg) }
+                            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                                topMargin = px(8)
                                 gravity = Gravity.END
                             })
                         }
                         row.addView(rightCol)
 
-                        feedCol.addView(row)
-                        feedCol.addView(View(ctx).apply {
-                            setBackgroundColor(dividerCol)
-                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)).apply {
-                            marginStart = px(68)
-                        })
+                        dayCard.addView(row)
                     }
                 }
             }
@@ -999,58 +1038,34 @@ object HubOverlay {
         }
         mainCol.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // Bottom Hub Action Bar (≡ | Rédiger | Rechercher | ⋮) matching 11845.png!
-        mainCol.addView(View(ctx).apply {
-            setBackgroundColor(dividerCol)
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
-
         val actionBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(palette.bg)
-            setPadding(px(6), px(4), px(6), px(4))
+            setPadding(px(6), px(6), px(6), px(6))
         }
 
         fun makeActionItem(glyph: String, lbl: String?, isCircleAccent: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): LinearLayout {
             return LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(px(6), px(4), px(6), px(4))
-                val tv = TextView(ctx).apply {
-                    text = glyph
+                addView(TextView(ctx).apply {
+                    text = if (isCircleAccent || lbl == null) glyph else "$glyph $lbl"
                     typeface = palette.typefaceBold
                     gravity = Gravity.CENTER
-                    if (isCircleAccent) {
-                        setTextColor(palette.accentText)
-                        textSize = 18f
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            setColor(palette.accent)
-                        }
-                    } else {
-                        setTextColor(palette.textPrimary)
-                        textSize = 20f
+                    maxLines = 1
+                    setTextColor(if (isCircleAccent) palette.accentText else palette.textPrimary)
+                    textSize = if (isCircleAccent || lbl == null) 22f else 13f
+                    background = GradientDrawable().apply {
+                        cornerRadius = if (isCircleAccent) 30 * d else 14 * d
+                        setColor(if (isCircleAccent) palette.accent else palette.surface)
+                        if (palette.isEInkMax) setStroke(strokeW, palette.border)
                     }
-                }
-                if (isCircleAccent) {
-                    addView(tv, LinearLayout.LayoutParams(px(36), px(36)))
-                } else {
-                    addView(tv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(28)))
-                }
-                if (!lbl.isNullOrBlank()) {
-                    addView(TextView(ctx).apply {
-                        text = lbl
-                        typeface = palette.typeface
-                        setTextColor(palette.textSecondary)
-                        textSize = 10.5f
-                        setSingleLine(true)
-                        setPadding(0, px(2), 0, 0)
-                    })
-                }
-                setOnClickListener { onClick() }
-                if (onLongClick != null) {
-                    setOnLongClickListener { onLongClick(); true }
-                }
+                }, LinearLayout.LayoutParams(if (isCircleAccent) px(58) else LinearLayout.LayoutParams.MATCH_PARENT, if (isCircleAccent) px(58) else px(48)).apply {
+                    setMargins(px(3), 0, px(3), 0)
+                })
+                val button = getChildAt(0)
+                button.setOnClickListener { onClick() }
+                if (onLongClick != null) button.setOnLongClickListener { onLongClick(); true }
             }
         }
 
@@ -1074,7 +1089,11 @@ object HubOverlay {
         }
 
         actionBar.addView(makeActionItem("≡", null) { toggleDrawer(palette) }, LinearLayout.LayoutParams(px(52), LinearLayout.LayoutParams.WRAP_CONTENT))
-        actionBar.addView(makeActionItem("✎", "Rédiger", isCircleAccent = true, onLongClick = { showComposePicker() }, onClick = handleComposeTap), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        actionBar.addView(makeActionItem(if (unreadOnly) "●" else "○", "Non lus") {
+            unreadOnly = !unreadOnly
+            refresh()
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        actionBar.addView(makeActionItem("✎", "Rédiger", isCircleAccent = true, onLongClick = { showComposePicker() }, onClick = handleComposeTap), LinearLayout.LayoutParams(px(68), LinearLayout.LayoutParams.WRAP_CONTENT))
         actionBar.addView(makeActionItem("⌕", "Rechercher") {
             searchOpen = !searchOpen
             if (!searchOpen) searchQuery = ""
