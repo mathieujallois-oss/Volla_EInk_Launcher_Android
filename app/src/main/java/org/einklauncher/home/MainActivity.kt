@@ -692,6 +692,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         enableImmersiveFullscreen()
         window.decorView.post { nextSlide(false); updateTiltSensorState() }
+        window.decorView.postDelayed({ rebindNotificationListener() }, 2500)
         try {
             ContextCompat.registerReceiver(
                 this,
@@ -1026,7 +1027,6 @@ class MainActivity : AppCompatActivity() {
                 "apps" -> seq.add(TAB_APPS)
                 "collections" -> seq.add(TAB_COLLECTIONS)
                 "books" -> seq.add(TAB_BOOKS)
-                "settings" -> seq.add(TAB_SETTINGS)
             }
         }
         if (TAB_SPRINGBOARD !in seq) seq.add(TAB_SPRINGBOARD)
@@ -1224,7 +1224,7 @@ class MainActivity : AppCompatActivity() {
                                         incoming.visibility = View.VISIBLE
                                         incoming.translationX = (-screenW + dx).coerceAtMost(0f)
                                         incoming.alpha = 1f
-                                        outgoing.translationX = dx * 0.35f
+                                        outgoing.translationX = dx
                                     }
                                     val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
                                     super.dispatchTouchEvent(cancel)
@@ -1251,7 +1251,7 @@ class MainActivity : AppCompatActivity() {
                                         incoming.visibility = View.VISIBLE
                                         incoming.translationX = (screenW + dx).coerceAtLeast(0f)
                                         incoming.alpha = 1f
-                                        outgoing.translationX = dx * 0.35f
+                                        outgoing.translationX = dx
                                     }
                                     val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
                                     super.dispatchTouchEvent(cancel)
@@ -1268,11 +1268,11 @@ class MainActivity : AppCompatActivity() {
                                 if (edgeSwipeSide == -1) {
                                     val clamped = dx.coerceIn(0f, screenW)
                                     incoming.translationX = -screenW + clamped
-                                    outgoing.translationX = clamped * 0.35f
+                                    outgoing.translationX = clamped
                                 } else {
                                     val clamped = dx.coerceIn(-screenW, 0f)
                                     incoming.translationX = screenW + clamped
-                                    outgoing.translationX = clamped * 0.35f
+                                    outgoing.translationX = clamped
                                 }
                             }
                             return true
@@ -1305,7 +1305,7 @@ class MainActivity : AppCompatActivity() {
                                 outgoing.translationX = 0f
                                 showTab(toTab)
                             } else {
-                                val outEnd = if (side == -1) screenW * 0.35f else -screenW * 0.35f
+                                val outEnd = if (side == -1) screenW else -screenW
                                 incoming.animate().translationX(0f).setDuration(180L).setInterpolator(DecelerateInterpolator())
                                     .withEndAction {
                                         outgoing.translationX = 0f
@@ -1418,7 +1418,6 @@ class MainActivity : AppCompatActivity() {
                 "apps" -> cycle.add(TAB_APPS to "Applications")
                 "collections" -> cycle.add(TAB_COLLECTIONS to "Actualités · Sport · Notes")
                 "books" -> cycle.add(TAB_BOOKS to "Livres · Jeux · Tarot")
-                "settings" -> cycle.add(TAB_SETTINGS to "Paramètres")
             }
         }
         if (cycle.isEmpty()) {
@@ -2241,8 +2240,7 @@ class MainActivity : AppCompatActivity() {
             "apps" to tabApps,
             "collections" to tabCollections,
             "books" to tabBooks,
-            "eink" to btnEInkSwitch,
-            "settings" to tabSettings
+            "eink" to btnEInkSwitch
         )
         val centerViews = PrefsManager.getDockOrder(this).mapNotNull { viewByKey[it] }
 
@@ -2524,6 +2522,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ==================== LIVE MEDIA SESSION, ALBUM THUMBNAIL & RELIABLE PLAY/PAUSE ====================
+
+    private var listenerRebound = false
+
+    private fun rebindNotificationListener() {
+        if (listenerRebound || MediaNotificationListener.connected || !hasMediaNotificationAccess()) return
+        listenerRebound = true
+        try {
+            val name = ComponentName(this, MediaNotificationListener::class.java)
+            val flag = android.content.pm.PackageManager.DONT_KILL_APP
+            packageManager.setComponentEnabledSetting(name, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, flag)
+            packageManager.setComponentEnabledSetting(name, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flag)
+            android.service.notification.NotificationListenerService.requestRebind(name)
+        } catch (_: Exception) {}
+    }
 
     private fun hasMediaNotificationAccess(): Boolean {
         val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
@@ -6593,7 +6605,7 @@ class MainActivity : AppCompatActivity() {
 
         btnSetAppLayout.text = "Affichage des applis : $layoutName"
         btnSetGridSize.text = "Grille d'applis : ${cols} col. × ${rows} lig."
-        btnSetShowIcons.text = "Icônes des applis : ${if (PrefsManager.isShowAppIcons(this)) "Affichées" else "Masquées (texte seul)"}"
+        btnSetShowIcons.text = "Listes d'applis : ${if (PrefsManager.isShowAppIcons(this)) "Icônes et texte" else "Texte seul"}"
         btnSetIconPack.text = "Pack d'icônes : $packLabel"
         btnSetHiddenApps.text = "Applications masquées : $hiddenCount"
         btnSetDotSide.text = "Bulle Rouge (●) : ${if (PrefsManager.isDotOnLeft(this)) "À gauche" else "À droite"}"

@@ -304,9 +304,6 @@ object PrefsManager {
     fun getRecentStyle(ctx: Context): Int = prefs(ctx).getInt("recent_style", 0)
     fun setRecentStyle(ctx: Context, i: Int) = prefs(ctx).edit().putInt("recent_style", i).apply()
 
-    fun isHubDark(ctx: Context): Boolean = prefs(ctx).getBoolean("hub_dark", true)
-    fun setHubDark(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("hub_dark", on).apply()
-
     fun getEInkMode(ctx: Context): Int = prefs(ctx).getInt(KEY_EINK_MODE, EINK_OFF)
     fun setEInkMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_EINK_MODE, mode).apply()
 

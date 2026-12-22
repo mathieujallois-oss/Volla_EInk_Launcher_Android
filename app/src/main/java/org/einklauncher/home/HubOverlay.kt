@@ -391,17 +391,14 @@ object HubOverlay {
     ) {
         lastRenderCtx = ctx
         lastRenderContainer = container
-        val dark = !basePalette.isEInkMax && PrefsManager.isHubDark(ctx)
-        val palette = if (!dark) basePalette else basePalette.copy(
-            bg = 0xFF0A0C11.toInt(), surface = 0xFF171B27.toInt(), border = 0xFF2A3040.toInt(),
-            textPrimary = 0xFFF2F4F8.toInt(), textSecondary = 0xFFA2AABC.toInt(), textMuted = 0xFF6C758A.toInt(),
-            accent = 0xFF1E9FD4.toInt(), accentText = 0xFFFFFFFF.toInt())
+        val palette = basePalette
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         val strokeW = palette.strokeWidthPx.coerceAtLeast(1)
         val dividerCol = ColorUtils.setAlphaComponent(palette.border, if (palette.isEInkMax) 255 else 120)
 
         // Gather live data
+        if (MediaNotificationListener.getSnapshot().isEmpty()) MediaNotificationListener.reload()
         val notifs = MediaNotificationListener.getSnapshot()
         val knownMsgPkgs = detectMessagingPackages(ctx)
         val knownEmailPkgs = detectEmailPackages(ctx)
@@ -554,7 +551,8 @@ object HubOverlay {
             fun row(icon: android.graphics.drawable.Drawable?, glyph: String, title: String, sub: String?, action: () -> Unit) {
                 val line = LinearLayout(ctx).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, px(8), 0, px(8))
+                    setPadding(0, px(3), 0, px(3))
+                    minimumHeight = px(40)
                     setOnClickListener { dialog.dismiss(); action() }
                 }
                 val picture: View = if (icon != null) ImageView(ctx).apply {
@@ -566,7 +564,7 @@ object HubOverlay {
                     setTextColor(palette.textPrimary)
                     background = GradientDrawable().apply { cornerRadius = 12 * d; setColor(palette.bg) }
                 }
-                line.addView(picture, LinearLayout.LayoutParams(px(42), px(42)).apply { marginEnd = px(14) })
+                if (PrefsManager.isShowAppIcons(ctx)) line.addView(picture, LinearLayout.LayoutParams(px(34), px(34)).apply { marginEnd = px(14) })
                 val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
                 texts.addView(TextView(ctx).apply { text = title; textSize = 17f; maxLines = 1; setTextColor(palette.textPrimary) })
                 if (sub != null) texts.addView(TextView(ctx).apply { text = sub; textSize = 13f; setTextColor(palette.textSecondary) })
@@ -626,7 +624,7 @@ object HubOverlay {
         container.removeAllViews()
 
         val rootFrame = FrameLayout(ctx).apply {
-            setBackgroundColor(if (dark) palette.bg else Color.TRANSPARENT)
+            setBackgroundColor(Color.TRANSPARENT)
         }
 
         // ============================================================
@@ -875,10 +873,14 @@ object HubOverlay {
                         searchQuery.isNotBlank() -> "Aucun résultat pour « $searchQuery »."
                         activeAccount == ACCT_EMAIL -> "Aucun e-mail actif.\nApplis e-mail détectées : ${installedEmailApps.size}."
                         activeAccount == ACCT_MESSAGES -> "Aucun message actif.\nTouchez une application ci-dessous ou Rédiger pour ouvrir ${defaultSmsApp?.label ?: "Messages"}."
-                        else -> "Boîte calme — aucune notification active."
+                        else -> "Boîte calme — aucune notification active.\n\nService de notifications : " +
+                            if (MediaNotificationListener.connected) "connecté" else "non connecté. Touchez ici, puis désactivez et réactivez l’accès."
                     }
                     feedCol.addView(TextView(ctx).apply {
                         text = emptyText
+                        if (!MediaNotificationListener.connected) setOnClickListener {
+                            try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
+                        }
                         typeface = palette.typeface
                         setTextColor(palette.textSecondary)
                         textSize = 14f
@@ -1186,8 +1188,7 @@ object HubOverlay {
                     "Applis de messagerie (${installedMsgApps.size})",
                     "Applications E-mail (${installedEmailApps.size})",
                     "Ouvrir l’Agenda",
-                    "Accès aux notifications",
-                    "Style du Hub : sombre / thème"
+                    "Accès aux notifications"
                 )) { _, which ->
                     when (which) {
                         0 -> refresh()
@@ -1195,7 +1196,6 @@ object HubOverlay {
                         2 -> showComposePicker()
                         3 -> showEmailAppsPicker()
                         4 -> onOpenCalendar()
-                        6 -> { PrefsManager.setHubDark(ctx, !PrefsManager.isHubDark(ctx)); refresh() }
                         5 -> try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
                     }
                 }
@@ -1250,7 +1250,7 @@ object HubOverlay {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setBackgroundColor(rowBg)
-                setPadding(px(10), px(10), px(14), px(10))
+                setPadding(px(10), px(5), px(14), px(5))
                 setOnClickListener { onTap() }
                 if (onLongTap != null) {
                     setOnLongClickListener { onLongTap(); true }
@@ -1296,7 +1296,7 @@ object HubOverlay {
                     gravity = Gravity.CENTER
                 })
             }
-            row.addView(leftCol, LinearLayout.LayoutParams(px(48), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(10) })
+            if (PrefsManager.isShowAppIcons(ctx)) row.addView(leftCol, LinearLayout.LayoutParams(px(48), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(10) })
 
             val textCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             textCol.addView(TextView(ctx).apply {

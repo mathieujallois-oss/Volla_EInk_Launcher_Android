@@ -95,10 +95,6 @@ object SettingsUi {
                 if (index == 1) add(body, Action({ "Diaporama de fonds d’écran" }, slideshow))
                 if (index == categories.lastIndex) {
                     others.forEach { body.addView(it) }
-                    add(body, Action({ "Style du Hub : " + if (PrefsManager.isHubDark(ctx)) "Sombre" else "Thème" }) {
-                        PrefsManager.setHubDark(ctx, !PrefsManager.isHubDark(ctx))
-                        apply(page, palette, saveTheme, restoreTheme, slideshow)
-                    })
                 }
                 head.setOnClickListener {
                     open = if (open == info.title) null else info.title

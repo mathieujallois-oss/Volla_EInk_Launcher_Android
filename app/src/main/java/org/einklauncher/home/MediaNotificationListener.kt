@@ -37,6 +37,13 @@ class MediaNotificationListener : NotificationListenerService() {
         private val liveNotifs = CopyOnWriteArrayList<LiveNotifItem>()
         private val readIds = CopyOnWriteArraySet<String>()
         private var readLoaded = false
+        @Volatile var connected = false
+            private set
+        @Volatile private var instance: MediaNotificationListener? = null
+
+        fun reload() {
+            instance?.refreshAll()
+        }
         private val mainHandler = Handler(Looper.getMainLooper())
         @Volatile private var changeListener: (() -> Unit)? = null
 
@@ -123,9 +130,17 @@ class MediaNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        connected = true
+        instance = this
         ensureReadLoaded(applicationContext)
         refreshAll()
         notifyChanged()
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        connected = false
+        instance = null
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -151,7 +166,7 @@ class MediaNotificationListener : NotificationListenerService() {
             val active = activeNotifications ?: return
             liveNotifs.clear()
             for (sbn in active) {
-                toItem(sbn)?.let { liveNotifs.add(it) }
+                try { toItem(sbn)?.let { liveNotifs.add(it) } } catch (_: Exception) {}
             }
             while (liveNotifs.size > MAX_CACHED) {
                 liveNotifs.removeAt(liveNotifs.lastIndex)
