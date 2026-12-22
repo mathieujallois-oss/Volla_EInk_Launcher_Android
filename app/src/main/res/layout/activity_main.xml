@@ -933,7 +933,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                             android:layout_height="wrap_content"
                             android:paddingHorizontal="12dp"
                             android:paddingVertical="7dp"
-                            android:text="Game Boy"
+                            android:text="Jeux"
                             android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -949,15 +949,47 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     android:paddingBottom="8dp"
                     android:visibility="gone">
 
-                    <TextView
-                        android:id="@+id/tvGbHeader"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
-                        android:letterSpacing="0.06"
-                        android:text="CONSOLE GAME BOY &amp; COLOR"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvGbHeader"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:letterSpacing="0.06"
+                            android:text="JEUX &amp; ÉMULATEURS"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnConfigEmulators"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="5dp"
+                            android:text="Émulateurs"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <HorizontalScrollView
+                        android:id="@+id/hsvGameConsoleFilters"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/llGameConsoleFilters"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </HorizontalScrollView>
 
                     <TextView
                         android:id="@+id/tvGbEmpty"
@@ -965,10 +997,10 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:layout_height="0dp"
                         android:layout_weight="1"
                         android:gravity="center"
-                        android:padding="24dp"
-                        android:text="Aucun jeu Game Boy importé.
-Appuyez sur « + Importer une ROM (.gb / .gbc) » en bas pour ajouter vos jeux locaux (sauvegardes .sav et Save State automatiques, manettes Bluetooth prises en charge)."
-                        android:textSize="14sp"
+                        android:lineSpacingExtra="3dp"
+                        android:padding="20dp"
+                        android:text="Aucun jeu ajouté.&#10;&#10;• Game Boy / Color (.gb, .gbc) : jouable directement ici (moteur intégré).&#10;• Neo Geo, Dreamcast, Arcade, PS1, PSP, N64, GBA, SNES, NES, Mega Drive, DS, GameCube, Saturn, 3DS, PC Engine : ajout instantané sans copie, lancé via votre émulateur installé (RetroArch, Flycast, Redream, DuckStation, Dolphin, PPSSPP, Lemuroid…)."
+                        android:textSize="13sp"
                         android:visibility="gone" />
 
                     <androidx.recyclerview.widget.RecyclerView
@@ -986,7 +1018,7 @@ Appuyez sur « + Importer une ROM (.gb / .gbc) » en bas pour ajouter vos jeux l
                         android:layout_marginTop="8dp"
                         android:gravity="center"
                         android:paddingVertical="12dp"
-                        android:text="+ Importer une ROM (.gb / .gbc)"
+                        android:text="+ Ajouter un jeu (ROM / ISO / ZIP)"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
@@ -1014,7 +1046,7 @@ Appuyez sur « + Importer une ROM (.gb / .gbc) » en bas pour ajouter vos jeux l
                             android:layout_height="wrap_content"
                             android:paddingHorizontal="12dp"
                             android:paddingVertical="7dp"
-                            android:text="Game Boy"
+                            android:text="Jeux"
                             android:textSize="13sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -2223,8 +2255,8 @@ Appuyez sur « + Importer une ROM (.gb / .gbc) » en bas pour ajouter vos jeux l
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:gravity="center"
-                    android:text="Livres"
-                    android:textSize="12sp"
+                    android:text="Loisirs"
+                    android:textSize="11.5sp"
                     android:visibility="gone" />
 
                 <View

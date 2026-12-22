@@ -136,6 +136,8 @@ class MainActivity : AppCompatActivity() {
     private var rssArticles: List<RssArticle> = emptyList()
     private var books: MutableList<EpubBookMeta> = mutableListOf()
     private var gbRoms: MutableList<GbRomMeta> = mutableListOf()
+    private var retroGames: MutableList<RetroGameMeta> = mutableListOf()
+    private var activeGameConsoleFilter: String = "all"
     private var weatherSnapshot: WeatherSnapshot? = null
     private var quoteDayOffset = 0
     private var batteryPct = -1
@@ -337,6 +339,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var subGbFromBooks: TextView
     private lateinit var gbLibraryContainer: View
     private lateinit var tvGbHeader: TextView
+    private lateinit var btnConfigEmulators: TextView
+    private lateinit var hsvGameConsoleFilters: android.widget.HorizontalScrollView
+    private lateinit var llGameConsoleFilters: LinearLayout
     private lateinit var tvGbEmpty: TextView
     private lateinit var rvGbLibrary: RecyclerView
     private lateinit var btnImportGbRom: TextView
@@ -938,7 +943,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 "apps" -> cycle.add(TAB_APPS to "Applications")
                 "collections" -> cycle.add(TAB_COLLECTIONS to "Actualités · Sport · Notes")
-                "books" -> cycle.add(TAB_BOOKS to "Livres · Game Boy")
+                "books" -> cycle.add(TAB_BOOKS to "Livres · Jeux")
                 "settings" -> cycle.add(TAB_SETTINGS to "Paramètres")
             }
         }
@@ -1278,6 +1283,9 @@ class MainActivity : AppCompatActivity() {
         subGbFromBooks = findViewById(R.id.subGbFromBooks)
         gbLibraryContainer = findViewById(R.id.gbLibraryContainer)
         tvGbHeader = findViewById(R.id.tvGbHeader)
+        btnConfigEmulators = findViewById(R.id.btnConfigEmulators)
+        hsvGameConsoleFilters = findViewById(R.id.hsvGameConsoleFilters)
+        llGameConsoleFilters = findViewById(R.id.llGameConsoleFilters)
         tvGbEmpty = findViewById(R.id.tvGbEmpty)
         rvGbLibrary = findViewById(R.id.rvGbLibrary)
         btnImportGbRom = findViewById(R.id.btnImportGbRom)
@@ -1434,6 +1442,7 @@ class MainActivity : AppCompatActivity() {
         notes = PrefsManager.loadNotes(this)
         books = PrefsManager.loadBooks(this)
         gbRoms = PrefsManager.loadGbRoms(this)
+        retroGames = PrefsManager.loadRetroGames(this)
         weatherSnapshot = PrefsManager.loadCachedWeather(this)
         renderWeatherWidget()
         renderDailyWisdom()
@@ -3863,6 +3872,11 @@ class MainActivity : AppCompatActivity() {
         subGbFromBooks.setOnClickListener(switchToGb)
         subGbFromGb.setOnClickListener(switchToGb)
 
+        btnConfigEmulators.setOnClickListener {
+            vibrateSoft()
+            showAllEmulatorsConfigDialog()
+        }
+
         btnImportGbRom.setOnClickListener {
             try {
                 pickGbRomLauncher.launch(arrayOf("application/octet-stream", "*/*"))
@@ -3992,63 +4006,358 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun importGbRomFromUri(uri: Uri) {
-        Toast.makeText(this, "Importation de la ROM Game Boy…", Toast.LENGTH_SHORT).show()
-        ioExecutor.execute {
-            try {
-                val rawBytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Fichier illisible")
-                if (rawBytes.size < 0x8000 || rawBytes.size > 16 * 1024 * 1024) {
-                    mainHandler.post {
-                        Toast.makeText(this, "Fichier ROM .gb/.gbc invalide (taille incorrecte)", Toast.LENGTH_LONG).show()
-                    }
-                    return@execute
-                }
-                val id = UUID.randomUUID().toString()
-                val rawName = queryDisplayName(uri) ?: "Jeu Game Boy"
-                val isCgb = rawName.endsWith(".gbc", ignoreCase = true) || GameBoyCore.isCgbRom(rawBytes)
-                val ext = if (isCgb) "gbc" else "gb"
-                val fileName = "rom_${id.take(8)}.$ext"
-                File(gbRomsDir(), fileName).writeBytes(rawBytes)
+        // Persist read access right away so large Neo Geo / Dreamcast / PS1 / PSP / GC images never need copying
+        try {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            contentResolver.takePersistableUriPermission(uri, flags)
+        } catch (_: Exception) {}
 
-                val fallback = rawName.substringBeforeLast('.')
-                val headerTitle = GameBoyCore.parseHeaderTitle(rawBytes, fallback)
-                val meta = GbRomMeta(id, headerTitle, fileName, isCgb)
-                mainHandler.post {
-                    gbRoms.add(0, meta)
-                    PrefsManager.saveGbRoms(this, gbRoms)
-                    activeBooksSub = BOOKS_SUB_GB
-                    renderBooksTab()
-                    launchGbRom(meta)
+        val rawName = queryDisplayName(uri) ?: "Jeu rétro"
+        val candidates = EmulatorCatalog.detectCandidates(rawName)
+        if (candidates.size == 1) {
+            finalizeRetroGameImport(uri, rawName, candidates.first())
+        } else {
+            val labels = candidates.map { sys ->
+                if (sys.supportsBuiltIn) "${sys.fullName} (moteur intégré)" else sys.fullName
+            }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Console pour : ${rawName.take(28)}")
+                .setItems(labels) { _, which ->
+                    finalizeRetroGameImport(uri, rawName, candidates[which])
                 }
-            } catch (e: Exception) {
+                .setNegativeButton("Annuler", null)
+                .showSafely()
+        }
+    }
+
+    private fun finalizeRetroGameImport(uri: Uri, rawName: String, system: ConsoleSystem) {
+        val id = UUID.randomUUID().toString()
+        val fallbackTitle = rawName.substringBeforeLast('.').replace('_', ' ').trim().ifEmpty { rawName }
+
+        // Small GB/GBC ROMs are copied internally so the built-in pure-Kotlin core runs instantly offline
+        if (system.supportsBuiltIn) {
+            Toast.makeText(this, "Importation ${system.shortLabel}…", Toast.LENGTH_SHORT).show()
+            ioExecutor.execute {
+                try {
+                    val rawBytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Fichier illisible")
+                    if (rawBytes.size in 0x8000..(16 * 1024 * 1024)) {
+                        val isCgb = system.id == "gbc" || GameBoyCore.isCgbRom(rawBytes)
+                        val realSys = if (isCgb) "gbc" else "gb"
+                        val fileName = "rom_${id.take(8)}.${if (isCgb) "gbc" else "gb"}"
+                        File(gbRomsDir(), fileName).writeBytes(rawBytes)
+                        val headerTitle = GameBoyCore.parseHeaderTitle(rawBytes, fallbackTitle)
+                        val meta = RetroGameMeta(
+                            id = id,
+                            title = headerTitle,
+                            systemId = realSys,
+                            isInternalFile = true,
+                            fileName = fileName,
+                            contentUri = uri.toString()
+                        )
+                        mainHandler.post {
+                            retroGames.add(0, meta)
+                            PrefsManager.saveRetroGames(this, retroGames)
+                            activeGameConsoleFilter = "all"
+                            activeBooksSub = BOOKS_SUB_GB
+                            renderBooksTab()
+                            launchRetroGame(meta)
+                        }
+                        return@execute
+                    }
+                } catch (_: Exception) {}
                 mainHandler.post {
-                    Toast.makeText(this, "Erreur import ROM : ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Impossible de copier cette ROM ${system.shortLabel}, ajout par lien direct.", Toast.LENGTH_SHORT).show()
+                    addExternalRetroGame(id, fallbackTitle, system, uri)
                 }
             }
+            return
+        }
+
+        addExternalRetroGame(id, fallbackTitle, system, uri)
+    }
+
+    private fun addExternalRetroGame(id: String, title: String, system: ConsoleSystem, uri: Uri) {
+        val meta = RetroGameMeta(
+            id = id,
+            title = title,
+            systemId = system.id,
+            isInternalFile = false,
+            contentUri = uri.toString()
+        )
+        retroGames.add(0, meta)
+        PrefsManager.saveRetroGames(this, retroGames)
+        activeGameConsoleFilter = "all"
+        activeBooksSub = BOOKS_SUB_GB
+        renderBooksTab()
+
+        val configuredPkg = PrefsManager.getEmulatorPackage(this, system.id)
+        if (configuredPkg.isBlank()) {
+            val biosNote = if (system.biosHint != null) "\n${system.biosHint}" else ""
+            Toast.makeText(this, "${system.fullName} ajouté ! Choisissez votre émulateur.$biosNote", Toast.LENGTH_LONG).show()
+            showEmulatorPickerForConsole(system) { pkg ->
+                launchExternalGame(meta, system, pkg)
+            }
+        } else {
+            Toast.makeText(this, "$title (${system.shortLabel}) ajouté !", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun renderGameConsoleFilterChips() {
+        llGameConsoleFilters.removeAllViews()
+        val presentIds = retroGames.map { it.systemId }.distinct()
+        if (activeGameConsoleFilter != "all" && activeGameConsoleFilter !in presentIds) {
+            activeGameConsoleFilter = "all"
+        }
+        val chipList = mutableListOf("all" to "Toutes (${retroGames.size})")
+        for (sid in presentIds) {
+            val sys = EmulatorCatalog.getSystem(sid)
+            val cnt = retroGames.count { it.systemId == sid }
+            chipList.add(sid to "${sys.shortLabel} ($cnt)")
+        }
+        hsvGameConsoleFilters.visibility = if (presentIds.isEmpty()) View.GONE else View.VISIBLE
+
+        for ((code, label) in chipList) {
+            val active = activeGameConsoleFilter == code
+            val chip = TextView(this).apply {
+                text = label
+                typeface = if (active) palette.typefaceBold else palette.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f * palette.fontScale.coerceAtMost(1.12f))
+                setTextColor(if (active) palette.accentText else palette.textPrimary)
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(6) }
+                styleBox(this, if (active) palette.accent else palette.surface, !active && !palette.flatUi, 14f)
+                setOnClickListener {
+                    vibrateSoft()
+                    activeGameConsoleFilter = code
+                    renderGbLibrary()
+                }
+            }
+            llGameConsoleFilters.addView(chip)
+        }
+    }
+
+    private fun resolveEmulatorLabel(system: ConsoleSystem): String {
+        val pkg = PrefsManager.getEmulatorPackage(this, system.id)
+        return when {
+            pkg == EmulatorCatalog.PKG_BUILTIN || (pkg.isBlank() && system.supportsBuiltIn) -> "Intégré"
+            pkg == EmulatorCatalog.PKG_AUTO -> "Auto (Android)"
+            pkg.isBlank() -> "À configurer"
+            else -> allApps.firstOrNull { it.packageName == pkg }?.label ?: pkg
         }
     }
 
     private fun renderGbLibrary() {
-        tvGbEmpty.visibility = if (gbRoms.isEmpty()) View.VISIBLE else View.GONE
-        rvGbLibrary.visibility = if (gbRoms.isEmpty()) View.GONE else View.VISIBLE
-        val rows = gbRoms.map { r ->
-            val typeTag = if (r.isCgb) "GBC" else "GB"
-            val hasSav = File(gbSavesDir(), "${r.id}.sav").exists()
-            val hasState = File(gbStatesDir(), "${r.id}.state").exists()
-            val tags = mutableListOf(typeTag)
-            if (hasSav) tags.add("SAV")
-            if (hasState) tags.add("State")
+        renderGameConsoleFilterChips()
+        val filtered = if (activeGameConsoleFilter == "all") {
+            retroGames
+        } else {
+            retroGames.filter { it.systemId == activeGameConsoleFilter }
+        }
+        tvGbEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        rvGbLibrary.visibility = if (filtered.isEmpty()) View.GONE else View.VISIBLE
+
+        val rows = filtered.map { g ->
+            val sys = EmulatorCatalog.getSystem(g.systemId)
+            val tags = mutableListOf(sys.shortLabel, resolveEmulatorLabel(sys))
+            if (g.isInternalFile && File(gbSavesDir(), "${g.id}.sav").exists()) tags.add("SAV")
+            if (g.isInternalFile && File(gbStatesDir(), "${g.id}.state").exists()) tags.add("State")
             CollectionListRow.Item(
-                title = r.title,
+                title = g.title,
                 subtitle = tags.joinToString(" · "),
                 action1Label = "Jouer",
-                onAction1 = { launchGbRom(r) },
-                action2Label = "Suppr.",
-                onAction2 = { deleteGbRom(r) },
-                onRowClick = { launchGbRom(r) }
+                onAction1 = { launchRetroGame(g) },
+                action2Label = "•••",
+                onAction2 = { showRetroGameOptionsDialog(g) },
+                onRowClick = { launchRetroGame(g) }
             )
         }
         gbLibraryAdapter.update(rows, palette)
+    }
+
+    private fun showRetroGameOptionsDialog(game: RetroGameMeta) {
+        val sys = EmulatorCatalog.getSystem(game.systemId)
+        val options = arrayOf(
+            "Jouer",
+            "Émulateur pour ${sys.shortLabel} (${resolveEmulatorLabel(sys)})",
+            "Changer la console (${sys.fullName})",
+            "Supprimer ce jeu"
+        )
+        AlertDialog.Builder(this)
+            .setTitle(game.title)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> launchRetroGame(game)
+                    1 -> showEmulatorPickerForConsole(sys) { renderGbLibrary() }
+                    2 -> {
+                        val names = EmulatorCatalog.SYSTEMS.map { it.fullName }.toTypedArray()
+                        val curIdx = EmulatorCatalog.SYSTEMS.indexOfFirst { it.id == game.systemId }.coerceAtLeast(0)
+                        AlertDialog.Builder(this)
+                            .setTitle("Console de ${game.title.take(22)}")
+                            .setSingleChoiceItems(names, curIdx) { d, w ->
+                                val idx = retroGames.indexOfFirst { it.id == game.id }
+                                if (idx >= 0) {
+                                    val newSys = EmulatorCatalog.SYSTEMS[w]
+                                    retroGames[idx] = game.copy(systemId = newSys.id)
+                                    PrefsManager.saveRetroGames(this, retroGames)
+                                }
+                                d.dismiss()
+                                renderGbLibrary()
+                            }
+                            .showSafely()
+                    }
+                    3 -> deleteRetroGame(game)
+                }
+            }
+            .setNegativeButton("Fermer", null)
+            .showSafely()
+    }
+
+    private fun showAllEmulatorsConfigDialog() {
+        val rows = EmulatorCatalog.SYSTEMS.map { sys ->
+            "${sys.fullName}  —  ${resolveEmulatorLabel(sys)}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Émulateurs par console")
+            .setItems(rows) { _, which ->
+                val sys = EmulatorCatalog.SYSTEMS[which]
+                showEmulatorPickerForConsole(sys) { renderGbLibrary() }
+            }
+            .setPositiveButton("OK", null)
+            .showSafely()
+    }
+
+    private fun showEmulatorPickerForConsole(system: ConsoleSystem, onPicked: (String) -> Unit) {
+        val sortedApps = allApps.sortedBy { it.label.lowercase(Locale.FRANCE) }
+        val exactEmus = sortedApps.filter { EmulatorCatalog.isMatchingEmulator(it, system) }
+        val otherEmus = sortedApps.filter { !EmulatorCatalog.isMatchingEmulator(it, system) && EmulatorCatalog.isAnyEmulator(it) }
+        val restApps = sortedApps.filter { !EmulatorCatalog.isMatchingEmulator(it, system) && !EmulatorCatalog.isAnyEmulator(it) }
+
+        val labels = mutableListOf<String>()
+        val pkgs = mutableListOf<String>()
+
+        if (system.supportsBuiltIn) {
+            labels.add("★ Moteur intégré (pur Kotlin, sans appli)")
+            pkgs.add(EmulatorCatalog.PKG_BUILTIN)
+        }
+        labels.add("Sélecteur Android (demander à chaque fois)")
+        pkgs.add(EmulatorCatalog.PKG_AUTO)
+
+        for (a in exactEmus) {
+            labels.add("★ ${a.label}${if (a.isWorkProfile) " [PRO]" else ""}")
+            pkgs.add(a.packageName)
+        }
+        for (a in otherEmus) {
+            labels.add("▸ ${a.label}${if (a.isWorkProfile) " [PRO]" else ""}")
+            pkgs.add(a.packageName)
+        }
+        for (a in restApps) {
+            labels.add("${a.label}${if (a.isWorkProfile) " [PRO]" else ""}")
+            pkgs.add(a.packageName)
+        }
+
+        val curPkg = PrefsManager.getEmulatorPackage(this, system.id)
+        val curIdx = pkgs.indexOf(curPkg).coerceAtLeast(0)
+        val titleSuffix = if (exactEmus.isEmpty()) " (recommandé : ${system.recommendedApps.substringBefore(',')})" else ""
+
+        AlertDialog.Builder(this)
+            .setTitle("${system.shortLabel}$titleSuffix")
+            .setSingleChoiceItems(labels.toTypedArray(), curIdx) { d, which ->
+                val chosen = pkgs[which]
+                PrefsManager.setEmulatorPackage(this, system.id, chosen)
+                d.dismiss()
+                if (system.biosHint != null && chosen != EmulatorCatalog.PKG_BUILTIN) {
+                    Toast.makeText(this, system.biosHint, Toast.LENGTH_LONG).show()
+                }
+                onPicked(chosen)
+            }
+            .setNegativeButton("Annuler", null)
+            .showSafely()
+    }
+
+    private fun launchRetroGame(game: RetroGameMeta) {
+        val sys = EmulatorCatalog.getSystem(game.systemId)
+        val chosenPkg = PrefsManager.getEmulatorPackage(this, sys.id)
+        val useBuiltIn = sys.supportsBuiltIn &&
+            game.isInternalFile &&
+            (chosenPkg.isBlank() || chosenPkg == EmulatorCatalog.PKG_BUILTIN)
+
+        if (useBuiltIn) {
+            launchGbRom(GbRomMeta(game.id, game.title, game.fileName, sys.id == "gbc"))
+            return
+        }
+
+        if (chosenPkg.isBlank()) {
+            showEmulatorPickerForConsole(sys) { pkg ->
+                if (pkg == EmulatorCatalog.PKG_BUILTIN && game.isInternalFile && sys.supportsBuiltIn) {
+                    launchGbRom(GbRomMeta(game.id, game.title, game.fileName, sys.id == "gbc"))
+                } else {
+                    launchExternalGame(game, sys, pkg)
+                }
+            }
+            return
+        }
+
+        launchExternalGame(game, sys, chosenPkg)
+    }
+
+    private fun launchExternalGame(game: RetroGameMeta, system: ConsoleSystem, pkg: String) {
+        val uriStr = game.contentUri
+        val uri = if (uriStr.isNotBlank()) try { Uri.parse(uriStr) } catch (_: Exception) { null } else null
+
+        if (pkg == EmulatorCatalog.PKG_AUTO) {
+            if (uri == null) {
+                Toast.makeText(this, "Lien du jeu manquant — réimportez le fichier", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val detectedMime = try { contentResolver.getType(uri) } catch (_: Exception) { null }
+                ?.takeIf { it.isNotBlank() } ?: EmulatorCatalog.mimeForFile(game.title)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, detectedMime)
+                clipData = ClipData.newRawUri(game.title, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                startActivity(Intent.createChooser(intent, "Lancer avec…"))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Aucun émulateur compatible trouvé (${system.recommendedApps})", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+
+        // 1. Try launching the ROM directly into the chosen emulator with URI read grant
+        if (uri != null) {
+            val resolvedMime = try { contentResolver.getType(uri) } catch (_: Exception) { null }
+            val mimeCandidates = listOfNotNull(resolvedMime?.takeIf { it.isNotBlank() }, EmulatorCatalog.mimeForFile(game.title), "application/octet-stream", "*/*").distinct()
+            for (mime in mimeCandidates) {
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, mime)
+                        setPackage(pkg)
+                        clipData = ClipData.newRawUri(game.title, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                    return
+                } catch (_: Exception) {}
+            }
+        }
+
+        // 2. Fallback: open the emulator app itself (many standalone emulators scan their own folder)
+        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+        if (launchIntent != null) {
+            try {
+                startActivity(launchIntent)
+                val appLabel = allApps.firstOrNull { it.packageName == pkg }?.label ?: system.shortLabel
+                Toast.makeText(this, "Ouverture de $appLabel — choisissez « ${game.title} » dans l'émulateur", Toast.LENGTH_LONG).show()
+                return
+            } catch (_: Exception) {}
+        }
+
+        Toast.makeText(this, "Émulateur introuvable. Installez : ${system.recommendedApps}", Toast.LENGTH_LONG).show()
     }
 
     private fun launchGbRom(meta: GbRomMeta) {
@@ -4097,16 +4406,18 @@ class MainActivity : AppCompatActivity() {
         applyCutoutAwareLayout()
     }
 
-    private fun deleteGbRom(meta: GbRomMeta) {
+    private fun deleteRetroGame(game: RetroGameMeta) {
         AlertDialog.Builder(this)
             .setTitle("Supprimer ce jeu ?")
-            .setMessage(meta.title)
+            .setMessage(game.title)
             .setPositiveButton("OK") { _, _ ->
-                File(gbRomsDir(), meta.fileName).delete()
-                File(gbSavesDir(), "${meta.id}.sav").delete()
-                File(gbStatesDir(), "${meta.id}.state").delete()
-                gbRoms.removeAll { it.id == meta.id }
-                PrefsManager.saveGbRoms(this, gbRoms)
+                if (game.isInternalFile && game.fileName.isNotBlank()) {
+                    File(gbRomsDir(), game.fileName).delete()
+                }
+                File(gbSavesDir(), "${game.id}.sav").delete()
+                File(gbStatesDir(), "${game.id}.state").delete()
+                retroGames.removeAll { it.id == game.id }
+                PrefsManager.saveRetroGames(this, retroGames)
                 renderGbLibrary()
             }
             .setNegativeButton("Annuler", null)
@@ -4308,7 +4619,7 @@ class MainActivity : AppCompatActivity() {
             etCollInput.requestFocus()
         })
         items.add(QuickMenuAction("Livres EPUB") { activeBooksSub = BOOKS_SUB_EPUB; showTab(TAB_BOOKS) })
-        items.add(QuickMenuAction("Game Boy") { activeBooksSub = BOOKS_SUB_GB; showTab(TAB_BOOKS) })
+        items.add(QuickMenuAction("Jeux & Émulateurs") { activeBooksSub = BOOKS_SUB_GB; showTab(TAB_BOOKS) })
         items.add(QuickMenuAction("Scores Foot") { activeCollSub = COLL_SPORTS; showTab(TAB_COLLECTIONS) })
         items.add(QuickMenuAction("E-Ink Blanc") { setEInkMode(PrefsManager.EINK_WHITE) })
         items.add(QuickMenuAction("E-Ink Noir") { setEInkMode(PrefsManager.EINK_BLACK) })
@@ -5265,7 +5576,7 @@ class MainActivity : AppCompatActivity() {
         btnSetTextSize.text = "Taille du texte : $sizeName"
         btnSetFlatUi.text = "Style d'interface : ${if (PrefsManager.isFlatUi(this)) "Uniforme (sans contours)" else "Cartes encadrées"}"
         btnSetDockStyle.text = "Menu du bas : ${if (PrefsManager.isDockUseIcons(this)) "Icônes minimalistes (monochrome)" else "Texte"}"
-        val orderPreview = PrefsManager.getDockOrder(this).joinToString(" · ") { PrefsManager.dockItemLabel(it).substringBefore(" ") }
+        val orderPreview = PrefsManager.getDockOrder(this).joinToString(" · ") { if (it == "books") "Livres/Jeux" else PrefsManager.dockItemLabel(it).substringBefore(" ") }
         btnSetDockOrder.text = "Ordre des icônes : $orderPreview"
         btnSetHoldPageNav.text = "Navigation au maintien du doigt : ${if (PrefsManager.isHoldPageNavEnabled(this)) "Activée" else "Désactivée"}"
         btnSetImmersiveFullscreen.text = "Plein écran immersif : ${if (PrefsManager.isImmersiveFullscreen(this)) "Activé (barres masquées)" else "Désactivé (barres affichées)"}"
@@ -5436,6 +5747,8 @@ class MainActivity : AppCompatActivity() {
         // Books & Reader
         styleText(tvBooksHeader, 11f, true, palette.textMuted)
         styleText(tvGbHeader, 11f, true, palette.textMuted)
+        styleBox(btnConfigEmulators, palette.surface, !flat, 10f)
+        styleText(btnConfigEmulators, 11.5f, true, palette.accent)
         styleText(tvGbEmpty, 14f, false, palette.textSecondary)
         styleBox(btnImportGbRom, palette.accent, false, 12f)
         styleText(btnImportGbRom, 14f, true, palette.accentText)

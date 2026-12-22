@@ -237,6 +237,8 @@ object PrefsManager {
     private const val KEY_EPUB_MARGIN = "epub_reader_margin_idx"
     private const val KEY_BOOKS = "epub_library_v1"
     private const val KEY_GB_ROMS = "gb_roms_v1"
+    private const val KEY_RETRO_GAMES = "retro_games_v1"
+    private const val KEY_EMU_PREFIX = "emu_pkg_"
     private const val KEY_GB_PALETTE = "gb_palette_idx"
     private const val KEY_GB_MUTED = "gb_sound_muted"
     private const val KEY_TTS_RATE = "tts_rate"
@@ -280,7 +282,7 @@ object PrefsManager {
         "home" -> "Accueil"
         "apps" -> "Applications"
         "collections" -> "Actualités / Sport / Notes"
-        "books" -> "Livres (EPUB)"
+        "books" -> "Livres & Jeux"
         "eink" -> "Mode E-Ink"
         "settings" -> "Paramètres"
         else -> key
@@ -689,6 +691,69 @@ object PrefsManager {
             })
         }
         prefs(ctx).edit().putString(KEY_GB_ROMS, arr.toString()).apply()
+    }
+
+    fun getEmulatorPackage(ctx: Context, systemId: String): String {
+        val defaultVal = if (EmulatorCatalog.getSystem(systemId).supportsBuiltIn) EmulatorCatalog.PKG_BUILTIN else ""
+        return prefs(ctx).getString("$KEY_EMU_PREFIX$systemId", defaultVal) ?: defaultVal
+    }
+
+    fun setEmulatorPackage(ctx: Context, systemId: String, pkg: String) {
+        prefs(ctx).edit().putString("$KEY_EMU_PREFIX$systemId", pkg).apply()
+    }
+
+    fun loadRetroGames(ctx: Context): MutableList<RetroGameMeta> {
+        val p = prefs(ctx)
+        val raw = p.getString(KEY_RETRO_GAMES, null)
+        if (raw != null) {
+            val list = mutableListOf<RetroGameMeta>()
+            try {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        RetroGameMeta(
+                            id = o.optString("id"),
+                            title = o.optString("title"),
+                            systemId = o.optString("systemId", "gb"),
+                            isInternalFile = o.optBoolean("isInternalFile", false),
+                            fileName = o.optString("fileName", ""),
+                            contentUri = o.optString("contentUri", "")
+                        )
+                    )
+                }
+            } catch (_: Exception) {}
+            return list
+        }
+        // Automatic one-time migration from legacy v5.0 Game Boy library
+        val legacy = loadGbRoms(ctx)
+        val migrated = legacy.map { g ->
+            RetroGameMeta(
+                id = g.id,
+                title = g.title,
+                systemId = if (g.isCgb) "gbc" else "gb",
+                isInternalFile = true,
+                fileName = g.fileName,
+                contentUri = ""
+            )
+        }.toMutableList()
+        if (migrated.isNotEmpty()) saveRetroGames(ctx, migrated)
+        return migrated
+    }
+
+    fun saveRetroGames(ctx: Context, games: List<RetroGameMeta>) {
+        val arr = JSONArray()
+        for (g in games) {
+            arr.put(JSONObject().apply {
+                put("id", g.id)
+                put("title", g.title)
+                put("systemId", g.systemId)
+                put("isInternalFile", g.isInternalFile)
+                put("fileName", g.fileName)
+                put("contentUri", g.contentUri)
+            })
+        }
+        prefs(ctx).edit().putString(KEY_RETRO_GAMES, arr.toString()).apply()
     }
 
     fun loadNotes(ctx: Context): MutableList<NoteItem> {
