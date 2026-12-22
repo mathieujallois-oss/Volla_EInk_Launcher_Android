@@ -5,7 +5,7 @@
     android:background="@color/ink_void">
 
     <!-- Subtle Atmospheric Spiral Ink Backdrop -->
-    <org.einklauncher.home.tarot.MysticInkBackdropView
+    <com.tarot.marseilleito.MysticInkBackdropView
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
@@ -488,7 +488,7 @@
                         android:background="@drawable/bg_btn_ghost" />
                 </LinearLayout>
 
-                <org.einklauncher.home.tarot.TarotCardView
+                <com.tarot.marseilleito.ItoTarotCardView
                     android:id="@+id/detailCardView"
                     android:layout_width="210dp"
                     android:layout_height="340dp"

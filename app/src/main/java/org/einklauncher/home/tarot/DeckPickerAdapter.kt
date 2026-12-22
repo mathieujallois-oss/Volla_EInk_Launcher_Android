@@ -11,11 +11,11 @@ class DeckPickerAdapter(
     private val onPick: (TarotCard) -> Unit
 ) : RecyclerView.Adapter<DeckPickerAdapter.VH>() {
 
-    class VH(val cardView: TarotCardView) : RecyclerView.ViewHolder(cardView)
+    class VH(val cardView: ItoTarotCardView) : RecyclerView.ViewHolder(cardView)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val density = parent.context.resources.displayMetrics.density
-        val v = TarotCardView(parent.context).apply {
+        val v = ItoTarotCardView(parent.context).apply {
             layoutParams = ViewGroup.MarginLayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 (108 * density).toInt()

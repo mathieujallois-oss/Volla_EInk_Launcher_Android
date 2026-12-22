@@ -1,11 +1,8 @@
 package org.einklauncher.home.tarot
 
 import org.einklauncher.home.R
-import org.einklauncher.home.EInkController
-import org.einklauncher.home.Palette
 
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -67,7 +64,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var overlayCardDetail: View
     private lateinit var tvDetailPosition: TextView
-    private lateinit var detailCardView: TarotCardView
+    private lateinit var detailCardView: ItoTarotCardView
     private lateinit var tvDetailTitle: TextView
     private lateinit var tvDetailOrientation: TextView
     private lateinit var tvDetailKeywords: TextView
@@ -90,7 +87,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableImmersiveFullscreen()
-        setContentView(R.layout.tarot_main)
+        setContentView(R.layout.activity_main)
 
         useFullDeck = JournalStorage.isFullDeck(this)
         allowReversed = JournalStorage.allowReversed(this)
@@ -106,41 +103,7 @@ class MainActivity : AppCompatActivity() {
         setupOverlays()
 
         setupBackHandler()
-        applyLauncherTheme()
         showMainSection("HOME")
-    }
-
-    override fun onResume() {
-        super.onResume()
-        enableImmersiveFullscreen()
-        applyLauncherTheme()
-    }
-
-    private fun applyLauncherTheme() {
-        val p: Palette = EInkController.buildPalette(this)
-        val d = resources.displayMetrics.density
-        findViewById<View?>(android.R.id.content)?.setBackgroundColor(p.bg)
-        window?.decorView?.setBackgroundColor(p.bg)
-        val navViews = listOf(navTirages, navGrimoire, navJournal)
-        navViews.forEachIndexed { idx, tv ->
-            val selected = idx == 0
-            tv.typeface = p.typefaceBold
-            tv.setTextColor(if (selected) p.accentText else p.textPrimary)
-            tv.background = GradientDrawable().apply {
-                cornerRadius = 14f * d
-                setColor(if (selected) p.accent else p.surface)
-                if (!selected) setStroke(p.strokeWidthPx.coerceAtLeast(1), p.border)
-            }
-        }
-        etQuestion.setTextColor(p.textPrimary)
-        etQuestion.setHintTextColor(p.textMuted)
-        btnToggleDeckMode.setTextColor(p.textPrimary)
-        btnToggleReversed.setTextColor(p.textPrimary)
-        tvPickerTitle.setTextColor(p.textPrimary)
-        tvPickerPrompt.setTextColor(p.textSecondary)
-        tvReadingTitle.setTextColor(p.textPrimary)
-        tvReadingQuestion.setTextColor(p.textSecondary)
-        tvJournalEmpty.setTextColor(p.textSecondary)
     }
 
     private fun setupBackHandler() {
@@ -569,7 +532,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(4), dp(4), dp(4), dp(6))
         }
 
-        val cardView = TarotCardView(this).apply {
+        val cardView = ItoTarotCardView(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(widthDp), dp(heightDp))
             card = drawn.card
             faceUp = drawn.revealed

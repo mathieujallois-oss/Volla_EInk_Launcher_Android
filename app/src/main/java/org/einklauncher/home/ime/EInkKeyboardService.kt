@@ -29,6 +29,25 @@ class EInkKeyboardService : InputMethodService() {
     private var symbolsAlt = false
     private var rootContainer: LinearLayout? = null
 
+    private val predFr = mapOf(
+        "bon" to listOf("bonjour", "bonne", "bonsoir"),
+        "mer" to listOf("merci", "mercredi", "mère"),
+        "sal" to listOf("salut", "salle", "salarié"),
+        "dem" to listOf("demain", "demande", "demander"),
+        "pou" to listOf("pour", "pourquoi", "pouvez"),
+        "ave" to listOf("avec", "avenir", "avertir"),
+        "jai" to listOf("j'ai", "j'aime", "jamais"),
+        "oui" to listOf("oui", "ouïe", "oubli")
+    )
+    private val predEn = mapOf(
+        "the" to listOf("the", "there", "they"),
+        "hel" to listOf("hello", "help", "held"),
+        "tha" to listOf("thanks", "that", "than"),
+        "wit" to listOf("with", "within", "without")
+    )
+    private var currentComposing = ""
+
+
     private val rowNum = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
     private val quickEmojis = listOf("😊", "👍", "❤️", "😂", "✓", "→", "@", "!", "?")
 
@@ -87,6 +106,15 @@ class EInkKeyboardService : InputMethodService() {
         root.removeAllViews()
         root.setBackgroundColor(palette.bg)
         root.setPadding(px(4), px(5), px(4), px(8))
+        lastPaletteRef = palette
+        val predBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = px(4) }
+        }
+        predBarRef = predBar
+        root.addView(predBar)
+        updatePredictionStrip()
 
         // Quick utility/emoji strip + cursor arrows (bkey-inspired functions)
         val utilScroll = HorizontalScrollView(this).apply {
@@ -267,6 +295,7 @@ class EInkKeyboardService : InputMethodService() {
             "DEL" -> {
                 vibrateKey()
                 currentInputConnection?.deleteSurroundingText(1, 0)
+                currentComposing = currentComposing.dropLast(1)
             }
             else -> {
                 val out = if (shifted && !symbolsMode) code.uppercase() else code
@@ -282,6 +311,57 @@ class EInkKeyboardService : InputMethodService() {
     private fun commitChar(ch: String) {
         vibrateKey()
         currentInputConnection?.commitText(ch, 1)
+        if (ch == " " || ch in listOf(",", ".", "!", "?", ";", ":")) {
+            currentComposing = ""
+        } else if (ch.length == 1 && ch[0].isLetter()) {
+            currentComposing += ch.lowercase(java.util.Locale.ROOT)
+        }
+        updatePredictionStrip()
+    }
+
+
+    private var predBarRef: LinearLayout? = null
+    private var lastPaletteRef: Palette? = null
+
+    private fun updatePredictionStrip() {
+        val bar = predBarRef ?: return
+        val pal = lastPaletteRef ?: return
+        val d = resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        bar.removeAllViews()
+        val isQwerty = PrefsManager.getImeLayout(this) == 1
+        val dict = if (isQwerty) predEn else predFr
+        val prefix = currentComposing.lowercase(java.util.Locale.ROOT)
+        val suggestions = if (prefix.isEmpty()) {
+            if (isQwerty) listOf("I", "the", "ok") else listOf("je", "oui", "ok")
+        } else {
+            dict.entries.firstOrNull { it.key.startsWith(prefix) || prefix.startsWith(it.key) }?.value
+                ?: listOf(currentComposing, "${currentComposing}s", "${currentComposing}e")
+        }
+        for (word in suggestions.take(3)) {
+            bar.addView(TextView(this).apply {
+                text = word
+                gravity = Gravity.CENTER
+                typeface = pal.typefaceBold
+                setTextColor(pal.textPrimary)
+                textSize = 13f
+                setPadding(px(10), px(4), px(10), px(4))
+                background = GradientDrawable().apply {
+                    cornerRadius = 6f * d
+                    setColor(pal.surface)
+                    setStroke(pal.strokeWidthPx.coerceAtLeast(1), pal.border)
+                }
+                setOnClickListener {
+                    val ic = currentInputConnection ?: return@setOnClickListener
+                    if (currentComposing.isNotEmpty()) {
+                        ic.deleteSurroundingText(currentComposing.length, 0)
+                    }
+                    ic.commitText("$word ", 1)
+                    currentComposing = ""
+                    updatePredictionStrip()
+                }
+            }, LinearLayout.LayoutParams(0, px(30), 1f).apply { marginStart = px(3); marginEnd = px(3) })
+        }
     }
 
     private fun vibrateKey() {

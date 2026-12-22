@@ -14,7 +14,7 @@ class GrimoireAdapter(
 ) : RecyclerView.Adapter<GrimoireAdapter.VH>() {
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
-        val preview: TarotCardView = v.findViewById(R.id.cardPreview)
+        val preview: ItoTarotCardView = v.findViewById(R.id.cardPreview)
         val label: TextView = v.findViewById(R.id.tvCardLabel)
     }
 

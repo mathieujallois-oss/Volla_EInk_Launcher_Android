@@ -3392,6 +3392,9 @@ class MainActivity : AppCompatActivity() {
             styleBox(tv, if (active) palette.accent else palette.surface, !active && !palette.flatUi, 14f)
             tv.setTextColor(if (active) palette.accentText else palette.textPrimary)
             tv.typeface = if (active) palette.typefaceBold else palette.typeface
+            tv.textSize = 12f
+            tv.setSingleLine(true)
+            tv.setPadding(dp(9), dp(6), dp(9), dp(6))
         }
         styleBox(btnAppLayoutToggle, palette.surface, !palette.flatUi, 10f)
         btnAppLayoutToggle.setTextColor(palette.accent)
@@ -3532,6 +3535,35 @@ class MainActivity : AppCompatActivity() {
                 etCollInput.setText("")
             }
         }
+    }
+
+    private fun showEditNoteDialog(note: NoteItem, index: Int) {
+        val input = EditText(this).apply {
+            setText(note.text)
+            setSelection(text.length)
+            minLines = 3
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Modifier la note")
+            .setView(input)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val updated = input.text.toString().trim()
+                if (updated.isNotEmpty() && index in notes.indices) {
+                    notes[index] = note.copy(text = updated)
+                    PrefsManager.saveNotes(this, notes)
+                    renderCollections()
+                }
+            }
+            .setNeutralButton("Supprimer") { _, _ ->
+                if (index in notes.indices) {
+                    notes.removeAt(index)
+                    PrefsManager.saveNotes(this, notes)
+                    renderCollections()
+                }
+            }
+            .setNegativeButton("Annuler", null)
+            .showSafely()
     }
 
     private fun renderCollections() {
@@ -6600,7 +6632,7 @@ class MainActivity : AppCompatActivity() {
         btnSetTextSize.text = "Taille du texte : $sizeName"
         btnSetFlatUi.text = "Style d'interface : ${if (PrefsManager.isFlatUi(this)) "Uniforme (sans contours)" else "Cartes encadrées"}"
         btnSetDockStyle.text = "Menu du bas : ${if (PrefsManager.isDockUseIcons(this)) "Icônes minimalistes (monochrome)" else "Texte"}"
-        val orderPreview = PrefsManager.getDockOrder(this).joinToString(" · ") { if (it == "books") "Livres/Jeux" else PrefsManager.dockItemLabel(it).substringBefore(" ") }
+        val orderPreview = PrefsManager.getDockOrder(this).filter { it != "settings" }.joinToString(" · ") { if (it == "books") "Livres/Jeux" else PrefsManager.dockItemLabel(it).substringBefore(" ") }
         btnSetDockOrder.text = "Ordre des icônes : $orderPreview"
         btnSetHoldPageNav.text = "Navigation au maintien du doigt : ${if (PrefsManager.isHoldPageNavEnabled(this)) "Activée" else "Désactivée"}"
         btnSetImmersiveFullscreen.text = "Plein écran immersif : ${if (PrefsManager.isImmersiveFullscreen(this)) "Activé (barres masquées)" else "Désactivé (barres affichées)"}"
