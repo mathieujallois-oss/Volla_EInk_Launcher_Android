@@ -3,8 +3,4 @@
     android:id="@+id/tvParagraph"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="9dp"
-    android:lineSpacingExtra="5dp"
-    android:paddingHorizontal="3dp"
-    android:paddingVertical="4dp"
-    android:textSize="17sp" />
+    android:textSize="18sp" />

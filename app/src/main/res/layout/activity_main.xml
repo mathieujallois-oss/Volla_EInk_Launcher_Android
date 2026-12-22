@@ -753,26 +753,25 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Book Reader (Cutout-Aware Top Strip + Ultra-Minimal Side Margins) -->
+                <!-- Book Reader (CrossPoint Xteink X4 Style: Full-Page Typography, 3 Tap Zones, Thin Progress Footer) -->
                 <LinearLayout
                     android:id="@+id/bookReaderContainer"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:orientation="vertical"
-                    android:paddingHorizontal="3dp"
-                    android:paddingTop="3dp"
-                    android:paddingBottom="4dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
                     android:visibility="gone">
 
-                    <!-- Cutout-Aware Reader Top Bar (Clean: Back + Title | Camera | Time + Battery) -->
+                    <!-- Cutout-Aware Reader Top Bar (Left: ← + Title | Camera | Right: Time + Battery) -->
                     <LinearLayout
                         android:id="@+id/readerCutoutTopBar"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="4dp"
-                        android:paddingBottom="4dp">
+                        android:paddingHorizontal="6dp"
+                        android:paddingBottom="3dp">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -785,11 +784,11 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                                 android:id="@+id/btnBackToLibrary"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:paddingHorizontal="6dp"
-                                android:paddingVertical="4dp"
                                 android:maxLines="1"
+                                android:paddingHorizontal="6dp"
+                                android:paddingVertical="3dp"
                                 android:text="←"
-                                android:textSize="16sp"
+                                android:textSize="15sp"
                                 android:textStyle="bold" />
 
                             <TextView
@@ -801,7 +800,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                                 android:ellipsize="end"
                                 android:maxLines="1"
                                 android:singleLine="true"
-                                android:textSize="12.5sp"
+                                android:textSize="12sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
@@ -823,8 +822,8 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                                 android:layout_height="wrap_content"
                                 android:maxLines="1"
                                 android:singleLine="true"
-                                android:text="08:19 · 100%"
-                                android:textSize="12sp"
+                                android:text="08:54 · 99%"
+                                android:textSize="11.5sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
@@ -832,10 +831,9 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     <View
                         android:id="@+id/readerDivider"
                         android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginBottom="3dp" />
+                        android:layout_height="0.8dp" />
 
-                    <!-- Reader Content Area (Near-Edge-to-Edge Side Margins) -->
+                    <!-- Full-Height Reading Canvas -->
                     <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
@@ -846,8 +844,8 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:clipToPadding="false"
-                            android:paddingHorizontal="1dp"
-                            android:paddingBottom="6dp"
+                            android:paddingTop="6dp"
+                            android:paddingBottom="10dp"
                             android:visibility="gone" />
 
                         <FrameLayout
@@ -860,11 +858,12 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                                 android:id="@+id/tvPagedContent"
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
-                                android:lineSpacingExtra="5dp"
-                                android:paddingHorizontal="3dp"
-                                android:paddingVertical="2dp"
-                                android:textSize="17sp" />
+                                android:includeFontPadding="false"
+                                android:paddingHorizontal="10dp"
+                                android:paddingVertical="8dp"
+                                android:textSize="18sp" />
 
+                            <!-- CrossPoint 3-Zone Touch Overlay: Left 30% Prev | Center 40% Menu | Right 30% Next -->
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
@@ -874,144 +873,204 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                                     android:id="@+id/zonePagePrev"
                                     android:layout_width="0dp"
                                     android:layout_height="match_parent"
-                                    android:layout_weight="1" />
+                                    android:layout_weight="3" />
+
+                                <View
+                                    android:id="@+id/zonePageMenu"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent"
+                                    android:layout_weight="4" />
 
                                 <View
                                     android:id="@+id/zonePageNext"
                                     android:layout_width="0dp"
                                     android:layout_height="match_parent"
-                                    android:layout_weight="2" />
+                                    android:layout_weight="3" />
                             </LinearLayout>
                         </FrameLayout>
                     </FrameLayout>
 
-                    <!-- Clear Bottom Progress, Chapters & Mode Controls (Thumb Zone) -->
+                    <!-- Collapsible CrossPoint Reader Menu Panel (Toggled by tapping center of page or footer) -->
                     <LinearLayout
+                        android:id="@+id/readerToolbarPanel"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="2dp">
+                        android:orientation="vertical"
+                        android:paddingHorizontal="8dp"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="4dp"
+                        android:visibility="gone">
 
-                        <TextView
-                            android:id="@+id/btnChapterPrev"
-                            android:layout_width="wrap_content"
+                        <!-- Row 1: Navigation, Chapters, Typography Aa, Mode -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:paddingHorizontal="8dp"
-                            android:paddingVertical="5dp"
-                            android:text="◀"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
 
-                        <TextView
-                            android:id="@+id/tvChapterProgress"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:ellipsize="end"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:paddingHorizontal="4dp"
-                            android:paddingVertical="5dp"
-                            android:text="Ch. 1/1 · P. 1/1"
-                            android:textSize="11.5sp" />
+                            <TextView
+                                android:id="@+id/btnChapterPrev"
+                                android:layout_width="36dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="4dp"
+                                android:gravity="center"
+                                android:text="◀"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
 
-                        <TextView
-                            android:id="@+id/btnReaderChapters"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
-                            android:maxLines="1"
-                            android:paddingHorizontal="7dp"
-                            android:paddingVertical="5dp"
-                            android:text="Chapitres"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
+                            <TextView
+                                android:id="@+id/btnReaderTypography"
+                                android:layout_width="0dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:maxLines="1"
+                                android:text="Aa Mise en page"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
 
-                        <TextView
-                            android:id="@+id/btnReaderModeToggle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
-                            android:maxLines="1"
-                            android:paddingHorizontal="7dp"
-                            android:paddingVertical="5dp"
-                            android:text="Pages"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
+                            <TextView
+                                android:id="@+id/btnReaderChapters"
+                                android:layout_width="0dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="0.85"
+                                android:gravity="center"
+                                android:maxLines="1"
+                                android:text="Chapitres"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
 
-                        <TextView
-                            android:id="@+id/btnChapterNext"
-                            android:layout_width="wrap_content"
+                            <TextView
+                                android:id="@+id/btnReaderModeToggle"
+                                android:layout_width="0dp"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="0.65"
+                                android:gravity="center"
+                                android:maxLines="1"
+                                android:text="Pages"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btnChapterNext"
+                                android:layout_width="36dp"
+                                android:layout_height="34dp"
+                                android:gravity="center"
+                                android:text="▶"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <!-- Row 2: Google TTS Audio Controls -->
+                        <LinearLayout
+                            android:id="@+id/ttsControlBar"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:paddingHorizontal="8dp"
-                            android:paddingVertical="5dp"
-                            android:text="▶"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
+                            android:layout_marginTop="6dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="5dp">
+
+                            <TextView
+                                android:id="@+id/btnTtsPrev"
+                                android:layout_width="38dp"
+                                android:layout_height="36dp"
+                                android:gravity="center"
+                                android:text="⏮"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                android:id="@+id/btnTtsPlayPause"
+                                android:layout_width="0dp"
+                                android:layout_height="36dp"
+                                android:layout_marginHorizontal="6dp"
+                                android:layout_weight="1"
+                                android:gravity="center"
+                                android:text="▶ Lire"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btnTtsNext"
+                                android:layout_width="38dp"
+                                android:layout_height="36dp"
+                                android:gravity="center"
+                                android:text="⏭"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                android:id="@+id/btnTtsSpeed"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:gravity="center"
+                                android:paddingHorizontal="8dp"
+                                android:text="1.0x"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btnTtsVoice"
+                                android:layout_width="wrap_content"
+                                android:layout_height="36dp"
+                                android:gravity="center"
+                                android:paddingHorizontal="8dp"
+                                android:text="Voix"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
                     </LinearLayout>
 
-                    <!-- TTS Controls -->
+                    <!-- CrossPoint Ultra-Thin Reading Footer (Progress Bar + Page/Chapter/Book %) -->
                     <LinearLayout
-                        android:id="@+id/ttsControlBar"
+                        android:id="@+id/readerThinFooter"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:padding="6dp">
+                        android:orientation="vertical"
+                        android:paddingHorizontal="10dp"
+                        android:paddingTop="3dp"
+                        android:paddingBottom="4dp">
 
-                        <TextView
-                            android:id="@+id/btnTtsPrev"
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:gravity="center"
-                            android:text="⏮"
-                            android:textSize="16sp" />
+                        <!-- Thin 2dp Progress Track -->
+                        <FrameLayout
+                            android:id="@+id/readerProgressTrack"
+                            android:layout_width="match_parent"
+                            android:layout_height="2dp"
+                            android:layout_marginBottom="4dp">
 
-                        <TextView
-                            android:id="@+id/btnTtsPlayPause"
-                            android:layout_width="0dp"
-                            android:layout_height="36dp"
-                            android:layout_marginHorizontal="6dp"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:text="▶ Lire (Voix Google)"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
+                            <View
+                                android:id="@+id/readerProgressFill"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent" />
+                        </FrameLayout>
 
-                        <TextView
-                            android:id="@+id/btnTtsNext"
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:gravity="center"
-                            android:text="⏭"
-                            android:textSize="16sp" />
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
 
-                        <TextView
-                            android:id="@+id/btnTtsSpeed"
-                            android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:layout_marginStart="4dp"
-                            android:gravity="center"
-                            android:paddingHorizontal="8dp"
-                            android:text="1.0x"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
+                            <TextView
+                                android:id="@+id/tvChapterProgress"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="Ch. 1/1 · Page 1/1"
+                                android:textSize="11sp" />
 
-                        <TextView
-                            android:id="@+id/btnTtsVoice"
-                            android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:layout_marginStart="4dp"
-                            android:gravity="center"
-                            android:paddingHorizontal="8dp"
-                            android:text="Voix"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
+                            <TextView
+                                android:id="@+id/tvReaderMenuHint"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingStart="8dp"
+                                android:text="Aa · 0%"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
             </FrameLayout>

@@ -83,6 +83,47 @@ object PrefsManager {
 
     val SEARCH_ENGINES = arrayOf("DuckDuckGo", "Qwant", "Startpage")
 
+    // CrossPoint-inspired EPUB Reader settings
+    const val EPUB_THEME_AUTO = 0
+    const val EPUB_THEME_PAPER = 1
+    const val EPUB_THEME_SEPIA = 2
+    const val EPUB_THEME_OLED = 3
+    val EPUB_THEME_LABELS = arrayOf(
+        "Auto (opaque selon thème)",
+        "Papier E-Ink (Blanc / Noir)",
+        "Sépia Livre (Doux)",
+        "Nuit OLED (Noir pur)"
+    )
+
+    const val EPUB_FONT_SERIF = 0
+    const val EPUB_FONT_SANS = 1
+    const val EPUB_FONT_LIGHT = 2
+    const val EPUB_FONT_MONO = 3
+    const val EPUB_FONT_LAUNCHER = 4
+    val EPUB_FONT_LABELS = arrayOf(
+        "Livre (Serif — recommandé)",
+        "Moderne (Sans-serif)",
+        "Épuré (Fin)",
+        "Machine à écrire (Monospace)",
+        "Police du launcher"
+    )
+
+    val EPUB_SIZE_OPTIONS = floatArrayOf(14f, 16f, 18f, 20f, 22f, 24f, 26f)
+    val EPUB_LINE_SPACING_LABELS = arrayOf("Serré (1.15x)", "Compact (1.28x)", "Livre (1.42x)", "Aéré (1.58x)", "Large (1.75x)")
+    val EPUB_LINE_SPACING_MULTS = floatArrayOf(1.15f, 1.28f, 1.42f, 1.58f, 1.75f)
+
+    const val EPUB_PARA_INDENT = 0
+    const val EPUB_PARA_SPACED = 1
+    const val EPUB_PARA_BOTH = 2
+    val EPUB_PARA_LABELS = arrayOf(
+        "Alinéa classique (CrossPoint)",
+        "Paragraphes espacés",
+        "Alinéa + espacés"
+    )
+
+    val EPUB_MARGIN_LABELS = arrayOf("Ultra-fines (4dp)", "Fines (10dp)", "Livre (16dp)", "Confort (24dp)")
+    val EPUB_MARGIN_DPS = intArrayOf(4, 10, 16, 24)
+
     private const val KEY_EINK_MODE = "eink_mode"
     private const val KEY_THEME_PRESET = "theme_preset"
     private const val KEY_FONT_STYLE = "font_style"
@@ -127,6 +168,14 @@ object PrefsManager {
 
     private const val KEY_EPUB_PAGE_MODE = "epub_page_mode"
     private const val KEY_EPUB_VOLUME_TURN = "epub_volume_turn"
+    private const val KEY_EPUB_THEME = "epub_reader_theme"
+    private const val KEY_EPUB_FONT = "epub_reader_font"
+    private const val KEY_EPUB_SIZE = "epub_reader_size_sp"
+    private const val KEY_EPUB_LINE_SPACING = "epub_reader_line_spacing"
+    private const val KEY_EPUB_JUSTIFY = "epub_reader_justify"
+    private const val KEY_EPUB_HYPHEN = "epub_reader_hyphen"
+    private const val KEY_EPUB_PARA_MODE = "epub_reader_para_mode"
+    private const val KEY_EPUB_MARGIN = "epub_reader_margin_idx"
     private const val KEY_BOOKS = "epub_library_v1"
     private const val KEY_TTS_RATE = "tts_rate"
     private const val KEY_TTS_VOICE = "tts_voice"
@@ -389,6 +438,32 @@ object PrefsManager {
 
     fun isEpubVolumeTurn(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_EPUB_VOLUME_TURN, true)
     fun setEpubVolumeTurn(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_EPUB_VOLUME_TURN, enabled).apply()
+
+    fun getEpubTheme(ctx: Context): Int = prefs(ctx).getInt(KEY_EPUB_THEME, EPUB_THEME_AUTO).coerceIn(0, EPUB_THEME_LABELS.lastIndex)
+    fun setEpubTheme(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_EPUB_THEME, mode.coerceIn(0, EPUB_THEME_LABELS.lastIndex)).apply()
+
+    fun getEpubFont(ctx: Context): Int = prefs(ctx).getInt(KEY_EPUB_FONT, EPUB_FONT_SERIF).coerceIn(0, EPUB_FONT_LABELS.lastIndex)
+    fun setEpubFont(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_EPUB_FONT, idx.coerceIn(0, EPUB_FONT_LABELS.lastIndex)).apply()
+
+    fun getEpubSizeSp(ctx: Context): Float = prefs(ctx).getFloat(KEY_EPUB_SIZE, 18f).coerceIn(14f, 26f)
+    fun setEpubSizeSp(ctx: Context, sp: Float) = prefs(ctx).edit().putFloat(KEY_EPUB_SIZE, sp.coerceIn(14f, 26f)).apply()
+
+    fun getEpubLineSpacingIdx(ctx: Context): Int = prefs(ctx).getInt(KEY_EPUB_LINE_SPACING, 2).coerceIn(0, EPUB_LINE_SPACING_MULTS.lastIndex)
+    fun setEpubLineSpacingIdx(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_EPUB_LINE_SPACING, idx.coerceIn(0, EPUB_LINE_SPACING_MULTS.lastIndex)).apply()
+    fun getEpubLineSpacingMult(ctx: Context): Float = EPUB_LINE_SPACING_MULTS[getEpubLineSpacingIdx(ctx)]
+
+    fun isEpubJustified(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_EPUB_JUSTIFY, true)
+    fun setEpubJustified(ctx: Context, justified: Boolean) = prefs(ctx).edit().putBoolean(KEY_EPUB_JUSTIFY, justified).apply()
+
+    fun isEpubHyphenation(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_EPUB_HYPHEN, true)
+    fun setEpubHyphenation(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_EPUB_HYPHEN, enabled).apply()
+
+    fun getEpubParaMode(ctx: Context): Int = prefs(ctx).getInt(KEY_EPUB_PARA_MODE, EPUB_PARA_INDENT).coerceIn(0, EPUB_PARA_LABELS.lastIndex)
+    fun setEpubParaMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_EPUB_PARA_MODE, mode.coerceIn(0, EPUB_PARA_LABELS.lastIndex)).apply()
+
+    fun getEpubMarginIdx(ctx: Context): Int = prefs(ctx).getInt(KEY_EPUB_MARGIN, 1).coerceIn(0, EPUB_MARGIN_DPS.lastIndex)
+    fun setEpubMarginIdx(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_EPUB_MARGIN, idx.coerceIn(0, EPUB_MARGIN_DPS.lastIndex)).apply()
+    fun getEpubMarginDp(ctx: Context): Int = EPUB_MARGIN_DPS[getEpubMarginIdx(ctx)]
 
     fun getTtsRate(ctx: Context): Float = prefs(ctx).getFloat(KEY_TTS_RATE, 1.0f)
     fun setTtsRate(ctx: Context, rate: Float) = prefs(ctx).edit().putFloat(KEY_TTS_RATE, rate).apply()

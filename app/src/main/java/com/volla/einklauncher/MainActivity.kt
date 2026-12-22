@@ -40,6 +40,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.text.Editable
+import android.text.Layout
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
@@ -165,6 +166,7 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var ttsPlaying = false
+    private var readerChromeVisible = false
 
     // Adapters & LayoutManagers
     private lateinit var springboardAdapter: SpringboardAdapter
@@ -290,7 +292,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pagedReaderContainer: View
     private lateinit var tvPagedContent: TextView
     private lateinit var zonePagePrev: View
+    private lateinit var zonePageMenu: View
     private lateinit var zonePageNext: View
+    private lateinit var readerToolbarPanel: LinearLayout
+    private lateinit var btnReaderTypography: TextView
+    private lateinit var readerThinFooter: LinearLayout
+    private lateinit var readerProgressTrack: FrameLayout
+    private lateinit var readerProgressFill: View
+    private lateinit var tvReaderMenuHint: TextView
     private lateinit var btnChapterPrev: TextView
     private lateinit var tvChapterProgress: TextView
     private lateinit var btnChapterNext: TextView
@@ -962,7 +971,14 @@ class MainActivity : AppCompatActivity() {
         pagedReaderContainer = findViewById(R.id.pagedReaderContainer)
         tvPagedContent = findViewById(R.id.tvPagedContent)
         zonePagePrev = findViewById(R.id.zonePagePrev)
+        zonePageMenu = findViewById(R.id.zonePageMenu)
         zonePageNext = findViewById(R.id.zonePageNext)
+        readerToolbarPanel = findViewById(R.id.readerToolbarPanel)
+        btnReaderTypography = findViewById(R.id.btnReaderTypography)
+        readerThinFooter = findViewById(R.id.readerThinFooter)
+        readerProgressTrack = findViewById(R.id.readerProgressTrack)
+        readerProgressFill = findViewById(R.id.readerProgressFill)
+        tvReaderMenuHint = findViewById(R.id.tvReaderMenuHint)
         btnChapterPrev = findViewById(R.id.btnChapterPrev)
         tvChapterProgress = findViewById(R.id.tvChapterProgress)
         btnChapterNext = findViewById(R.id.btnChapterNext)
@@ -1230,6 +1246,7 @@ class MainActivity : AppCompatActivity() {
             TAB_CONTACTS -> openContactsListInternal()
         }
         updateTabStyles()
+        updateReaderChromeVisibility()
         applyCutoutAwareLayout()
         updateTiltSensorState()
     }
@@ -2272,7 +2289,7 @@ class MainActivity : AppCompatActivity() {
         rvBookLibrary.adapter = bookLibraryAdapter
 
         readerLM = LinearLayoutManager(this)
-        epubParagraphAdapter = EpubParagraphAdapter(palette) { paraIdx ->
+        epubParagraphAdapter = EpubParagraphAdapter(buildReaderLayoutConfig()) { paraIdx ->
             currentParagraphIdx = paraIdx
             saveOpenBookProgress()
             if (ttsPlaying) speakCurrentParagraph() else renderScrollChapter()
@@ -2302,11 +2319,34 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnReaderChapters.setOnClickListener { showChaptersDialog() }
-        tvChapterProgress.setOnClickListener { showChaptersDialog() }
         btnChapterPrev.setOnClickListener { epubGoPrev() }
         btnChapterNext.setOnClickListener { epubGoNext() }
-        zonePagePrev.setOnClickListener { epubGoPrev() }
-        zonePageNext.setOnClickListener { epubGoNext() }
+        zonePagePrev.setOnClickListener {
+            if (readerChromeVisible) {
+                toggleReaderChrome(false)
+            } else {
+                epubGoPrev()
+            }
+        }
+        zonePageMenu.setOnClickListener {
+            vibrateSoft()
+            toggleReaderChrome(!readerChromeVisible)
+        }
+        zonePageNext.setOnClickListener {
+            if (readerChromeVisible) {
+                toggleReaderChrome(false)
+            } else {
+                epubGoNext()
+            }
+        }
+        readerThinFooter.setOnClickListener {
+            vibrateSoft()
+            toggleReaderChrome(!readerChromeVisible)
+        }
+        btnReaderTypography.setOnClickListener {
+            vibrateSoft()
+            showReaderTypographyMenu()
+        }
 
         btnTtsPlayPause.setOnClickListener {
             if (ttsPlaying) stopTtsPlayback() else startTtsPlayback()
@@ -2483,9 +2523,11 @@ class MainActivity : AppCompatActivity() {
         currentChapterIdx = meta.lastChapter.coerceIn(0, (parsed.chapters.size - 1).coerceAtLeast(0))
         currentParagraphIdx = meta.lastParagraph.coerceAtLeast(0)
         readingSessionStartMs = System.currentTimeMillis()
+        readerChromeVisible = false
         bookLibraryContainer.visibility = View.GONE
         bookReaderContainer.visibility = View.VISIBLE
         updateBatteryDisplay()
+        updateReaderChromeVisibility()
         applyCutoutAwareLayout()
         renderReaderChapter()
     }
@@ -2498,6 +2540,8 @@ class MainActivity : AppCompatActivity() {
         openBookMeta = null
         openBookParsed = null
         currentPages = emptyList()
+        readerChromeVisible = false
+        updateReaderChromeVisibility()
         applyCutoutAwareLayout()
         renderBooksTab()
         if (activeTab == TAB_SPORTS) renderSportsTab()
@@ -2523,11 +2567,225 @@ class MainActivity : AppCompatActivity() {
         return parsed.chapters.getOrNull(currentChapterIdx)?.paragraphs ?: emptyList()
     }
 
+    private fun buildReaderLayoutConfig(): ReaderLayoutConfig {
+        val themeChoice = PrefsManager.getEpubTheme(this)
+        val bgColor: Int
+        val textColor: Int
+        val mutedColor: Int
+        val accentColor: Int
+        val accentTextColor: Int
+        val borderColor: Int
+        val surfaceColor: Int
+
+        when {
+            palette.isEInkMax -> {
+                bgColor = palette.bg
+                textColor = palette.textPrimary
+                mutedColor = palette.textSecondary
+                accentColor = palette.accent
+                accentTextColor = palette.accentText
+                borderColor = palette.border
+                surfaceColor = palette.surface
+            }
+            themeChoice == PrefsManager.EPUB_THEME_PAPER -> {
+                bgColor = Color.WHITE
+                textColor = Color.parseColor("#111111")
+                mutedColor = Color.parseColor("#555555")
+                accentColor = Color.parseColor("#111111")
+                accentTextColor = Color.WHITE
+                borderColor = Color.parseColor("#D8D8D8")
+                surfaceColor = Color.parseColor("#F2F2F0")
+            }
+            themeChoice == PrefsManager.EPUB_THEME_SEPIA -> {
+                bgColor = Color.parseColor("#F5EEDB")
+                textColor = Color.parseColor("#2B2118")
+                mutedColor = Color.parseColor("#6E5D4F")
+                accentColor = Color.parseColor("#8B4A2B")
+                accentTextColor = Color.WHITE
+                borderColor = Color.parseColor("#DDD0B4")
+                surfaceColor = Color.parseColor("#EBE1C8")
+            }
+            themeChoice == PrefsManager.EPUB_THEME_OLED -> {
+                bgColor = Color.BLACK
+                textColor = Color.parseColor("#DCDCD6")
+                mutedColor = Color.parseColor("#888882")
+                accentColor = palette.accent
+                accentTextColor = palette.accentText
+                borderColor = Color.parseColor("#242424")
+                surfaceColor = Color.parseColor("#121212")
+            }
+            else -> { // EPUB_THEME_AUTO: opaque background matching launcher theme (blocks distracting grid/rain)
+                bgColor = palette.bg
+                textColor = palette.textPrimary
+                mutedColor = palette.textSecondary
+                accentColor = palette.accent
+                accentTextColor = palette.accentText
+                borderColor = palette.border
+                surfaceColor = palette.surface
+            }
+        }
+
+        val (tf, tfBold) = when (PrefsManager.getEpubFont(this)) {
+            PrefsManager.EPUB_FONT_SANS -> android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.NORMAL) to
+                android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+            PrefsManager.EPUB_FONT_LIGHT -> android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL) to
+                android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            PrefsManager.EPUB_FONT_MONO -> android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.NORMAL) to
+                android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            PrefsManager.EPUB_FONT_LAUNCHER -> palette.typeface to palette.typefaceBold
+            else -> android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.NORMAL) to
+                android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+        }
+
+        return ReaderLayoutConfig(
+            typeface = tf,
+            typefaceBold = tfBold,
+            textSizeSp = PrefsManager.getEpubSizeSp(this),
+            lineSpacingMult = PrefsManager.getEpubLineSpacingMult(this),
+            justified = PrefsManager.isEpubJustified(this),
+            hyphenation = PrefsManager.isEpubHyphenation(this),
+            paraMode = PrefsManager.getEpubParaMode(this),
+            marginDp = PrefsManager.getEpubMarginDp(this),
+            bgColor = bgColor,
+            textColor = textColor,
+            mutedColor = mutedColor,
+            accentColor = accentColor,
+            accentTextColor = accentTextColor,
+            borderColor = borderColor,
+            surfaceColor = surfaceColor
+        )
+    }
+
+    private fun toggleReaderChrome(visible: Boolean) {
+        readerChromeVisible = visible
+        updateReaderChromeVisibility()
+        // Re-paginate cleanly when viewport height changes!
+        if (activeTab == TAB_BOOKS && openBookParsed != null && PrefsManager.isEpubPageMode(this)) {
+            tvPagedContent.post { renderReaderChapter() }
+        }
+    }
+
+    private fun updateReaderChromeVisibility() {
+        val inReader = activeTab == TAB_BOOKS && openBookMeta != null && openBookParsed != null
+        if (!inReader) {
+            readerToolbarPanel.visibility = View.GONE
+            bottomDockBar.visibility = View.VISIBLE
+            bottomDivider.visibility = View.VISIBLE
+            return
+        }
+        val showControls = readerChromeVisible || ttsPlaying
+        readerToolbarPanel.visibility = if (showControls) View.VISIBLE else View.GONE
+        bottomDockBar.visibility = if (readerChromeVisible) View.VISIBLE else View.GONE
+        bottomDivider.visibility = if (readerChromeVisible) View.VISIBLE else View.GONE
+    }
+
+    private fun showReaderTypographyMenu() {
+        val items = arrayOf(
+            "Police de lecture : ${PrefsManager.EPUB_FONT_LABELS[PrefsManager.getEpubFont(this)]}",
+            "Taille du texte : ${PrefsManager.getEpubSizeSp(this).toInt()} pt",
+            "Interligne : ${PrefsManager.EPUB_LINE_SPACING_LABELS[PrefsManager.getEpubLineSpacingIdx(this)]}",
+            "Alignement : ${if (PrefsManager.isEpubJustified(this)) "Justifié (Livre)" else "Aligné à gauche"}",
+            "Césure des mots : ${if (PrefsManager.isEpubHyphenation(this)) "Activée" else "Désactivée"}",
+            "Paragraphes : ${PrefsManager.EPUB_PARA_LABELS[PrefsManager.getEpubParaMode(this)]}",
+            "Marges latérales : ${PrefsManager.EPUB_MARGIN_LABELS[PrefsManager.getEpubMarginIdx(this)]}",
+            "Thème de lecture : ${PrefsManager.EPUB_THEME_LABELS[PrefsManager.getEpubTheme(this)]}"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Mise en page EPUB (CrossPoint)")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> AlertDialog.Builder(this)
+                        .setTitle("Police de lecture")
+                        .setSingleChoiceItems(PrefsManager.EPUB_FONT_LABELS, PrefsManager.getEpubFont(this)) { d, w ->
+                            PrefsManager.setEpubFont(this, w); d.dismiss(); renderReaderChapter()
+                        }.show()
+                    1 -> {
+                        val sizeLabels = PrefsManager.EPUB_SIZE_OPTIONS.map { "${it.toInt()} pt" }.toTypedArray()
+                        val curIdx = PrefsManager.EPUB_SIZE_OPTIONS.indexOfFirst { kotlin.math.abs(it - PrefsManager.getEpubSizeSp(this)) < 0.5f }.coerceAtLeast(0)
+                        AlertDialog.Builder(this)
+                            .setTitle("Taille du texte")
+                            .setSingleChoiceItems(sizeLabels, curIdx) { d, w ->
+                                PrefsManager.setEpubSizeSp(this, PrefsManager.EPUB_SIZE_OPTIONS[w]); d.dismiss(); renderReaderChapter()
+                            }.show()
+                    }
+                    2 -> AlertDialog.Builder(this)
+                        .setTitle("Interligne")
+                        .setSingleChoiceItems(PrefsManager.EPUB_LINE_SPACING_LABELS, PrefsManager.getEpubLineSpacingIdx(this)) { d, w ->
+                            PrefsManager.setEpubLineSpacingIdx(this, w); d.dismiss(); renderReaderChapter()
+                        }.show()
+                    3 -> {
+                        PrefsManager.setEpubJustified(this, !PrefsManager.isEpubJustified(this))
+                        renderReaderChapter()
+                    }
+                    4 -> {
+                        PrefsManager.setEpubHyphenation(this, !PrefsManager.isEpubHyphenation(this))
+                        renderReaderChapter()
+                    }
+                    5 -> AlertDialog.Builder(this)
+                        .setTitle("Style de paragraphes")
+                        .setSingleChoiceItems(PrefsManager.EPUB_PARA_LABELS, PrefsManager.getEpubParaMode(this)) { d, w ->
+                            PrefsManager.setEpubParaMode(this, w); d.dismiss(); renderReaderChapter()
+                        }.show()
+                    6 -> AlertDialog.Builder(this)
+                        .setTitle("Marges latérales")
+                        .setSingleChoiceItems(PrefsManager.EPUB_MARGIN_LABELS, PrefsManager.getEpubMarginIdx(this)) { d, w ->
+                            PrefsManager.setEpubMarginIdx(this, w); d.dismiss(); renderReaderChapter()
+                        }.show()
+                    7 -> AlertDialog.Builder(this)
+                        .setTitle("Thème de lecture")
+                        .setSingleChoiceItems(PrefsManager.EPUB_THEME_LABELS, PrefsManager.getEpubTheme(this)) { d, w ->
+                            PrefsManager.setEpubTheme(this, w); d.dismiss(); renderReaderChapter()
+                        }.show()
+                }
+            }
+            .setPositiveButton("Fermer", null)
+            .show()
+    }
+
+    private fun applyReaderSurfaceStyle(cfg: ReaderLayoutConfig) {
+        // Solid opaque reading background so animated Matrix/Cyberpunk backdrop never harms legibility
+        bookReaderContainer.setBackgroundColor(cfg.bgColor)
+        readerDivider.setBackgroundColor(ColorUtils.setAlphaComponent(cfg.borderColor, 140))
+
+        btnBackToLibrary.setTextColor(cfg.textColor)
+        btnBackToLibrary.background = null
+        tvReaderTitle.setTextColor(cfg.textColor)
+        tvReaderTitle.typeface = cfg.typefaceBold
+        tvReaderClock.setTextColor(cfg.mutedColor)
+        tvReaderClock.typeface = cfg.typeface
+
+        tvChapterProgress.setTextColor(cfg.mutedColor)
+        tvChapterProgress.typeface = cfg.typeface
+        tvReaderMenuHint.setTextColor(cfg.accentColor)
+        tvReaderMenuHint.typeface = cfg.typefaceBold
+
+        readerProgressTrack.setBackgroundColor(ColorUtils.setAlphaComponent(cfg.borderColor, 110))
+        readerProgressFill.setBackgroundColor(cfg.accentColor)
+
+        readerToolbarPanel.setBackgroundColor(cfg.surfaceColor)
+        for (btn in listOf(btnChapterPrev, btnChapterNext, btnReaderTypography, btnReaderChapters, btnReaderModeToggle)) {
+            styleBox(btn, cfg.bgColor, true, 8f, borderOverride = cfg.borderColor)
+            btn.setTextColor(cfg.textColor)
+            btn.typeface = cfg.typefaceBold
+        }
+        styleBox(ttsControlBar, cfg.bgColor, true, 10f, borderOverride = cfg.borderColor)
+        btnTtsPrev.setTextColor(cfg.textColor)
+        btnTtsNext.setTextColor(cfg.textColor)
+        btnTtsSpeed.setTextColor(cfg.accentColor)
+        btnTtsVoice.setTextColor(cfg.accentColor)
+        styleBox(btnTtsPlayPause, cfg.accentColor, false, 8f)
+        btnTtsPlayPause.setTextColor(cfg.accentTextColor)
+    }
+
     private fun renderReaderChapter() {
         val meta = openBookMeta ?: return
         val parsed = openBookParsed ?: return
         val chapter = parsed.chapters.getOrNull(currentChapterIdx) ?: return
         val paged = PrefsManager.isEpubPageMode(this)
+        val cfg = buildReaderLayoutConfig()
+
+        applyReaderSurfaceStyle(cfg)
+        updateReaderChromeVisibility()
 
         tvReaderTitle.text = meta.title
         btnReaderModeToggle.text = if (paged) "Pages" else "Scroll"
@@ -2536,23 +2794,33 @@ class MainActivity : AppCompatActivity() {
         if (paged) {
             rvReaderParagraphs.visibility = View.GONE
             pagedReaderContainer.visibility = View.VISIBLE
-            tvPagedContent.typeface = palette.typeface
-            tvPagedContent.setTextColor(palette.textPrimary)
-            tvPagedContent.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f * palette.fontScale)
-            tvPagedContent.letterSpacing = palette.letterSpacingExtra
+
+            val padH = dp(cfg.marginDp)
+            tvPagedContent.setPadding(padH, dp(8), padH, dp(6))
+            tvPagedContent.typeface = cfg.typeface
+            tvPagedContent.setTextColor(cfg.textColor)
+            tvPagedContent.setTextSize(TypedValue.COMPLEX_UNIT_SP, cfg.textSizeSp)
+            tvPagedContent.letterSpacing = if (PrefsManager.getEpubFont(this) == PrefsManager.EPUB_FONT_LAUNCHER) palette.letterSpacingExtra else 0f
+            tvPagedContent.setLineSpacing(0f, cfg.lineSpacingMult)
+            tvPagedContent.breakStrategy = Layout.BREAK_STRATEGY_HIGH_QUALITY
+            tvPagedContent.hyphenationFrequency = if (cfg.hyphenation) Layout.HYPHENATION_FREQUENCY_FULL else Layout.HYPHENATION_FREQUENCY_NONE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                tvPagedContent.justificationMode = if (cfg.justified) Layout.JUSTIFICATION_MODE_INTER_WORD else Layout.JUSTIFICATION_MODE_NONE
+            }
 
             val paginateNow = {
                 val w = (tvPagedContent.width - tvPagedContent.paddingLeft - tvPagedContent.paddingRight)
-                    .takeIf { it > 100 } ?: (resources.displayMetrics.widthPixels - dp(12))
+                    .takeIf { it > 100 } ?: (resources.displayMetrics.widthPixels - padH * 2)
                 val h = (tvPagedContent.height - tvPagedContent.paddingTop - tvPagedContent.paddingBottom)
-                    .takeIf { it > 140 } ?: (resources.displayMetrics.heightPixels / 2)
+                    .takeIf { it > 140 } ?: (resources.displayMetrics.heightPixels - dp(120))
 
                 currentPages = EpubPaginator.paginateChapter(
-                    paragraphs = chapter.paragraphs,
+                    blocks = chapter.blocks,
                     paint = tvPagedContent.paint,
                     availWidth = w,
                     availHeight = h,
-                    lineSpacingAdd = dp(6).toFloat()
+                    config = cfg,
+                    density = resources.displayMetrics.density
                 )
                 currentPageIdx = currentPages.indexOfFirst {
                     currentParagraphIdx in it.firstParagraphIndex..it.lastParagraphIndex
@@ -2572,28 +2840,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateThinProgressBar(bookPct: Int) {
+        tvReaderMenuHint.text = "Aa · $bookPct%"
+        readerProgressTrack.post {
+            val totalW = readerProgressTrack.width
+            if (totalW > 0) {
+                val fillW = ((totalW * bookPct) / 100f).toInt().coerceIn(0, totalW)
+                readerProgressFill.layoutParams = (readerProgressFill.layoutParams as FrameLayout.LayoutParams).apply {
+                    width = fillW
+                }
+            }
+        }
+    }
+
     private fun renderCurrentPageSlice() {
         val parsed = openBookParsed ?: return
         val slice = currentPages.getOrNull(currentPageIdx) ?: return
         tvPagedContent.text = slice.text
-        val chCount = parsed.chapters.size
+        val chCount = parsed.chapters.size.coerceAtLeast(1)
         val pgCount = currentPages.size.coerceAtLeast(1)
-        tvChapterProgress.text = "Ch. ${currentChapterIdx + 1}/$chCount · P. ${currentPageIdx + 1}/$pgCount"
-        btnChapterPrev.text = "◀"
-        btnChapterNext.text = "▶"
+        val fracInCh = (currentPageIdx + 1).toFloat() / pgCount.toFloat()
+        val bookPct = (((currentChapterIdx + fracInCh) / chCount.toFloat()) * 100f).toInt().coerceIn(1, 100)
+        tvChapterProgress.text = "Ch. ${currentChapterIdx + 1}/$chCount · Page ${currentPageIdx + 1}/$pgCount"
+        updateThinProgressBar(bookPct)
         saveOpenBookProgress()
     }
 
     private fun renderScrollChapter() {
         val parsed = openBookParsed ?: return
         val chapter = parsed.chapters.getOrNull(currentChapterIdx) ?: return
-        epubParagraphAdapter.update(chapter.paragraphs, if (ttsPlaying) currentParagraphIdx else -1, palette)
-        if (currentParagraphIdx in chapter.paragraphs.indices) {
+        val cfg = buildReaderLayoutConfig()
+        epubParagraphAdapter.update(chapter.blocks, if (ttsPlaying) currentParagraphIdx else -1, cfg)
+        if (currentParagraphIdx in chapter.blocks.indices) {
             readerLM.scrollToPositionWithOffset(currentParagraphIdx, dp(24))
         }
-        tvChapterProgress.text = "Chapitre ${currentChapterIdx + 1} / ${parsed.chapters.size}"
-        btnChapterPrev.text = "◀"
-        btnChapterNext.text = "▶"
+        val chCount = parsed.chapters.size.coerceAtLeast(1)
+        val bookPct = (((currentChapterIdx + 1) * 100) / chCount).coerceIn(1, 100)
+        tvChapterProgress.text = "Chapitre ${currentChapterIdx + 1}/$chCount · Mode Scroll"
+        updateThinProgressBar(bookPct)
         saveOpenBookProgress()
     }
 
@@ -2739,6 +3023,7 @@ class MainActivity : AppCompatActivity() {
     private fun startTtsPlayback() {
         ensureTtsInitialized {
             ttsPlaying = true
+            updateReaderChromeVisibility()
             updateTtsButtons()
             speakCurrentParagraph()
         }
@@ -2747,6 +3032,7 @@ class MainActivity : AppCompatActivity() {
     private fun stopTtsPlayback() {
         ttsPlaying = false
         try { tts?.stop() } catch (_: Exception) {}
+        updateReaderChromeVisibility()
         updateTtsButtons()
         if (!PrefsManager.isEpubPageMode(this) && openBookParsed != null) {
             renderScrollChapter()
