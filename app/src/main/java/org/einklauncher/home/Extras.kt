@@ -73,7 +73,7 @@ object RecentStrip {
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         column.removeAllViews()
-        val rows = List(2) { LinearLayout(ctx) }
+        val rows = List(3) { LinearLayout(ctx) }
         rows.forEach { column.addView(it) }
 
         fun icon(app: AppItem, size: Int) = ImageView(ctx).apply {
@@ -102,7 +102,7 @@ object RecentStrip {
                 setOnLongClickListener { close(app); true }
             }
             var width = 120
-            var height = 100
+            var height = 92
             when (style) {
                 1 -> {
                     height = 46
@@ -128,11 +128,11 @@ object RecentStrip {
                         setOnClickListener { close(app) }
                     }, LinearLayout.LayoutParams(px(30), px(30)))
                     card.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(30)))
-                    card.addView(icon(app, 50))
-                    card.setPadding(0, 0, 0, px(10))
+                    card.addView(icon(app, 46))
+                    card.setPadding(0, 0, 0, px(8))
                 }
             }
-            rows[index % 2].addView(card, LinearLayout.LayoutParams(px(width), px(height)).apply {
+            rows[index % 3].addView(card, LinearLayout.LayoutParams(px(width), px(height)).apply {
                 setMargins(0, 0, px(8), px(8))
             })
         }

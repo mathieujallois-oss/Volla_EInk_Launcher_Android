@@ -2596,7 +2596,7 @@ class MainActivity : AppCompatActivity() {
     private val hiddenRecents = mutableSetOf<String>()
 
     private fun renderRecentStrip(visible: Boolean) {
-        val apps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 12)
+        val apps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 18)
             .filter { it.uniqueKey() !in hiddenRecents }
         findViewById<View>(R.id.hsRecents).visibility = if (visible && apps.isNotEmpty()) View.VISIBLE else View.GONE
         RecentStrip.fill(findViewById(R.id.llRecents), apps, PrefsManager.getRecentStyle(this), palette.surface, palette.textPrimary,

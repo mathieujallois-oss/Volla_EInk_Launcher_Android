@@ -190,74 +190,92 @@ class BubblesView @JvmOverloads constructor(
         val d = resources.displayMetrics.density
         val speed = PrefsManager.BUBBLE_SPEEDS[PrefsManager.getBubbleSpeed(context)].second
         for (node in bubbleNodes) {
-            val v = node.view
             // vitesse x, vitesse y, poids et freinage propres à chaque bulle
-            val m = motion.getOrPut(v) {
-                floatArrayOf(0f, 0f, 0.4f + Math.random().toFloat() * 1.2f, 0.86f + Math.random().toFloat() * 0.09f)
+            val m = motion.getOrPut(node.view) {
+                floatArrayOf(0f, 0f, 0.4f + Math.random().toFloat() * 1.2f, 0.82f + Math.random().toFloat() * 0.08f)
             }
-            val drift = (Math.random().toFloat() - 0.5f) * 0.7f * d
-            m[0] = (m[0] + normX * m[2] * d + drift - v.translationX * 0.012f) * m[3]
-            m[1] = (m[1] + normY * m[2] * d - drift - v.translationY * 0.012f) * m[3]
-            v.translationX += m[0] * speed
-            v.translationY += m[1] * speed
+            m[0] = (m[0] + normX * m[2] * d - node.view.translationX * 0.01f) * m[3]
+            m[1] = (m[1] + normY * m[2] * d - node.view.translationY * 0.01f) * m[3]
         }
-        for (node in bubbleNodes) collide(node.view)
-        for (node in bubbleNodes) keepInside(node.view)
+        solve(null, speed)
     }
 
-    /** Rebond sur les bords de la zone visible : aucune bulle ne passe dessous. */
-    private fun keepInside(v: View) {
+    /**
+     * Déplace les bulles puis écarte celles qui se chevauchent, sans les faire sortir de la zone.
+     * [held] est la bulle tenue au doigt : elle ne bouge pas, les autres lui cèdent la place.
+     */
+    private fun solve(held: View?, speed: Float) {
         val box = parent as? View ?: return
-        val b = IntArray(2)
-        val p = IntArray(2)
-        box.getLocationOnScreen(b)
-        v.getLocationOnScreen(p)
-        val m = motion[v]
-        val dx = when {
-            p[0] < b[0] -> b[0] - p[0]
-            p[0] + v.width > b[0] + box.width -> b[0] + box.width - p[0] - v.width
-            else -> 0
+        val boxAt = IntArray(2)
+        box.getLocationOnScreen(boxAt)
+        val d = resources.displayMetrics.density
+        val views = bubbleNodes.map { it.view }
+        val n = views.size
+        val at = IntArray(2)
+        // centres au repos (sans translation), puis centres visés
+        val restX = FloatArray(n)
+        val restY = FloatArray(n)
+        val x = FloatArray(n)
+        val y = FloatArray(n)
+        val r = FloatArray(n) { views[it].width / 2f }
+        for (i in 0 until n) {
+            val v = views[i]
+            v.getLocationOnScreen(at)
+            val cx = at[0] + v.width * v.scaleX / 2f
+            val cy = at[1] + v.height * v.scaleY / 2f
+            restX[i] = cx - v.translationX
+            restY[i] = cy - v.translationY
+            val m = if (v === held) null else motion[v]
+            x[i] = cx + (m?.get(0) ?: 0f) * speed
+            y[i] = cy + (m?.get(1) ?: 0f) * speed
         }
-        val dy = when {
-            p[1] < b[1] -> b[1] - p[1]
-            p[1] + v.height > b[1] + box.height -> b[1] + box.height - p[1] - v.height
-            else -> 0
-        }
-        if (dx != 0) {
-            v.translationX += dx
-            if (m != null) m[0] = -m[0] * 0.7f
-        }
-        if (dy != 0) {
-            v.translationY += dy
-            if (m != null) m[1] = -m[1] * 0.7f
-        }
-    }
-
-    /** Écarte les bulles que celle-ci touche, puis leurs voisines de proche en proche. */
-    private fun collide(first: View) {
-        val queue = ArrayDeque<View>()
-        val done = HashSet<View>()
-        queue.add(first)
-        done.add(first)
-        val a = IntArray(2)
-        val b = IntArray(2)
-        while (queue.isNotEmpty()) {
-            val p = queue.removeFirst()
-            p.getLocationOnScreen(a)
-            for (node in bubbleNodes) {
-                val q = node.view
-                if (q in done) continue
-                q.getLocationOnScreen(b)
-                val dx = b[0] + q.width / 2f - a[0] - p.width / 2f
-                val dy = b[1] + q.height / 2f - a[1] - p.height / 2f
+        repeat(12) {
+            for (i in 0 until n) for (j in i + 1 until n) {
+                var dx = x[j] - x[i]
+                val dy = y[j] - y[i]
+                if (dx == 0f && dy == 0f) dx = 1f
                 val dist = kotlin.math.hypot(dx, dy)
-                val overlap = (p.width + q.width) / 2f - dist
-                if (overlap > 0f && dist > 0f) {
-                    q.translationX += dx / dist * overlap
-                    q.translationY += dy / dist * overlap
-                    done.add(q)
-                    queue.add(q)
+                val overlap = r[i] + r[j] + d - dist
+                if (overlap <= 0f) continue
+                val ux = dx / dist
+                val uy = dy / dist
+                val shareI = if (views[i] === held) 0f else if (views[j] === held) 1f else 0.5f
+                x[i] -= ux * overlap * shareI
+                y[i] -= uy * overlap * shareI
+                x[j] += ux * overlap * (1f - shareI)
+                y[j] += uy * overlap * (1f - shareI)
+                // au contact, on annule la vitesse qui les pousse l'une vers l'autre
+                for ((k, sign) in listOf(i to 1f, j to -1f)) {
+                    val m = motion[views[k]] ?: continue
+                    val towards = (m[0] * ux + m[1] * uy) * sign
+                    if (towards > 0f) {
+                        m[0] -= towards * ux * sign
+                        m[1] -= towards * uy * sign
+                    }
                 }
+            }
+            for (i in 0 until n) {
+                if (views[i] === held) continue
+                val minX = boxAt[0] + r[i]
+                val minY = boxAt[1] + r[i]
+                val maxX = maxOf(minX, boxAt[0] + box.width - r[i])
+                val maxY = maxOf(minY, boxAt[1] + box.height - r[i])
+                val m = motion[views[i]]
+                if ((x[i] < minX || x[i] > maxX) && m != null) m[0] = 0f
+                if ((y[i] < minY || y[i] > maxY) && m != null) m[1] = 0f
+                x[i] = x[i].coerceIn(minX, maxX)
+                y[i] = y[i].coerceIn(minY, maxY)
+            }
+        }
+        for (i in 0 until n) {
+            val v = views[i]
+            if (v === held) continue
+            val tx = x[i] - restX[i]
+            val ty = y[i] - restY[i]
+            // zone morte : les micro-mouvements sont ignorés, ce sont eux qui font trembler
+            if (kotlin.math.hypot(tx - v.translationX, ty - v.translationY) > 0.8f * d) {
+                v.translationX = tx
+                v.translationY = ty
             }
         }
     }
@@ -477,9 +495,7 @@ class BubblesView @JvmOverloads constructor(
                     if (!longPressed && start[2] == 1f) {
                         v.translationX = start[0] + dx
                         v.translationY = start[1] + dy
-                        keepInside(v)
-                        collide(v)
-                        for (node in bubbleNodes) keepInside(node.view)
+                        solve(v, 0f)
                     }
                     true
                 }
