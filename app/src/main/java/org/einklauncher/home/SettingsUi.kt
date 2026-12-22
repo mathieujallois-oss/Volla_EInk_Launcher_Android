@@ -1,0 +1,147 @@
+package org.einklauncher.home
+
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/** Menu Paramètres unique, rangé en cartes repliables. */
+object SettingsUi {
+    private class Category(val icon: String, val title: String, val hint: String, val ids: List<Int>)
+    private class Card(val box: LinearLayout, val head: TextView, val body: LinearLayout, val info: Category)
+    private class Action(val label: () -> String, val run: () -> Unit)
+
+    private val categories = listOf(
+        Category("🎨", "Apparence", "Thème, police, couleurs", listOf(R.id.btnSetTheme, R.id.btnSetEInkMax,
+            R.id.btnSetFontStyle, R.id.btnSetTextSize, R.id.btnSetFlatUi, R.id.btnSetCustomAccent,
+            R.id.btnSetCustomTextColor, R.id.btnSetCustomBgColor)),
+        Category("🖼", "Fonds d’écran", "Image, flou, animation", listOf(R.id.btnSetWallpaperImage,
+            R.id.btnSetWallpaperBlur, R.id.btnSetThemeAnim, R.id.btnSetKpopPhotos)),
+        Category("🏠", "Accueil", "Bulles, météo, horoscope", listOf(R.id.btnSetRecentBubbles,
+            R.id.btnSetRecentStyle, R.id.btnSetBubbleColor, R.id.btnSetBubbleSpeed, R.id.btnSetBubbleSize,
+            R.id.btnSetHomeFavDock, R.id.btnSetWeatherCity, R.id.btnSetZodiac, R.id.btnSetShowWisdom,
+            R.id.btnSetShowFitness, R.id.btnSetSearchEngine)),
+        Category("🧭", "Navigation", "Menu du bas, gestes, points", listOf(R.id.btnSetDockStyle,
+            R.id.btnSetDockOrder, R.id.btnSetHoldPageNav, R.id.btnSetHubSwipe, R.id.btnSetImmersiveFullscreen,
+            R.id.btnSetDotSide, R.id.btnSetSecondDot, R.id.btnSetSecondDotApps)),
+        Category("📱", "Applications", "Grille, icônes, musique", listOf(R.id.btnSetAppLayout, R.id.btnSetGridSize,
+            R.id.btnSetShowIcons, R.id.btnSetIconPack, R.id.btnSetHiddenApps, R.id.btnSetMusicShortcut,
+            R.id.btnSetMusicApp, R.id.btnSetActiveFramesPerm)),
+        Category("📖", "Lecture et voix", "Livres, voix, actualités", listOf(R.id.btnSetEpubMode,
+            R.id.btnSetEpubVolumeKeys, R.id.btnSetTtsEngine, R.id.btnOpenTtsSettings, R.id.btnSetRssFeeds)),
+        Category("⚙", "Système", "Autorisations, clavier, Hub", listOf(R.id.btnSetDefaultHome,
+            R.id.btnOpenUsagePerm, R.id.btnOpenNotifPerm, R.id.btnSetKeyboard, R.id.btnOpenDisplaySettings,
+            R.id.btnCopyAdbEInk, R.id.tvEInkSystemHint)))
+
+    private val cards = mutableListOf<Card>()
+    private val extras = mutableListOf<Pair<TextView, Action>>()
+    private var builtIn: View? = null
+    private var open: String? = null
+
+    fun apply(page: ScrollView, palette: Palette, saveTheme: () -> Unit, restoreTheme: () -> Unit, slideshow: () -> Unit) {
+        val column = page.getChildAt(0) as LinearLayout
+        val ctx = page.context
+        val d = ctx.resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        fun box(color: Int, radius: Int) = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius * d
+            if (palette.isEInkMax) setStroke(px(1), palette.border)
+        }
+        fun text(title: String, value: String?) = SpannableStringBuilder(title).apply {
+            setSpan(StyleSpan(Typeface.BOLD), 0, length, 0)
+            if (value != null) {
+                val from = length
+                append("\n").append(value)
+                setSpan(RelativeSizeSpan(0.85f), from, length, 0)
+                setSpan(ForegroundColorSpan(palette.accent), from, length, 0)
+            }
+        }
+
+        if (builtIn !== column) {
+            builtIn = column
+            cards.clear()
+            extras.clear()
+            val views = categories.map { c -> c.ids.mapNotNull { column.findViewById<View>(it) } }
+            val used = views.flatten()
+            val others = (0 until column.childCount).map { column.getChildAt(it) }
+                .filter { it.isClickable && it !in used }
+            (used + others).forEach { (it.parent as ViewGroup).removeView(it) }
+            column.removeAllViews()
+            column.addView(TextView(ctx).apply {
+                text = "Paramètres"
+                textSize = 30f
+                tag = "title"
+                setPadding(px(4), px(8), 0, px(12))
+            })
+            categories.forEachIndexed { index, info ->
+                val card = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                val head = TextView(ctx).apply { setPadding(px(16), px(16), px(16), px(16)) }
+                val body = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(px(8), 0, px(8), px(2))
+                }
+                views[index].forEach { body.addView(it) }
+                if (index == 0) listOf(
+                    Action({ "Sauvegarder mon thème" }, saveTheme),
+                    Action({ "Restaurer mon thème" }, restoreTheme)).forEach { add(body, it) }
+                if (index == 1) add(body, Action({ "Diaporama de fonds d’écran" }, slideshow))
+                if (index == categories.lastIndex) {
+                    others.forEach { body.addView(it) }
+                    add(body, Action({ "Style du Hub : " + if (PrefsManager.isHubDark(ctx)) "Sombre" else "Thème" }) {
+                        PrefsManager.setHubDark(ctx, !PrefsManager.isHubDark(ctx))
+                        apply(page, palette, saveTheme, restoreTheme, slideshow)
+                    })
+                }
+                head.setOnClickListener {
+                    open = if (open == info.title) null else info.title
+                    cards.forEach { it.body.visibility = if (it.info.title == open) View.VISIBLE else View.GONE }
+                }
+                card.addView(head)
+                card.addView(body)
+                column.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = px(10) })
+                cards.add(Card(card, head, body, info))
+            }
+        }
+
+        (column.getChildAt(0) as TextView).setTextColor(palette.textPrimary)
+        for ((view, action) in extras) view.text = action.label()
+        for (card in cards) {
+            card.box.background = box(palette.surface, 20)
+            card.head.text = text("${card.info.icon}   ${card.info.title}", card.info.hint)
+            card.head.textSize = 18f
+            card.head.setTextColor(palette.textPrimary)
+            card.body.visibility = if (card.info.title == open) View.VISIBLE else View.GONE
+            for (i in 0 until card.body.childCount) {
+                val row = card.body.getChildAt(i) as? TextView ?: continue
+                val raw = row.text.toString().substringBefore("\n")
+                val value = if (row.text.contains("\n")) row.text.toString().substringAfter("\n") else null
+                val cut = raw.indexOf(" : ")
+                row.text = if (cut > 0) text(raw.substring(0, cut), raw.substring(cut + 3)) else text(raw, value)
+                row.textSize = 15f
+                row.letterSpacing = 0f
+                row.setTextColor(palette.textPrimary)
+                row.background = box(palette.bg, 14)
+                row.setPadding(px(14), px(12), px(14), px(12))
+                (row.layoutParams as LinearLayout.LayoutParams).setMargins(0, 0, 0, px(6))
+            }
+        }
+    }
+
+    private fun add(body: LinearLayout, action: Action) {
+        val row = TextView(body.context).apply {
+            isClickable = true
+            setOnClickListener { action.run() }
+        }
+        body.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        extras.add(row to action)
+    }
+}

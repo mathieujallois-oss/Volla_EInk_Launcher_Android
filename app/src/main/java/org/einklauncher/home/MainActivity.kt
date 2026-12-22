@@ -5580,7 +5580,7 @@ class MainActivity : AppCompatActivity() {
     // ==================== SETTINGS (THEMES, MATRIX/CYBERPUNK, COLORS, WALLPAPER, ICONS, LAYOUT) ====================
 
     private fun setupSettings() {
-        btnSetTheme.setOnClickListener { showThemeMenu() }
+        btnSetTheme.setOnClickListener { showThemePresetPicker() }
         findViewById<TextView>(R.id.btnSetTtsEngine).setOnClickListener { showTtsEnginePicker() }
         btnSetEInkMax.setOnClickListener { showEInkModePicker() }
         btnSetFontStyle.setOnClickListener { showFontPicker() }
@@ -6515,7 +6515,24 @@ class MainActivity : AppCompatActivity() {
             .showSafely()
     }
 
+    private fun styleSettings() {
+        // les fenêtres reprennent le clair ou le sombre du thème choisi
+        val dark = androidx.core.graphics.ColorUtils.calculateLuminance(palette.bg) < 0.4
+        theme.applyStyle(if (dark) R.style.Dialogs_Dark else R.style.Dialogs_Light, true)
+        SettingsUi.apply(findViewById(R.id.pageSettings), palette,
+            saveTheme = {
+                PrefsManager.saveTheme(this)
+                Toast.makeText(this, "Thème sauvegardé", Toast.LENGTH_SHORT).show()
+            },
+            restoreTheme = {
+                if (PrefsManager.restoreTheme(this)) recreate()
+                else Toast.makeText(this, "Aucun thème sauvegardé", Toast.LENGTH_SHORT).show()
+            },
+            slideshow = { showSlideshowMenu() })
+    }
+
     private fun renderSettingsTexts() {
+        window.decorView.post { styleSettings() }
         val themeName = PrefsManager.THEME_LABELS[PrefsManager.getThemePreset(this).coerceIn(0, PrefsManager.THEME_LABELS.lastIndex)]
         val einkName = when (PrefsManager.getEInkMode(this)) {
             PrefsManager.EINK_WHITE -> "E-Ink Blanc"
@@ -6711,7 +6728,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyThemeToUi() {
-        window.decorView.post { fitDockLabels() }
+        window.decorView.post { fitDockLabels(); styleSettings() }
         palette = EInkController.buildPalette(this)
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
