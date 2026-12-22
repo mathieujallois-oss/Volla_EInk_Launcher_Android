@@ -181,6 +181,7 @@ class MainActivity : AppCompatActivity() {
     }
     private var nextCalendarEvent: UpcomingCalendarEvent? = null
     private var lastCutoutTopPx = 0
+    private val basePagePaddingTop = HashMap<View, Int>()
     private var lastCutoutCenterWidthPx = 0
     private var lastCutoutLeftInsetPx = 0
     private var lastCutoutRightInsetPx = 0
@@ -1539,16 +1540,15 @@ class MainActivity : AppCompatActivity() {
         val immersive = PrefsManager.isImmersiveFullscreen(this)
         val inGbPlayer = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_GB && gbCore != null
         val inReader = activeTab == TAB_BOOKS && ((activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && openBookParsed != null) || inGbPlayer)
-        val usesCutoutHeader = activeTab == TAB_SPRINGBOARD || inReader
 
-        if (immersive) {
-            if (usesCutoutHeader) {
-                mainForegroundColumn.setPadding(0, dp(2), 0, lastImeBottomPx)
-            } else {
-                mainForegroundColumn.setPadding(0, lastCutoutTopPx, 0, lastImeBottomPx)
-            }
-        } else {
-            mainForegroundColumn.setPadding(0, 0, 0, 0)
+        // le conteneur ne change plus de marge selon l'onglet : chaque page garde la sienne,
+        // ainsi rien ne bouge pendant qu'on glisse de l'une à l'autre
+        mainForegroundColumn.setPadding(0, if (immersive) dp(2) else 0, 0, if (immersive) lastImeBottomPx else 0)
+        val inset = if (immersive) (lastCutoutTopPx - dp(2)).coerceAtLeast(0) else 0
+        for (page in listOf(pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub)) {
+            val base = basePagePaddingTop.getOrPut(page) { page.paddingTop }
+            val top = if (page === pageBooks && inReader) base else base + inset
+            page.setPadding(page.paddingLeft, top, page.paddingRight, page.paddingBottom)
         }
 
         val spacerW = if (immersive) lastCutoutCenterWidthPx else dp(8)
