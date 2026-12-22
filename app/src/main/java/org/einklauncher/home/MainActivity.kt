@@ -1070,7 +1070,9 @@ class MainActivity : AppCompatActivity() {
             onOpenSettings = { showTab(TAB_SETTINGS) },
             onOpenWeather = { showWeatherDetailDialog() },
             animateDirection = animateDir,
-            topInsetPx = effectiveTopCameraInsetPx()
+            topInsetPx = 0,
+            textScale = PrefsManager.getHubTextScaleFactor(this),
+            spacingFactor = PrefsManager.getHubSpacingFactor(this)
         )
     }
 
@@ -1539,8 +1541,8 @@ class MainActivity : AppCompatActivity() {
     private fun effectiveTopCameraInsetPx(): Int {
         val immersive = PrefsManager.isImmersiveFullscreen(this)
         if (!immersive) return 0
-        val base = maxOf(lastCutoutTopPx, if (lastCutoutCenterWidthPx > 0) dp(24) else 0)
-        return if (base > 0) base + dp(4) else dp(8)
+        val cutoutBase = maxOf(lastCutoutTopPx, if (lastCutoutCenterWidthPx > 0) dp(28) else 0)
+        return if (cutoutBase > 0) cutoutBase + dp(6) else dp(18)
     }
 
     private fun applyCutoutAwareLayout() {
@@ -1548,21 +1550,23 @@ class MainActivity : AppCompatActivity() {
         val inGbPlayer = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_GB && gbCore != null
         val inReader = activeTab == TAB_BOOKS && ((activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && openBookParsed != null) || inGbPlayer)
 
-        if (immersive) {
-            mainForegroundColumn.setPadding(0, 0, 0, lastImeBottomPx)
+        val uniformTop = if (immersive) {
+            if (inGbPlayer) dp(4) else effectiveTopCameraInsetPx()
         } else {
-            mainForegroundColumn.setPadding(0, 0, 0, 0)
+            0
         }
+        mainForegroundColumn.setPadding(0, uniformTop, 0, if (immersive) lastImeBottomPx else 0)
 
-        val topInset = if (inGbPlayer) dp(2) else effectiveTopCameraInsetPx()
-        val pageTopPad = if (activeTab == TAB_SPRINGBOARD || activeTab == TAB_HUB || inReader || inGbPlayer) 0 else topInset
         pageSpringboard.setPadding(dp(14), 0, dp(14), dp(8))
-        pageApps.setPadding(dp(14), pageTopPad, dp(6), dp(8))
-        pageCollections.setPadding(dp(14), pageTopPad, dp(6), dp(8))
-        pageSettings.setPadding(dp(16), pageTopPad, dp(16), dp(34))
-        pageContacts.setPadding(dp(14), pageTopPad, dp(14), dp(8))
+        pageApps.setPadding(dp(14), 0, dp(6), dp(8))
+        pageCollections.setPadding(dp(14), 0, dp(6), dp(8))
+        pageSettings.setPadding(dp(16), 0, dp(16), dp(34))
+        pageContacts.setPadding(dp(14), 0, dp(14), dp(8))
         if (::bookLibraryContainer.isInitialized) {
-            bookLibraryContainer.setPadding(dp(14), pageTopPad, dp(14), dp(8))
+            bookLibraryContainer.setPadding(dp(14), 0, dp(14), dp(8))
+        }
+        if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
+            renderHubPage(animateDir = 0)
         }
 
         val spacerW = if (immersive) lastCutoutCenterWidthPx else dp(8)
@@ -6504,7 +6508,9 @@ class MainActivity : AppCompatActivity() {
             "Disposition : ${PrefsManager.IME_LAYOUT_LABELS[PrefsManager.getImeLayout(this)]}",
             "Hauteur des touches : ${PrefsManager.IME_HEIGHT_LABELS[PrefsManager.getImeHeight(this)]}",
             "Ligne de chiffres : ${if (PrefsManager.isImeNumRow(this)) "Affichée" else "Masquée"}",
-            "Vibrations des touches : ${if (PrefsManager.isImeVibrate(this)) "Activées" else "Désactivées"}"
+            "Vibrations des touches : ${if (PrefsManager.isImeVibrate(this)) "Activées" else "Désactivées"}",
+            "Hub — Taille de police : ${PrefsManager.HUB_TEXT_SCALE_LABELS[PrefsManager.getHubTextScaleMode(this)]}",
+            "Hub — Espacement : ${PrefsManager.HUB_SPACING_LABELS[PrefsManager.getHubSpacingMode(this)]}"
         )
         AlertDialog.Builder(this)
             .setTitle("Clavier intégré (adapté au thème)")
@@ -6533,6 +6539,18 @@ class MainActivity : AppCompatActivity() {
                     5 -> {
                         PrefsManager.setImeVibrate(this, !PrefsManager.isImeVibrate(this))
                         renderSettingsTexts()
+                        showKeyboardOptionsDialog()
+                    }
+                    6 -> {
+                        PrefsManager.setHubTextScaleMode(this, (PrefsManager.getHubTextScaleMode(this) + 1) % 3)
+                        renderSettingsTexts()
+                        if (activeTab == TAB_HUB) renderHubPage(animateDir = 0)
+                        showKeyboardOptionsDialog()
+                    }
+                    7 -> {
+                        PrefsManager.setHubSpacingMode(this, (PrefsManager.getHubSpacingMode(this) + 1) % 3)
+                        renderSettingsTexts()
+                        if (activeTab == TAB_HUB) renderHubPage(animateDir = 0)
                         showKeyboardOptionsDialog()
                     }
                 }

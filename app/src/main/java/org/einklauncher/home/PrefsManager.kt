@@ -1061,4 +1061,21 @@ object PrefsManager {
     fun isImeVibrate(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_IME_VIBRATE, true)
     fun setImeVibrate(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_IME_VIBRATE, v).apply()
 
+
+    // Hub Typography & Spacing (v7.4)
+    private const val KEY_HUB_TEXT_SCALE = "hub_text_scale_mode"
+    private const val KEY_HUB_SPACING = "hub_spacing_mode"
+
+    val HUB_TEXT_SCALE_LABELS = arrayOf("Compact", "Normal", "Grand")
+    val HUB_SPACING_LABELS = arrayOf("Serré", "Normal", "Aéré")
+    private val HUB_TEXT_SCALES = floatArrayOf(0.84f, 1.0f, 1.18f)
+    private val HUB_SPACING_FACTORS = floatArrayOf(0.65f, 1.0f, 1.35f)
+
+    fun getHubTextScaleMode(ctx: Context): Int = prefs(ctx).getInt(KEY_HUB_TEXT_SCALE, 1).coerceIn(0, 2)
+    fun setHubTextScaleMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_HUB_TEXT_SCALE, mode.coerceIn(0, 2)).apply()
+    fun getHubTextScaleFactor(ctx: Context): Float = HUB_TEXT_SCALES[getHubTextScaleMode(ctx)]
+
+    fun getHubSpacingMode(ctx: Context): Int = prefs(ctx).getInt(KEY_HUB_SPACING, 1).coerceIn(0, 2)
+    fun setHubSpacingMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_HUB_SPACING, mode.coerceIn(0, 2)).apply()
+    fun getHubSpacingFactor(ctx: Context): Float = HUB_SPACING_FACTORS[getHubSpacingMode(ctx)]
 }

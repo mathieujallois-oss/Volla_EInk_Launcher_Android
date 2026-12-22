@@ -388,7 +388,9 @@ object HubOverlay {
         onOpenSettings: () -> Unit,
         onOpenWeather: () -> Unit,
         animateDirection: Int = 0,
-        topInsetPx: Int = 0
+        topInsetPx: Int = 0,
+        textScale: Float = 1.0f,
+        spacingFactor: Float = 1.0f
     ) {
         lastRenderCtx = ctx
         lastRenderContainer = container
@@ -617,7 +619,7 @@ object HubOverlay {
         fun refresh() {
             renderInto(
                 ctx, container, basePalette, allApps, recentApps,
-                hasNotifAccess, onOpenApp, onOpenCalendar, onOpenSettings, onOpenWeather, 0, topInsetPx
+                hasNotifAccess, onOpenApp, onOpenCalendar, onOpenSettings, onOpenWeather, 0, topInsetPx, textScale, spacingFactor
             )
         }
 
@@ -637,10 +639,13 @@ object HubOverlay {
 
         // Top Bar
         val topInset = topInsetPx.coerceAtLeast(0)
+        val hubScale = (palette.fontScale * textScale).coerceIn(0.75f, 1.45f)
+        val sp = spacingFactor.coerceIn(0.55f, 1.5f)
+        fun hpx(v: Int) = (px(v) * sp).toInt().coerceAtLeast(1)
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(16), topInset + px(8), px(12), px(10))
+            setPadding(px(16), topInset + hpx(6), px(12), hpx(6))
             setBackgroundColor(palette.bg)
         }
         val titleBtn = LinearLayout(ctx).apply {
@@ -978,7 +983,7 @@ object HubOverlay {
                         val row = LinearLayout(ctx).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.TOP
-                            setPadding(px(14), px(12), px(14), px(10))
+                            setPadding(px(14), hpx(9), px(14), hpx(8))
                             setBackgroundColor(Color.TRANSPARENT)
                             setOnClickListener {
                                 MediaNotificationListener.markAllRead(ctx, group)
@@ -1057,8 +1062,8 @@ object HubOverlay {
                                 } else displayBody
                                 typeface = palette.typeface
                                 setTextColor(if (unread) palette.textPrimary else palette.textSecondary)
-                                textSize = 13.5f * palette.fontScale.coerceAtMost(1.1f)
-                                maxLines = if (isExpanded) 12 else 2
+                                textSize = 12.8f * hubScale
+                                maxLines = if (isExpanded) 16 else 4
                                 ellipsize = TextUtils.TruncateAt.END
                                 setPadding(0, px(2), 0, 0)
                             })
@@ -1190,7 +1195,9 @@ object HubOverlay {
                     "Applis de messagerie (${installedMsgApps.size})",
                     "Applications E-mail (${installedEmailApps.size})",
                     "Ouvrir l’Agenda",
-                    "Accès aux notifications"
+                    "Accès aux notifications",
+                    "Police Hub : cycler (Compact / Normal / Grand)",
+                    "Espacement Hub : cycler (Serré / Normal / Aéré)"
                 )) { _, which ->
                     when (which) {
                         0 -> refresh()
@@ -1199,6 +1206,14 @@ object HubOverlay {
                         3 -> showEmailAppsPicker()
                         4 -> onOpenCalendar()
                         5 -> try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
+                        6 -> {
+                            PrefsManager.setHubTextScaleMode(ctx, (PrefsManager.getHubTextScaleMode(ctx) + 1) % 3)
+                            refresh()
+                        }
+                        7 -> {
+                            PrefsManager.setHubSpacingMode(ctx, (PrefsManager.getHubSpacingMode(ctx) + 1) % 3)
+                            refresh()
+                        }
                     }
                 }
                 .setNegativeButton("Fermer", null)
