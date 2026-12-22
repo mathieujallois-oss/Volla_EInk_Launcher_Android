@@ -913,7 +913,7 @@ class MainActivity : AppCompatActivity() {
     private fun shouldInterceptVolumeKeysForEpub(): Boolean {
         return activeTab == TAB_BOOKS &&
             bookReaderContainer.visibility == View.VISIBLE &&
-            openBookParsed != null &&
+            openBookParsed != null && !ttsPlaying &&
             PrefsManager.isEpubVolumeTurn(this)
     }
 
@@ -3294,6 +3294,7 @@ class MainActivity : AppCompatActivity() {
     private fun startTtsPlayback() {
         ensureTtsInitialized {
             ttsPlaying = true
+            volumeControlStream = AudioManager.STREAM_MUSIC
             updateReaderChromeVisibility()
             updateTtsButtons()
             speakCurrentParagraph()
@@ -3302,6 +3303,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopTtsPlayback() {
         ttsPlaying = false
+        volumeControlStream = AudioManager.USE_DEFAULT_STREAM_TYPE
         try { tts?.stop() } catch (_: Exception) {}
         updateReaderChromeVisibility()
         updateTtsButtons()
