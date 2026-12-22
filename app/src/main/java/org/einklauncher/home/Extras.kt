@@ -1,14 +1,16 @@
 package org.einklauncher.home
 
-import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -22,24 +24,50 @@ object RecentCards {
         val dialog = Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         val row = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
         for (app in apps) {
+            val shot = ActiveFrameStore.getBitmap(ctx, app.packageName)
             val card = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
+                clipToOutline = true
                 background = GradientDrawable().apply {
-                    setColor(Color.rgb(36, 36, 40))
-                    cornerRadius = 18 * d
+                    setColor(Color.rgb(26, 26, 30))
+                    cornerRadius = 16 * d
                 }
             }
-            card.addView(ImageView(ctx).apply {
-                try { setImageDrawable(ctx.packageManager.getApplicationIcon(app.packageName)) } catch (_: Exception) {}
-            }, LinearLayout.LayoutParams(px(96), px(96)))
-            card.addView(TextView(ctx).apply {
-                text = app.label
-                setTextColor(Color.WHITE)
-                textSize = 18f
-                gravity = Gravity.CENTER
-                setPadding(px(8), px(16), px(8), 0)
-            })
+            if (shot != null && !shot.isRecycled) {
+                card.addView(ImageView(ctx).apply {
+                    setImageBitmap(shot)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+                val bar = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundColor(Color.rgb(245, 246, 248))
+                    setPadding(px(10), 0, px(10), 0)
+                }
+                bar.addView(ImageView(ctx).apply {
+                    try { setImageDrawable(ctx.packageManager.getApplicationIcon(app.packageName)) } catch (_: Exception) {}
+                }, LinearLayout.LayoutParams(px(24), px(24)).apply { marginEnd = px(8) })
+                bar.addView(TextView(ctx).apply {
+                    text = app.label
+                    setTextColor(Color.rgb(20, 22, 26))
+                    textSize = 14f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                card.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(44)))
+            } else {
+                card.gravity = Gravity.CENTER
+                card.addView(ImageView(ctx).apply {
+                    try { setImageDrawable(ctx.packageManager.getApplicationIcon(app.packageName)) } catch (_: Exception) {}
+                }, LinearLayout.LayoutParams(px(96), px(96)))
+                card.addView(TextView(ctx).apply {
+                    text = app.label
+                    setTextColor(Color.WHITE)
+                    textSize = 18f
+                    gravity = Gravity.CENTER
+                    setPadding(px(8), px(16), px(8), 0)
+                })
+            }
             var startY = 0f
             card.setOnTouchListener { v, e ->
                 when (e.action) {
@@ -73,13 +101,12 @@ object RecentStrip {
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         column.removeAllViews()
-        val area = column.parent.parent as android.view.View
+        val area = column.parent.parent as View
         if (area.height == 0) {
             area.post { if (area.height > 0) fill(column, apps, style, bg, fg, open, close) }
             return
         }
-        val rowHeight = when (style) { 1 -> 46; 2 -> 72; 3 -> 118; else -> 84 }
-        // autant de rangées que la place le permet, trois au maximum
+        val rowHeight = when (style) { 1 -> 46; 2 -> 72; 3 -> 136; else -> 84 }
         val rows = List((area.height / px(rowHeight + 8)).coerceIn(1, 3)) { LinearLayout(ctx) }
         rows.forEach { column.addView(it) }
 
@@ -88,21 +115,22 @@ object RecentStrip {
             contentDescription = app.label
             layoutParams = LinearLayout.LayoutParams(px(size), px(size))
         }
-        fun label(app: AppItem, size: Float) = TextView(ctx).apply {
+        fun label(app: AppItem, size: Float, color: Int = fg) = TextView(ctx).apply {
             text = app.label
-            setTextColor(fg)
+            setTextColor(color)
             textSize = size
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.END
         }
 
         apps.forEachIndexed { index, app ->
             val card = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
+                clipToOutline = true
                 background = GradientDrawable().apply {
                     setColor(bg)
-                    cornerRadius = 14 * d
+                    cornerRadius = 12 * d
                     setStroke(px(1), (fg and 0x00FFFFFF) or 0x33000000)
                 }
                 setOnClickListener { open(app) }
@@ -122,69 +150,72 @@ object RecentStrip {
                     card.addView(icon(app, 46))
                 }
                 3 -> {
-                    // Active Frame (BB10 / Ripe inspired live preview frame)
-                    width = 142
-                    height = 118
+                    // Active Frame matching Ripe / BB10: screenshot preview on top, crisp title bar on bottom
+                    width = 148
+                    height = 136
                     card.gravity = Gravity.TOP
-                    val header = LinearLayout(ctx).apply {
+                    val shot = ActiveFrameStore.getBitmap(ctx, app.packageName)
+                    val previewFrame = FrameLayout(ctx).apply {
+                        setBackgroundColor((fg and 0x00FFFFFF) or 0x10000000)
+                    }
+                    if (shot != null && !shot.isRecycled) {
+                        previewFrame.addView(ImageView(ctx).apply {
+                            setImageBitmap(shot)
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                        }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                    } else {
+                        val live = MediaNotificationListener.latestForPackage(app.packageName)
+                        val body = LinearLayout(ctx).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER
+                            setPadding(px(8), px(6), px(8), px(6))
+                        }
+                        if (live != null) {
+                            body.gravity = Gravity.TOP or Gravity.START
+                            if (live.title.isNotBlank()) {
+                                body.addView(TextView(ctx).apply {
+                                    text = live.title
+                                    setTextColor(fg)
+                                    textSize = 11f
+                                    setTypeface(null, android.graphics.Typeface.BOLD)
+                                    maxLines = 1
+                                    ellipsize = TextUtils.TruncateAt.END
+                                })
+                            }
+                            if (live.text.isNotBlank()) {
+                                body.addView(TextView(ctx).apply {
+                                    text = live.text
+                                    setTextColor((fg and 0x00FFFFFF) or 0xCC000000.toInt())
+                                    textSize = 10f
+                                    maxLines = 3
+                                    ellipsize = TextUtils.TruncateAt.END
+                                    setPadding(0, px(2), 0, 0)
+                                })
+                            }
+                        } else {
+                            body.addView(icon(app, 42))
+                        }
+                        previewFrame.addView(body, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                    }
+                    card.addView(previewFrame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+                    // Bottom bar (icon + name + × close)
+                    val footer = LinearLayout(ctx).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        setPadding(px(8), px(4), px(2), px(4))
-                        background = GradientDrawable().apply {
-                            setColor((fg and 0x00FFFFFF) or 0x16000000)
-                            cornerRadii = floatArrayOf(14 * d, 14 * d, 14 * d, 14 * d, 0f, 0f, 0f, 0f)
-                        }
+                        setBackgroundColor(bg)
+                        setPadding(px(6), 0, px(2), 0)
                     }
-                    header.addView(icon(app, 18), LinearLayout.LayoutParams(px(18), px(18)).apply { marginEnd = px(6) })
-                    header.addView(label(app, 11.5f), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    header.addView(TextView(ctx).apply {
-                        text = "×"
+                    footer.addView(icon(app, 18), LinearLayout.LayoutParams(px(18), px(18)).apply { marginEnd = px(5) })
+                    footer.addView(label(app, 11.5f), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    footer.addView(TextView(ctx).apply {
+                        text = "✕"
                         setTextColor(fg)
-                        textSize = 15f
+                        textSize = 13f
                         gravity = Gravity.CENTER
                         setOnClickListener { close(app) }
-                    }, LinearLayout.LayoutParams(px(24), px(24)))
-                    card.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(28)))
-
-                    val live = MediaNotificationListener.latestForPackage(app.packageName)
-                    val body = LinearLayout(ctx).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        setPadding(px(8), px(6), px(8), px(6))
-                    }
-                    if (live != null) {
-                        body.gravity = Gravity.TOP or Gravity.START
-                        if (live.title.isNotBlank()) {
-                            body.addView(TextView(ctx).apply {
-                                text = live.title
-                                setTextColor(fg)
-                                textSize = 11.5f
-                                setTypeface(null, android.graphics.Typeface.BOLD)
-                                maxLines = 1
-                                ellipsize = android.text.TextUtils.TruncateAt.END
-                            })
-                        }
-                        if (live.text.isNotBlank()) {
-                            body.addView(TextView(ctx).apply {
-                                text = live.text
-                                setTextColor((fg and 0x00FFFFFF) or 0xCC000000.toInt())
-                                textSize = 10.5f
-                                maxLines = 3
-                                ellipsize = android.text.TextUtils.TruncateAt.END
-                                setPadding(0, px(2), 0, 0)
-                            })
-                        }
-                    } else {
-                        body.addView(icon(app, 42))
-                        body.addView(TextView(ctx).apply {
-                            text = "Actif"
-                            setTextColor((fg and 0x00FFFFFF) or 0x88000000.toInt())
-                            textSize = 10f
-                            gravity = Gravity.CENTER
-                            setPadding(0, px(4), 0, 0)
-                        })
-                    }
-                    card.addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+                    }, LinearLayout.LayoutParams(px(26), px(32)))
+                    card.addView(footer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(32)))
                 }
                 else -> {
                     val header = LinearLayout(ctx).apply {

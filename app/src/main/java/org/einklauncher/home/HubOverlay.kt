@@ -1,5 +1,6 @@
 package org.einklauncher.home
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -7,65 +8,56 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.Settings
 import android.provider.Telephony
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+/**
+ * BlackBerry Hub / Centre Ripe inspired Hub:
+ *  - Chronological date-grouped feed with unread blue/accent dots & "Développer"
+ *  - Top bar with account selector chevron ⌄ + mark-all-read button
+ *  - Bottom action bar: ≡ drawer, Rédiger (compose picker), Rechercher (inline), ⋮ menu
+ *  - Sliding left side drawer with Centre / Notifications / Messages / all installed
+ *    messaging & email apps (with unread counts) / Météo / Agenda / E-mail / Paramètres
+ */
 object HubOverlay {
 
-    const val FILTER_ALL = 0
-    const val FILTER_MESSAGES = 1
-    const val FILTER_RECENTS = 2
-    const val FILTER_AGENDA = 3
+    private const val ACCT_ALL = "acct:all"
+    private const val ACCT_NOTIFS = "acct:notifs"
+    private const val ACCT_MESSAGES = "acct:messages"
+    private const val ACCT_EMAIL = "acct:email"
+    private const val ACCT_WEATHER = "acct:weather"
+    private const val ACCT_AGENDA = "acct:agenda"
+    private const val ACCT_APP_PREFIX = "app:"
 
-    private val FILTER_BASE_LABELS = listOf("Tout", "Messages", "Récents", "Agenda")
+    private var activeAccount: String = ACCT_ALL
+    private var drawerOpen: Boolean = false
+    private var searchOpen: Boolean = false
+    private var searchQuery: String = ""
+    private val expandedKeys = HashSet<String>()
 
-    private var activeFilter = FILTER_ALL
-    private var selectedMsgPackage: String? = null
+    private var drawerPanelRef: LinearLayout? = null
+    private var drawerScrimRef: View? = null
+    private var feedScrollRef: ScrollView? = null
+    private var searchInputRef: EditText? = null
+    private var lastRenderCtx: Context? = null
+    private var lastRenderContainer: FrameLayout? = null
 
-    private var headerViewRef: View? = null
-    private var chipScrollRef: HorizontalScrollView? = null
-    private var msgStripScrollRef: HorizontalScrollView? = null
-    private var contentScrollRef: ScrollView? = null
-    private var contentColRef: LinearLayout? = null
-    private var chipViews: MutableList<TextView> = mutableListOf()
-    private var countBadgeRef: TextView? = null
-
-    // Comprehensive known messaging, SMS, email, IM, work-chat & social-DM packages
-    private val KNOWN_MESSAGING_PACKAGES = setOf(
-        // SMS / MMS
-        "com.google.android.apps.messaging",
-        "com.samsung.android.messaging",
-        "com.hihonor.mms",
-        "com.huawei.mms",
-        "com.android.mms",
-        "com.android.messaging",
-        "com.tcl.mms",
-        "com.tct.mms",
-        "com.textra",
-        "com.moez.QKSMS",
-        "dev.octoshrimpy.quik",
-        "org.fossify.messages",
-        "com.simplemobiletools.smsmessenger",
-        "xyz.klinker.messenger",
-        "com.p1.chompsms",
-        "com.handcent.app.nextsms",
-        "rpkandrodev.yaata",
-        "com.calea.echo",
-        "com.microsoft.android.smsorganizer",
-        "com.beeper.android",
-        "com.beeper.chat",
-        // Email
+    private val KNOWN_EMAIL_PACKAGES = setOf(
         "com.google.android.gm",
         "com.google.android.gm.lite",
         "com.microsoft.office.outlook",
@@ -97,8 +89,33 @@ object HubOverlay {
         "com.hihonor.email",
         "com.huawei.email",
         "com.samsung.android.email.provider",
-        "com.tcl.email",
-        // Instant Messaging & Encrypted Messengers
+        "com.tcl.email"
+    )
+
+    private val KNOWN_MESSAGING_PACKAGES = KNOWN_EMAIL_PACKAGES + setOf(
+        // SMS / MMS
+        "com.google.android.apps.messaging",
+        "com.samsung.android.messaging",
+        "com.hihonor.mms",
+        "com.huawei.mms",
+        "com.android.mms",
+        "com.android.messaging",
+        "com.tcl.mms",
+        "com.tct.mms",
+        "com.textra",
+        "com.moez.QKSMS",
+        "dev.octoshrimpy.quik",
+        "org.fossify.messages",
+        "com.simplemobiletools.smsmessenger",
+        "xyz.klinker.messenger",
+        "com.p1.chompsms",
+        "com.handcent.app.nextsms",
+        "rpkandrodev.yaata",
+        "com.calea.echo",
+        "com.microsoft.android.smsorganizer",
+        "com.beeper.android",
+        "com.beeper.chat",
+        // IM & Encrypted
         "com.whatsapp",
         "com.whatsapp.w4b",
         "org.telegram.messenger",
@@ -139,7 +156,7 @@ object HubOverlay {
         "chat.delta",
         "io.holepunch.keet",
         "com.twinlife.twinme",
-        // Social DM apps
+        // Social DM
         "com.instagram.android",
         "com.instagram.lite",
         "com.instagram.barcelona",
@@ -165,83 +182,67 @@ object HubOverlay {
         "fr.bouyguestelecom.vvm"
     )
 
-    private val MESSAGING_KEYWORDS = listOf(
+    private val EMAIL_KEYWORDS = listOf("gmail", "outlook", "thunderbird", "protonmail", "fairemail", "tutanota", "bluemail", "aquamail", "email", "mail.", ".mail", "k9", "fastmail", "infomaniak", "laposte", "zimbra")
+    private val MESSAGING_KEYWORDS = EMAIL_KEYWORDS + listOf(
         "sms", "mms", "messaging", "messenger", "whatsapp", "telegram",
-        "signal", "molly", "outlook", "gmail", "thunderbird", "protonmail",
-        "fairemail", "tutanota", "bluemail", "aquamail", "email", "mail.",
-        ".mail", "discord", "slack", "teams", "viber", "threema", "olvid",
-        "simplex", "beeper", "deltachat", "wechat", "kakao", "zalo",
+        "signal", "molly", "discord", "slack", "teams", "viber", "threema",
+        "olvid", "simplex", "beeper", "deltachat", "wechat", "kakao", "zalo",
         "snapchat", "instagram", "twitter", "linkedin", "bluesky",
-        "mastodon", "voicemail", "vvm", "messagerie", "chat"
+        "mastodon", "reddit", "voicemail", "vvm", "messagerie", "chat"
     )
 
-    fun currentFilter(): Int = activeFilter
+    fun isDrawerOpen(): Boolean = drawerOpen
 
-    fun filterCount(): Int = FILTER_BASE_LABELS.size
-
-    fun isTouchInHorizontalStrip(rawX: Float, rawY: Float): Boolean {
-        val strips = listOfNotNull(chipScrollRef, msgStripScrollRef)
-        val loc = IntArray(2)
-        for (v in strips) {
-            if (v.visibility != View.VISIBLE || !v.isShown) continue
-            v.getLocationOnScreen(loc)
-            if (rawX >= loc[0] && rawX <= loc[0] + v.width &&
-                rawY >= loc[1] && rawY <= loc[1] + v.height
-            ) {
-                return true
-            }
+    fun closeDrawer(palette: Palette? = null) {
+        drawerOpen = false
+        val panel = drawerPanelRef
+        val scrim = drawerScrimRef
+        if (panel == null || scrim == null) return
+        if (palette?.isEInkMax == true) {
+            panel.visibility = View.GONE
+            scrim.visibility = View.GONE
+            panel.translationX = 0f
+        } else {
+            val w = (panel.width.takeIf { it > 0 } ?: 800).toFloat()
+            panel.animate().translationX(-w).setDuration(170L).setInterpolator(DecelerateInterpolator())
+                .withEndAction {
+                    panel.visibility = View.GONE
+                    panel.translationX = 0f
+                }.start()
+            scrim.animate().alpha(0f).setDuration(150L).withEndAction {
+                scrim.visibility = View.GONE
+                scrim.alpha = 1f
+            }.start()
         }
-        return false
     }
 
-    fun isTouchInHeader(rawX: Float, rawY: Float): Boolean {
-        val v = headerViewRef ?: return false
-        if (v.visibility != View.VISIBLE || !v.isShown) return false
-        val loc = IntArray(2)
-        v.getLocationOnScreen(loc)
-        return rawX >= loc[0] && rawX <= loc[0] + v.width &&
-            rawY >= loc[1] && rawY <= loc[1] + v.height
+    fun openDrawer(palette: Palette? = null) {
+        drawerOpen = true
+        val panel = drawerPanelRef ?: return
+        val scrim = drawerScrimRef ?: return
+        scrim.visibility = View.VISIBLE
+        panel.visibility = View.VISIBLE
+        if (palette?.isEInkMax == true) {
+            scrim.alpha = 1f
+            panel.translationX = 0f
+        } else {
+            scrim.alpha = 0f
+            scrim.animate().alpha(1f).setDuration(150L).start()
+            val w = (panel.width.takeIf { it > 0 } ?: 800).toFloat()
+            panel.translationX = -w
+            panel.animate().translationX(0f).setDuration(190L).setInterpolator(DecelerateInterpolator()).start()
+        }
     }
 
-    fun stepFilter(
-        ctx: Context,
-        container: FrameLayout,
-        delta: Int,
-        palette: Palette,
-        allApps: List<AppItem>,
-        recentApps: List<AppItem>,
-        hasNotifAccess: Boolean,
-        onOpenApp: (AppItem) -> Unit,
-        onOpenCalendar: () -> Unit,
-        onExitToHome: (direction: Int) -> Unit
-    ) {
-        val target = activeFilter + delta
-        if (target < 0) {
-            onExitToHome(-1)
-            return
-        }
-        if (target >= FILTER_BASE_LABELS.size) {
-            onExitToHome(1)
-            return
-        }
-        activeFilter = target
-        selectedMsgPackage = null
-        renderInto(
-            ctx = ctx,
-            container = container,
-            palette = palette,
-            allApps = allApps,
-            recentApps = recentApps,
-            hasNotifAccess = hasNotifAccess,
-            onOpenApp = onOpenApp,
-            onOpenCalendar = onOpenCalendar,
-            animateDirection = delta
-        )
+    fun toggleDrawer(palette: Palette? = null) {
+        if (drawerOpen) closeDrawer(palette) else openDrawer(palette)
     }
 
     fun resetFilterToDefault() {
-        activeFilter = FILTER_ALL
-        selectedMsgPackage = null
+        activeAccount = ACCT_ALL
+        drawerOpen = false
+        searchOpen = false
+        searchQuery = ""
     }
 
     fun detectMessagingPackages(ctx: Context): Set<String> {
@@ -249,7 +250,6 @@ object HubOverlay {
         try {
             Telephony.Sms.getDefaultSmsPackage(ctx)?.takeIf { it.isNotBlank() }?.let { pkgs.add(it) }
         } catch (_: Exception) {}
-
         val pm = ctx.packageManager
         val probes = listOf(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING),
@@ -268,35 +268,66 @@ object HubOverlay {
         return pkgs
     }
 
-    private fun isMessagingApp(pkg: String, label: String, knownSet: Set<String>): Boolean {
-        if (pkg in knownSet) return true
-        val hayPkg = pkg.lowercase(Locale.ROOT)
-        val hayLbl = label.lowercase(Locale.ROOT)
-        return MESSAGING_KEYWORDS.any { kw -> hayPkg.contains(kw) || hayLbl.contains(kw) }
+    fun detectEmailPackages(ctx: Context): Set<String> {
+        val pkgs = LinkedHashSet<String>(KNOWN_EMAIL_PACKAGES)
+        val pm = ctx.packageManager
+        val probes = listOf(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL),
+            Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+        )
+        for (intent in probes) {
+            try {
+                pm.queryIntentActivities(intent, 0).forEach { ri ->
+                    ri.activityInfo?.packageName?.let { pkgs.add(it) }
+                }
+            } catch (_: Exception) {}
+        }
+        return pkgs
     }
 
-    private fun getInstalledMessagingApps(
-        ctx: Context,
-        allApps: List<AppItem>,
-        knownSet: Set<String>,
-        notifs: List<LiveNotifItem>
-    ): List<AppItem> {
-        val activeMsgPkgs = notifs.filter { it.isMessaging }.map { it.packageName }.toSet()
-        val seenKeys = HashSet<String>()
-        val result = mutableListOf<AppItem>()
-        for (app in allApps) {
-            if (app.packageName == ctx.packageName) continue
-            if (isMessagingApp(app.packageName, app.label, knownSet) || app.packageName in activeMsgPkgs) {
-                val key = "${app.packageName}#${app.userSerial}"
-                if (seenKeys.add(key)) {
-                    result.add(app)
-                }
-            }
+    private fun isEmailApp(pkg: String, label: String, knownEmail: Set<String>): Boolean {
+        if (pkg in knownEmail) return true
+        val hp = pkg.lowercase(Locale.ROOT)
+        val hl = label.lowercase(Locale.ROOT)
+        return EMAIL_KEYWORDS.any { hp.contains(it) || hl.contains(it) }
+    }
+
+    private fun isMessagingApp(pkg: String, label: String, knownMsg: Set<String>): Boolean {
+        if (pkg in knownMsg) return true
+        val hp = pkg.lowercase(Locale.ROOT)
+        val hl = label.lowercase(Locale.ROOT)
+        return MESSAGING_KEYWORDS.any { hp.contains(it) || hl.contains(it) }
+    }
+
+    private fun isSmsOrImNotif(n: LiveNotifItem, emailSet: Set<String>, msgSet: Set<String>): Boolean {
+        if (n.packageName in emailSet) return false
+        return n.isMessaging || n.packageName in msgSet
+    }
+
+    private fun dayHeaderLabel(postTime: Long): String {
+        val nowCal = Calendar.getInstance()
+        val msgCal = Calendar.getInstance().apply { timeInMillis = postTime }
+        val fmt = SimpleDateFormat("EEEE d MMMM yyyy", Locale.getDefault())
+        val raw = fmt.format(Date(postTime))
+        return when {
+            nowCal.get(Calendar.YEAR) == msgCal.get(Calendar.YEAR) &&
+                nowCal.get(Calendar.DAY_OF_YEAR) == msgCal.get(Calendar.DAY_OF_YEAR) -> raw
+            nowCal.get(Calendar.YEAR) == msgCal.get(Calendar.YEAR) &&
+                nowCal.get(Calendar.DAY_OF_YEAR) - msgCal.get(Calendar.DAY_OF_YEAR) == 1 -> "hier · $raw"
+            else -> raw
         }
-        return result.sortedWith(
-            compareByDescending<AppItem> { app -> notifs.count { it.packageName == app.packageName } }
-                .thenBy { app -> AlphabetHelper.normalizeForSearch(app.label) }
-        )
+    }
+
+    private fun formatShortTime(postTime: Long): String {
+        val nowCal = Calendar.getInstance()
+        val msgCal = Calendar.getInstance().apply { timeInMillis = postTime }
+        return if (nowCal.get(Calendar.YEAR) == msgCal.get(Calendar.YEAR) &&
+            nowCal.get(Calendar.DAY_OF_YEAR) == msgCal.get(Calendar.DAY_OF_YEAR)
+        ) {
+            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(postTime))
+        } else {
+            SimpleDateFormat("d/MM", Locale.getDefault()).format(Date(postTime))
+        }
     }
 
     fun renderInto(
@@ -308,277 +339,105 @@ object HubOverlay {
         hasNotifAccess: Boolean,
         onOpenApp: (AppItem) -> Unit,
         onOpenCalendar: () -> Unit,
+        onOpenSettings: () -> Unit,
+        onOpenWeather: () -> Unit,
         animateDirection: Int = 0
     ) {
+        lastRenderCtx = ctx
+        lastRenderContainer = container
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
-        val bordered = !palette.flatUi || palette.isEInkMax
         val strokeW = palette.strokeWidthPx.coerceAtLeast(1)
-
-        // Build base skeleton once if missing, otherwise reuse smoothly
-        val existingRoot = container.getChildAt(0) as? LinearLayout
-        val contentCol: LinearLayout
-        if (existingRoot == null || existingRoot.tag != "hub_v63") {
-            container.removeAllViews()
-            chipViews.clear()
-            msgStripScrollRef = null
-
-            val root = LinearLayout(ctx).apply {
-                tag = "hub_v63"
-                orientation = LinearLayout.VERTICAL
-                setBackgroundColor(Color.TRANSPARENT)
-                setPadding(px(14), px(10), px(14), px(4))
-            }
-
-            // Clean Header (NO "Fermer" button — swipe or dock navigates dynamically!)
-            val header = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(2), px(2), px(2), px(6))
-            }
-            val titleTv = TextView(ctx).apply {
-                text = "HUB"
-                typeface = palette.typefaceBold
-                setTextColor(palette.textPrimary)
-                textSize = 20f * palette.fontScale.coerceAtMost(1.2f)
-                letterSpacing = 0.08f
-                setOnClickListener {
-                    renderInto(ctx, container, palette, allApps, recentApps, hasNotifAccess, onOpenApp, onOpenCalendar, 0)
-                }
-            }
-            header.addView(titleTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
-            val badge = TextView(ctx).apply {
-                tag = "hub_badge"
-                typeface = palette.typefaceBold
-                textSize = 11.5f * palette.fontScale.coerceAtMost(1.1f)
-                setSingleLine(true)
-                maxLines = 1
-                setPadding(px(10), px(5), px(10), px(5))
-                setOnClickListener {
-                    renderInto(ctx, container, palette, allApps, recentApps, hasNotifAccess, onOpenApp, onOpenCalendar, 0)
-                }
-            }
-            countBadgeRef = badge
-            header.addView(badge)
-            headerViewRef = header
-            root.addView(header)
-
-            // Horizontally scrollable filter chips (prevents "Agend / a" line wrap!)
-            val chipScroll = HorizontalScrollView(ctx).apply {
-                isHorizontalScrollBarEnabled = false
-                isFillViewport = false
-                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            }
-            val chipRow = LinearLayout(ctx).apply {
-                tag = "hub_chip_row"
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, px(4), 0, px(8))
-            }
-            FILTER_BASE_LABELS.forEachIndexed { idx, lbl ->
-                val chip = TextView(ctx).apply {
-                    text = lbl
-                    typeface = palette.typefaceBold
-                    textSize = 12f * palette.fontScale.coerceAtMost(1.12f)
-                    setSingleLine(true)
-                    maxLines = 1
-                    ellipsize = null
-                    setPadding(px(12), px(7), px(12), px(7))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { marginEnd = px(6) }
-                    setOnClickListener {
-                        if (activeFilter != idx) {
-                            val dir = if (idx > activeFilter) 1 else -1
-                            activeFilter = idx
-                            selectedMsgPackage = null
-                            renderInto(ctx, container, palette, allApps, recentApps, hasNotifAccess, onOpenApp, onOpenCalendar, dir)
-                        }
-                    }
-                }
-                chipViews.add(chip)
-                chipRow.addView(chip)
-            }
-            chipScroll.addView(chipRow)
-            chipScrollRef = chipScroll
-            root.addView(chipScroll)
-
-            contentCol = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, px(2), 0, px(12))
-            }
-            contentColRef = contentCol
-
-            val scroll = ScrollView(ctx).apply {
-                isFillViewport = true
-                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-                addView(contentCol)
-            }
-            contentScrollRef = scroll
-            root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-
-            container.addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        } else {
-            contentCol = contentColRef ?: return
-            (existingRoot.getChildAt(0) as? LinearLayout)?.let { hdr ->
-                (hdr.getChildAt(0) as? TextView)?.apply {
-                    typeface = palette.typefaceBold
-                    setTextColor(palette.textPrimary)
-                    textSize = 20f * palette.fontScale.coerceAtMost(1.2f)
-                }
-            }
-        }
+        val dividerCol = ColorUtils.setAlphaComponent(palette.border, if (palette.isEInkMax) 255 else 120)
 
         // Gather live data
         val notifs = MediaNotificationListener.getSnapshot()
         val knownMsgPkgs = detectMessagingPackages(ctx)
-        val msgApps = getInstalledMessagingApps(ctx, allApps, knownMsgPkgs, notifs)
-        val msgAppPkgSet = msgApps.map { it.packageName }.toSet()
-        val msgNotifs = notifs.filter { n ->
-            n.isMessaging || n.packageName in msgAppPkgSet || isMessagingApp(n.packageName, n.appLabel, knownMsgPkgs)
-        }
-        val upcomingEvents = CalendarRepository.loadUpcomingEvents(ctx, 12)
-        val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val knownEmailPkgs = detectEmailPackages(ctx)
 
-        // Update header badge (tappable live refresh)
-        countBadgeRef?.apply {
-            val total = notifs.size
-            text = if (total > 0) "$total alerte${if (total > 1) "s" else ""} · ↻" else "Calme · ↻"
-            setTextColor(if (total > 0) palette.accent else palette.textSecondary)
-            typeface = palette.typefaceBold
-            background = GradientDrawable().apply {
-                cornerRadius = 10 * d
-                setColor(palette.surface)
-                if (bordered) setStroke(strokeW, palette.border)
+        val installedMsgApps = allApps
+            .filter { it.packageName != ctx.packageName && isMessagingApp(it.packageName, it.label, knownMsgPkgs) }
+            .distinctBy { "${it.packageName}#${it.userSerial}" }
+        val installedEmailApps = installedMsgApps.filter { isEmailApp(it.packageName, it.label, knownEmailPkgs) }
+        val emailPkgSet = installedEmailApps.map { it.packageName }.toSet()
+        val msgPkgSet = installedMsgApps.map { it.packageName }.toSet()
+
+        val emailNotifs = notifs.filter { it.packageName in emailPkgSet || isEmailApp(it.packageName, it.appLabel, knownEmailPkgs) }
+        val msgNotifs = notifs.filter { isSmsOrImNotif(it, emailPkgSet, msgPkgSet) || it.category == "msg" || it.category == "call" }
+        val appAlertNotifs = notifs.filter { n ->
+            n !in emailNotifs && n !in msgNotifs
+        }
+
+        // Dynamic account list for side drawer (matching 11846.png!)
+        val activeNotifPkgs = notifs.map { it.packageName }.distinct()
+        val drawerAppAccounts = (activeNotifPkgs + installedMsgApps.map { it.packageName })
+            .distinct()
+            .filter { it != ctx.packageName && it !in emailPkgSet }
+            .mapNotNull { pkg ->
+                val app = allApps.firstOrNull { it.packageName == pkg }
+                val unread = MediaNotificationListener.unreadCountForPackage(ctx, pkg)
+                val total = notifs.count { it.packageName == pkg }
+                if (app != null && (total > 0 || pkg in msgPkgSet)) {
+                    Triple(app, unread, total)
+                } else null
+            }
+            .sortedWith(
+                compareByDescending<Triple<AppItem, Int, Int>> { it.second }
+                    .thenByDescending { it.third }
+                    .thenBy { AlphabetHelper.normalizeForSearch(it.first.label) }
+            )
+            .take(18)
+
+        val upcomingEvents = CalendarRepository.loadUpcomingEvents(ctx, 14)
+        val cachedWeather = PrefsManager.loadCachedWeather(ctx)
+
+        val currentTitle = when {
+            activeAccount == ACCT_ALL -> "Centre Hub"
+            activeAccount == ACCT_NOTIFS -> "Notifications"
+            activeAccount == ACCT_MESSAGES -> "Messages"
+            activeAccount == ACCT_EMAIL -> "E-mail"
+            activeAccount == ACCT_WEATHER -> "Météo"
+            activeAccount == ACCT_AGENDA -> "Agenda"
+            activeAccount.startsWith(ACCT_APP_PREFIX) -> {
+                val pkg = activeAccount.removePrefix(ACCT_APP_PREFIX)
+                allApps.firstOrNull { it.packageName == pkg }?.label
+                    ?: notifs.firstOrNull { it.packageName == pkg }?.appLabel
+                    ?: pkg.substringAfterLast('.')
+            }
+            else -> "Centre Hub"
+        }
+
+        val currentFeedItems = when {
+            activeAccount == ACCT_ALL -> notifs
+            activeAccount == ACCT_NOTIFS -> appAlertNotifs
+            activeAccount == ACCT_MESSAGES -> msgNotifs
+            activeAccount == ACCT_EMAIL -> emailNotifs
+            activeAccount.startsWith(ACCT_APP_PREFIX) -> {
+                val pkg = activeAccount.removePrefix(ACCT_APP_PREFIX)
+                notifs.filter { it.packageName == pkg }
+            }
+            else -> emptyList()
+        }
+
+        val filteredItems = if (searchQuery.isBlank()) currentFeedItems else {
+            val q = searchQuery.lowercase(Locale.getDefault())
+            currentFeedItems.filter {
+                it.appLabel.lowercase(Locale.getDefault()).contains(q) ||
+                    it.title.lowercase(Locale.getDefault()).contains(q) ||
+                    it.text.lowercase(Locale.getDefault()).contains(q)
             }
         }
 
-        // Update chip texts (single-line + live counts) & colors
-        val chipLabels = listOf(
-            if (notifs.isNotEmpty()) "Tout (${notifs.size})" else "Tout",
-            if (msgNotifs.isNotEmpty()) "Messages (${msgNotifs.size})" else "Messages",
-            if (recentApps.isNotEmpty()) "Récents (${recentApps.size})" else "Récents",
-            if (upcomingEvents.isNotEmpty()) "Agenda (${upcomingEvents.size})" else "Agenda"
-        )
-        chipViews.forEachIndexed { idx, tv ->
-            val active = idx == activeFilter
-            tv.text = chipLabels.getOrElse(idx) { FILTER_BASE_LABELS[idx] }
-            tv.typeface = palette.typefaceBold
-            tv.textSize = 12f * palette.fontScale.coerceAtMost(1.12f)
-            tv.setTextColor(if (active) palette.accentText else palette.textSecondary)
-            tv.background = GradientDrawable().apply {
-                cornerRadius = 14 * d
-                setColor(if (active) palette.accent else palette.surface)
-                if (!active && bordered) setStroke(strokeW, palette.border)
+        fun iconForPkg(pkg: String): android.graphics.drawable.Drawable? {
+            return allApps.firstOrNull { it.packageName == pkg }?.icon ?: try {
+                ctx.packageManager.getApplicationIcon(pkg)
+            } catch (_: Exception) {
+                null
             }
-        }
-
-        // Keep active chip scrolled into view
-        chipScrollRef?.post {
-            val activeChip = chipViews.getOrNull(activeFilter) ?: return@post
-            val sv = chipScrollRef ?: return@post
-            val targetX = (activeChip.left - px(24)).coerceAtLeast(0)
-            sv.smoothScrollTo(targetX, 0)
-        }
-
-        // Helper builders
-        fun makeCard(
-            title: String,
-            subtitle: String,
-            meta: String,
-            appIcon: android.graphics.drawable.Drawable? = null,
-            badgeCount: Int = 0,
-            highlight: Boolean = false,
-            onClick: () -> Unit
-        ): LinearLayout {
-            return LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(px(12), px(10), px(12), px(10))
-                background = GradientDrawable().apply {
-                    cornerRadius = 12 * d
-                    setColor(palette.surface)
-                    if (highlight) {
-                        setStroke((strokeW + 1).coerceAtLeast(2), palette.accent)
-                    } else if (bordered) {
-                        setStroke(strokeW, palette.border)
-                    }
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = px(8) }
-
-                val topLine = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                }
-                if (appIcon != null) {
-                    topLine.addView(ImageView(ctx).apply {
-                        setImageDrawable(appIcon.constantState?.newDrawable()?.mutate() ?: appIcon)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                    }, LinearLayout.LayoutParams(px(22), px(22)).apply { marginEnd = px(8) })
-                }
-                topLine.addView(TextView(ctx).apply {
-                    text = title
-                    typeface = palette.typefaceBold
-                    setTextColor(palette.textPrimary)
-                    textSize = 14f * palette.fontScale.coerceAtMost(1.15f)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                if (badgeCount > 1) {
-                    topLine.addView(TextView(ctx).apply {
-                        text = "$badgeCount"
-                        typeface = palette.typefaceBold
-                        setTextColor(palette.accentText)
-                        textSize = 10.5f
-                        setPadding(px(6), px(2), px(6), px(2))
-                        background = GradientDrawable().apply {
-                            cornerRadius = 9 * d
-                            setColor(palette.accent)
-                        }
-                    }, LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { marginEnd = px(6) })
-                }
-                if (meta.isNotBlank()) {
-                    topLine.addView(TextView(ctx).apply {
-                        text = meta
-                        typeface = palette.typeface
-                        setTextColor(palette.accent)
-                        textSize = 11f * palette.fontScale.coerceAtMost(1.1f)
-                        setSingleLine(true)
-                    })
-                }
-                addView(topLine)
-                if (subtitle.isNotBlank()) {
-                    addView(TextView(ctx).apply {
-                        text = subtitle
-                        typeface = palette.typeface
-                        setTextColor(palette.textSecondary)
-                        textSize = 12.5f * palette.fontScale.coerceAtMost(1.15f)
-                        maxLines = 3
-                        ellipsize = TextUtils.TruncateAt.END
-                        setPadding(0, px(4), 0, 0)
-                    })
-                }
-                setOnClickListener { onClick() }
-            }
-        }
-
-        fun makeSectionLabel(txt: String): TextView = TextView(ctx).apply {
-            text = txt
-            typeface = palette.typefaceBold
-            setTextColor(palette.accent)
-            textSize = 11f * palette.fontScale.coerceAtMost(1.1f)
-            letterSpacing = 0.06f
-            setPadding(px(2), px(6), px(2), px(6))
         }
 
         fun openNotif(n: LiveNotifItem) {
+            MediaNotificationListener.markRead(ctx, n)
             try {
                 if (n.contentIntent != null) {
                     n.contentIntent.send()
@@ -592,267 +451,759 @@ object HubOverlay {
             }
         }
 
-        fun iconForPkg(pkg: String): android.graphics.drawable.Drawable? {
-            return allApps.firstOrNull { it.packageName == pkg }?.icon ?: try {
-                ctx.packageManager.getApplicationIcon(pkg)
-            } catch (_: Exception) {
-                null
+        fun showComposePicker() {
+            val composeList = installedMsgApps.sortedBy { AlphabetHelper.normalizeForSearch(it.label) }
+            if (composeList.isEmpty()) {
+                try { ctx.startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) {}
+                return
             }
+            val labels = composeList.map { app ->
+                val kind = if (app.packageName in emailPkgSet) "E-mail" else "Message"
+                "${app.label}  ·  $kind"
+            }.toTypedArray()
+            AlertDialog.Builder(ctx)
+                .setTitle("Rédiger avec… (${composeList.size} applis)")
+                .setItems(labels) { _, which ->
+                    onOpenApp(composeList[which])
+                }
+                .setNegativeButton("Annuler", null)
+                .show()
         }
 
-        // Populate body content
-        msgStripScrollRef = null
-        contentCol.removeAllViews()
-
-        if (!hasNotifAccess && (activeFilter == FILTER_ALL || activeFilter == FILTER_MESSAGES)) {
-            contentCol.addView(makeCard(
-                title = "Activer l'accès aux notifications",
-                subtitle = "Indispensable pour centraliser SMS, emails et messageries en direct dans le Hub et les Active Frames.",
-                meta = "Autoriser →",
-                highlight = true
-            ) {
-                try {
-                    ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                } catch (_: Exception) {}
-            })
+        fun showEmailAppsPicker() {
+            if (installedEmailApps.isEmpty()) {
+                showComposePicker()
+                return
+            }
+            val labels = installedEmailApps.map { it.label }.toTypedArray()
+            AlertDialog.Builder(ctx)
+                .setTitle("Applications E-mail (${installedEmailApps.size})")
+                .setItems(labels) { _, which ->
+                    onOpenApp(installedEmailApps[which])
+                }
+                .setNegativeButton("Fermer", null)
+                .show()
         }
 
-        // Messaging apps horizontal quick-launch strip on Messages view
-        if (activeFilter == FILTER_MESSAGES && msgApps.isNotEmpty()) {
-            contentCol.addView(makeSectionLabel("APPLICATIONS DE MESSAGERIE (${msgApps.size}) · appui long = filtrer"))
-            val msgScroll = HorizontalScrollView(ctx).apply {
-                isHorizontalScrollBarEnabled = false
-                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        fun refresh() {
+            renderInto(
+                ctx, container, palette, allApps, recentApps,
+                hasNotifAccess, onOpenApp, onOpenCalendar, onOpenSettings, onOpenWeather, 0
+            )
+        }
+
+        val prevScrollY = feedScrollRef?.scrollY ?: 0
+        container.removeAllViews()
+
+        val rootFrame = FrameLayout(ctx).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+
+        // ============================================================
+        // LAYER 1: MAIN HUB FEED (matching 11845.png!)
+        // ============================================================
+        val mainCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        // Top Bar
+        val topBar = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(16), px(10), px(12), px(10))
+            setBackgroundColor(palette.bg)
+        }
+        val titleBtn = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setOnClickListener { toggleDrawer(palette) }
+        }
+        titleBtn.addView(TextView(ctx).apply {
+            text = currentTitle
+            typeface = palette.typefaceBold
+            setTextColor(palette.textPrimary)
+            textSize = 21f * palette.fontScale.coerceAtMost(1.15f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        titleBtn.addView(TextView(ctx).apply {
+            text = "  ⌄"
+            typeface = palette.typefaceBold
+            setTextColor(palette.textSecondary)
+            textSize = 18f
+        })
+        topBar.addView(titleBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        // Mark-all-read icon (matches right side of 11845.png)
+        topBar.addView(TextView(ctx).apply {
+            text = "≡✓"
+            typeface = palette.typefaceBold
+            setTextColor(palette.textPrimary)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setPadding(px(10), px(6), px(10), px(6))
+            setOnClickListener {
+                if (filteredItems.isNotEmpty()) {
+                    MediaNotificationListener.markAllRead(ctx, filteredItems)
+                }
+                refresh()
             }
-            val msgRow = LinearLayout(ctx).apply {
+        })
+        mainCol.addView(topBar)
+
+        // Crisp accent hairline under top bar (signature BB10 / Ripe look!)
+        mainCol.addView(View(ctx).apply {
+            setBackgroundColor(palette.accent)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(2)))
+
+        // Optional inline search bar
+        if (searchOpen) {
+            val searchRow = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, px(2), 0, px(10))
+                setBackgroundColor(palette.surface)
+                setPadding(px(12), px(4), px(8), px(4))
             }
-            for (app in msgApps) {
-                val unread = notifs.count { it.packageName == app.packageName }
-                val isFiltered = selectedMsgPackage == app.packageName
-                val tile = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    setPadding(px(8), px(8), px(8), px(7))
-                    background = GradientDrawable().apply {
-                        cornerRadius = 12 * d
-                        setColor(if (isFiltered) palette.accent else palette.surface)
-                        if (isFiltered) {
-                            setStroke(strokeW, palette.accent)
-                        } else if (unread > 0) {
-                            setStroke((strokeW + 1).coerceAtLeast(2), palette.accent)
-                        } else if (bordered) {
-                            setStroke(strokeW, palette.border)
-                        }
+            val et = EditText(ctx).apply {
+                hint = "Rechercher dans le Hub…"
+                setText(searchQuery)
+                setSelection(text.length)
+                setTextColor(palette.textPrimary)
+                setHintTextColor(palette.textMuted)
+                setSingleLine(true)
+                background = null
+                textSize = 14f
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        searchQuery = s?.toString().orEmpty()
                     }
-                    layoutParams = LinearLayout.LayoutParams(px(74), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        marginEnd = px(8)
-                    }
-
-                    val iconFrame = FrameLayout(ctx)
-                    iconFrame.addView(ImageView(ctx).apply {
-                        setImageDrawable(app.icon?.constantState?.newDrawable()?.mutate() ?: app.icon)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                    }, FrameLayout.LayoutParams(px(34), px(34), Gravity.CENTER))
-                    if (unread > 0) {
-                        iconFrame.addView(TextView(ctx).apply {
-                            text = if (unread > 9) "9+" else "$unread"
-                            typeface = palette.typefaceBold
-                            textSize = 9.5f
-                            gravity = Gravity.CENTER
-                            setTextColor(if (isFiltered) palette.accent else palette.accentText)
-                            background = GradientDrawable().apply {
-                                cornerRadius = 10 * d
-                                setColor(if (isFiltered) palette.accentText else palette.accent)
-                            }
-                            setPadding(px(4), px(1), px(4), px(1))
-                        }, FrameLayout.LayoutParams(
-                            FrameLayout.LayoutParams.WRAP_CONTENT,
-                            FrameLayout.LayoutParams.WRAP_CONTENT,
-                            Gravity.TOP or Gravity.END
-                        ))
-                    }
-                    addView(iconFrame, LinearLayout.LayoutParams(px(44), px(36)))
-                    addView(TextView(ctx).apply {
-                        text = app.label
-                        typeface = if (unread > 0 || isFiltered) palette.typefaceBold else palette.typeface
-                        setTextColor(if (isFiltered) palette.accentText else palette.textPrimary)
-                        textSize = 10.5f
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                        gravity = Gravity.CENTER
-                        setPadding(0, px(4), 0, 0)
-                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-                    setOnClickListener { onOpenApp(app) }
-                    setOnLongClickListener {
-                        selectedMsgPackage = if (selectedMsgPackage == app.packageName) null else app.packageName
-                        renderInto(ctx, container, palette, allApps, recentApps, hasNotifAccess, onOpenApp, onOpenCalendar, 0)
-                        true
-                    }
-                }
-                msgRow.addView(tile)
-            }
-            msgScroll.addView(msgRow)
-            msgStripScrollRef = msgScroll
-            contentCol.addView(msgScroll)
-
-            selectedMsgPackage?.let { fPkg ->
-                val fLabel = msgApps.firstOrNull { it.packageName == fPkg }?.label ?: fPkg
-                contentCol.addView(TextView(ctx).apply {
-                    text = "Filtre actif : $fLabel · toucher pour tout afficher"
-                    typeface = palette.typefaceBold
-                    setTextColor(palette.accent)
-                    textSize = 11.5f
-                    setPadding(px(4), 0, px(4), px(8))
-                    setOnClickListener {
-                        selectedMsgPackage = null
-                        renderInto(ctx, container, palette, allApps, recentApps, hasNotifAccess, onOpenApp, onOpenCalendar, 0)
+                    override fun afterTextChanged(s: Editable?) {
+                        // Debounce gently or direct re-render body would steal focus; keep manual clear/enter
                     }
                 })
+                setOnEditorActionListener { _, _, _ ->
+                    refresh()
+                    true
+                }
             }
+            searchInputRef = et
+            searchRow.addView(et, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            searchRow.addView(TextView(ctx).apply {
+                text = "OK"
+                typeface = palette.typefaceBold
+                setTextColor(palette.accent)
+                setPadding(px(10), px(6), px(10), px(6))
+                setOnClickListener { refresh() }
+            })
+            searchRow.addView(TextView(ctx).apply {
+                text = "✕"
+                setTextColor(palette.textSecondary)
+                textSize = 15f
+                setPadding(px(10), px(6), px(8), px(6))
+                setOnClickListener {
+                    searchQuery = ""
+                    searchOpen = false
+                    refresh()
+                }
+            })
+            mainCol.addView(searchRow)
+            mainCol.addView(View(ctx).apply { setBackgroundColor(dividerCol) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
         }
 
-        // View-specific body
-        when (activeFilter) {
-            FILTER_ALL -> {
-                if (upcomingEvents.isNotEmpty()) {
-                    val ev = upcomingEvents.first()
-                    contentCol.addView(makeCard(
-                        title = "📅 ${ev.title}",
-                        subtitle = CalendarRepository.formatUpcomingEvent(ev),
-                        meta = "Agenda"
-                    ) { onOpenCalendar() })
-                }
-                if (notifs.isNotEmpty()) {
-                    contentCol.addView(makeSectionLabel("NOTIFICATIONS EN DIRECT"))
-                    for (n in notifs.take(25)) {
-                        val sub = listOf(n.title, n.text).filter { it.isNotBlank() }.joinToString(" — ")
-                        val cnt = notifs.count { it.packageName == n.packageName }
-                        contentCol.addView(makeCard(
-                            title = n.appLabel,
-                            subtitle = sub,
-                            meta = timeFmt.format(Date(n.postTime)),
-                            appIcon = iconForPkg(n.packageName),
-                            badgeCount = cnt
-                        ) { openNotif(n) })
-                    }
-                } else if (hasNotifAccess) {
-                    contentCol.addView(makeCard("Boîte calme", "Aucune notification active pour le moment.", "") {})
-                }
-                if (recentApps.isNotEmpty()) {
-                    contentCol.addView(makeSectionLabel("APPLIS RÉCENTES"))
-                    for (app in recentApps.take(5)) {
-                        val live = MediaNotificationListener.latestForPackage(app.packageName)
-                        val sub = live?.let { listOf(it.title, it.text).filter { s -> s.isNotBlank() }.joinToString(" — ") }
-                            ?: "Ouvrir l'application"
-                        contentCol.addView(makeCard(
-                            title = app.label,
-                            subtitle = sub,
-                            meta = if (live != null) "Actif" else "Récent",
-                            appIcon = app.icon
-                        ) { onOpenApp(app) })
-                    }
+        // Scrollable Feed Area
+        val scroll = ScrollView(ctx).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        val feedCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, px(16))
+        }
+
+        // Notification permission banner if needed
+        if (!hasNotifAccess && activeAccount != ACCT_WEATHER && activeAccount != ACCT_AGENDA) {
+            val permRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(px(16), px(12), px(16), px(12))
+                setBackgroundColor(palette.surface)
+                setOnClickListener {
+                    try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
                 }
             }
+            permRow.addView(TextView(ctx).apply {
+                text = "Activer l’accès aux notifications pour recevoir SMS, e-mails et alertes ici."
+                typeface = palette.typefaceBold
+                setTextColor(palette.textPrimary)
+                textSize = 13f
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            permRow.addView(TextView(ctx).apply {
+                text = "Autoriser →"
+                typeface = palette.typefaceBold
+                setTextColor(palette.accent)
+                textSize = 12.5f
+                setPadding(px(8), 0, 0, 0)
+            })
+            feedCol.addView(permRow)
+            feedCol.addView(View(ctx).apply { setBackgroundColor(palette.accent) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+        }
 
-            FILTER_MESSAGES -> {
-                val filtered = selectedMsgPackage?.let { fPkg ->
-                    msgNotifs.filter { it.packageName == fPkg }
-                } ?: msgNotifs
-
-                contentCol.addView(makeSectionLabel("CONVERSATIONS & EMAILS"))
-                if (filtered.isEmpty()) {
-                    val emptyMsg = if (selectedMsgPackage != null) {
-                        "Aucune notification active pour cette application."
-                    } else if (hasNotifAccess) {
-                        "Aucune notification de messagerie active. Toutes vos applis (${msgApps.size}) sont accessibles juste au-dessus."
-                    } else {
-                        "Activez l'accès aux notifications pour afficher vos messages ici."
-                    }
-                    contentCol.addView(makeCard("Boîte calme", emptyMsg, "") {})
+        when (activeAccount) {
+            ACCT_WEATHER -> {
+                val w = cachedWeather
+                val card = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(px(16), px(18), px(16), px(18))
+                    setOnClickListener { onOpenWeather() }
+                }
+                if (w != null) {
+                    card.addView(TextView(ctx).apply {
+                        text = "${w.city} · ${w.tempC}°C"
+                        typeface = palette.typefaceBold
+                        setTextColor(palette.textPrimary)
+                        textSize = 22f
+                    })
+                    card.addView(TextView(ctx).apply {
+                        text = "Min ${w.minC}°C / Max ${w.maxC}°C · Vent ${w.windKmh} km/h · MàJ ${w.updatedAt}"
+                        typeface = palette.typeface
+                        setTextColor(palette.textSecondary)
+                        textSize = 13.5f
+                        setPadding(0, px(8), 0, 0)
+                    })
                 } else {
-                    for (n in filtered.take(35)) {
-                        val sub = listOf(n.title, n.text).filter { it.isNotBlank() }.joinToString(" — ")
-                        val cnt = msgNotifs.count { it.packageName == n.packageName }
-                        contentCol.addView(makeCard(
-                            title = n.appLabel,
-                            subtitle = sub,
-                            meta = timeFmt.format(Date(n.postTime)),
-                            appIcon = iconForPkg(n.packageName),
-                            badgeCount = cnt
-                        ) { openNotif(n) })
-                    }
+                    card.addView(TextView(ctx).apply {
+                        text = "Météo non chargée. Toucher pour actualiser."
+                        setTextColor(palette.textSecondary)
+                        textSize = 14f
+                    })
                 }
+                feedCol.addView(card)
             }
 
-            FILTER_RECENTS -> {
-                if (recentApps.isEmpty()) {
-                    contentCol.addView(makeCard("Récents", "Aucune application récente enregistrée.", "") {})
-                } else {
-                    contentCol.addView(makeSectionLabel("ACTIVE FRAMES & RÉCENTS"))
-                    for (app in recentApps.take(12)) {
-                        val live = MediaNotificationListener.latestForPackage(app.packageName)
-                        val cnt = MediaNotificationListener.countForPackage(app.packageName)
-                        val sub = live?.let { listOf(it.title, it.text).filter { s -> s.isNotBlank() }.joinToString(" — ") }
-                            ?: "Ouvrir l'application"
-                        contentCol.addView(makeCard(
-                            title = app.label,
-                            subtitle = sub,
-                            meta = if (live != null) "Actif" else "Récent",
-                            appIcon = app.icon,
-                            badgeCount = cnt
-                        ) { onOpenApp(app) })
-                    }
-                }
-            }
-
-            FILTER_AGENDA -> {
+            ACCT_AGENDA -> {
                 if (!CalendarRepository.hasPermission(ctx)) {
-                    contentCol.addView(makeCard(
-                        title = "📅 Autoriser l'accès à l'agenda",
-                        subtitle = "Ouvrez l'agenda ou accordez la permission dans Android pour afficher vos prochains événements.",
-                        meta = "Agenda →"
-                    ) { onOpenCalendar() })
+                    feedCol.addView(TextView(ctx).apply {
+                        text = "Autorisez l’accès à l’agenda pour afficher vos événements sur 14 jours.\nToucher pour ouvrir l’Agenda →"
+                        setTextColor(palette.textSecondary)
+                        textSize = 14f
+                        setPadding(px(16), px(24), px(16), px(16))
+                        setOnClickListener { onOpenCalendar() }
+                    })
                 } else if (upcomingEvents.isEmpty()) {
-                    contentCol.addView(makeCard(
-                        title = "Agenda libre",
-                        subtitle = "Aucun événement à venir dans les 14 prochains jours.",
-                        meta = "Ouvrir →"
-                    ) { onOpenCalendar() })
+                    feedCol.addView(TextView(ctx).apply {
+                        text = "Aucun événement prévu dans les 14 prochains jours."
+                        setTextColor(palette.textSecondary)
+                        textSize = 14f
+                        setPadding(px(16), px(24), px(16), px(16))
+                        setOnClickListener { onOpenCalendar() }
+                    })
                 } else {
-                    contentCol.addView(makeSectionLabel("PROCHAINS ÉVÉNEMENTS (14 JOURS)"))
                     for (ev in upcomingEvents) {
-                        contentCol.addView(makeCard(
-                            title = "📅 ${ev.title}",
-                            subtitle = CalendarRepository.formatUpcomingEvent(ev),
-                            meta = "Agenda"
-                        ) { onOpenCalendar() })
+                        val row = LinearLayout(ctx).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(px(16), px(13), px(16), px(13))
+                            setOnClickListener { onOpenCalendar() }
+                        }
+                        row.addView(TextView(ctx).apply {
+                            text = "📅"
+                            textSize = 24f
+                            gravity = Gravity.CENTER
+                        }, LinearLayout.LayoutParams(px(44), px(44)).apply { marginEnd = px(12) })
+                        val txtCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                        txtCol.addView(TextView(ctx).apply {
+                            text = ev.title
+                            typeface = palette.typefaceBold
+                            setTextColor(palette.textPrimary)
+                            textSize = 15.5f
+                        })
+                        txtCol.addView(TextView(ctx).apply {
+                            text = CalendarRepository.formatUpcomingEvent(ev)
+                            typeface = palette.typeface
+                            setTextColor(palette.textSecondary)
+                            textSize = 13f
+                            setPadding(0, px(2), 0, 0)
+                        })
+                        row.addView(txtCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                        feedCol.addView(row)
+                        feedCol.addView(View(ctx).apply { setBackgroundColor(dividerCol) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+                    }
+                }
+            }
+
+            else -> {
+                if (filteredItems.isEmpty()) {
+                    val emptyText = when {
+                        searchQuery.isNotBlank() -> "Aucun résultat pour « $searchQuery »."
+                        activeAccount == ACCT_EMAIL -> "Aucun e-mail actif.\nApplis e-mail détectées : ${installedEmailApps.size}."
+                        activeAccount == ACCT_MESSAGES -> "Aucun message actif.\nToutes vos messageries (${installedMsgApps.size}) sont accessibles via Rédiger ou le menu ≡."
+                        else -> "Boîte calme — aucune notification active."
+                    }
+                    feedCol.addView(TextView(ctx).apply {
+                        text = emptyText
+                        typeface = palette.typeface
+                        setTextColor(palette.textSecondary)
+                        textSize = 14f
+                        setPadding(px(18), px(28), px(18), px(16))
+                    })
+                    // If Email or Messages account is empty, offer instant shortcuts to installed apps
+                    val quickApps = when (activeAccount) {
+                        ACCT_EMAIL -> installedEmailApps
+                        ACCT_MESSAGES -> installedMsgApps.filter { it.packageName !in emailPkgSet }
+                        else -> emptyList()
+                    }
+                    if (quickApps.isNotEmpty()) {
+                        for (app in quickApps.take(12)) {
+                            val r = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                setPadding(px(16), px(10), px(16), px(10))
+                                setOnClickListener { onOpenApp(app) }
+                            }
+                            r.addView(ImageView(ctx).apply {
+                                setImageDrawable(app.icon?.constantState?.newDrawable()?.mutate() ?: app.icon)
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                            }, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
+                            r.addView(TextView(ctx).apply {
+                                text = app.label
+                                typeface = palette.typefaceBold
+                                setTextColor(palette.textPrimary)
+                                textSize = 15f
+                            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                            r.addView(TextView(ctx).apply {
+                                text = "Ouvrir →"
+                                setTextColor(palette.accent)
+                                textSize = 12f
+                            })
+                            feedCol.addView(r)
+                            feedCol.addView(View(ctx).apply { setBackgroundColor(dividerCol) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+                        }
+                    }
+                } else {
+                    // Date-grouped chronological feed (exact visual grammar of 11845.png!)
+                    var lastDay = ""
+                    for (n in filteredItems.take(80)) {
+                        val dayLbl = dayHeaderLabel(n.postTime)
+                        if (dayLbl != lastDay) {
+                            lastDay = dayLbl
+                            feedCol.addView(TextView(ctx).apply {
+                                text = dayLbl
+                                typeface = palette.typefaceBold
+                                setTextColor(palette.textPrimary)
+                                textSize = 14.5f * palette.fontScale.coerceAtMost(1.1f)
+                                setPadding(px(16), px(12), px(16), px(6))
+                            })
+                            feedCol.addView(View(ctx).apply {
+                                setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, if (palette.isEInkMax) 255 else 150))
+                            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+                        }
+
+                        val unread = !MediaNotificationListener.isRead(ctx, n)
+                        val isExpanded = expandedKeys.contains(n.key)
+                        val displayTitle = if (n.title.isNotBlank()) n.title else n.appLabel
+                        val displayBody = n.text
+                        val canExpand = displayBody.length > 78 || displayBody.contains("\n")
+
+                        val row = LinearLayout(ctx).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.TOP
+                            setPadding(px(14), px(12), px(14), px(10))
+                            setBackgroundColor(Color.TRANSPARENT)
+                            setOnClickListener { openNotif(n) }
+                            setOnLongClickListener {
+                                MediaNotificationListener.markRead(ctx, n)
+                                refresh()
+                                true
+                            }
+                        }
+
+                        // Rounded App Icon
+                        val iconImg = iconForPkg(n.packageName)
+                        val iconFrame = FrameLayout(ctx).apply {
+                            clipToOutline = true
+                            background = GradientDrawable().apply {
+                                cornerRadius = 10 * d
+                                setColor(palette.surface)
+                            }
+                        }
+                        if (iconImg != null) {
+                            iconFrame.addView(ImageView(ctx).apply {
+                                setImageDrawable(iconImg.constantState?.newDrawable()?.mutate() ?: iconImg)
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+                                setMargins(px(3), px(3), px(3), px(3))
+                            })
+                        } else {
+                            iconFrame.addView(TextView(ctx).apply {
+                                text = n.appLabel.take(2).uppercase(Locale.getDefault())
+                                typeface = palette.typefaceBold
+                                setTextColor(palette.textPrimary)
+                                gravity = Gravity.CENTER
+                                textSize = 14f
+                            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                        }
+                        row.addView(iconFrame, LinearLayout.LayoutParams(px(42), px(42)).apply {
+                            marginEnd = px(12)
+                            topMargin = px(2)
+                        })
+
+                        // Center Text Column
+                        val mid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                        mid.addView(TextView(ctx).apply {
+                            text = displayTitle
+                            typeface = if (unread) palette.typefaceBold else palette.typeface
+                            setTextColor(palette.textPrimary)
+                            textSize = 16f * palette.fontScale.coerceAtMost(1.1f)
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                        })
+                        if (displayBody.isNotBlank()) {
+                            mid.addView(TextView(ctx).apply {
+                                text = displayBody
+                                typeface = palette.typeface
+                                setTextColor(if (unread) palette.textPrimary else palette.textSecondary)
+                                textSize = 13.5f * palette.fontScale.coerceAtMost(1.1f)
+                                maxLines = if (isExpanded) 12 else 2
+                                ellipsize = TextUtils.TruncateAt.END
+                                setPadding(0, px(2), 0, 0)
+                            })
+                        }
+                        if (canExpand) {
+                            mid.addView(TextView(ctx).apply {
+                                text = if (isExpanded) "▴ Réduire" else "▾ Développer"
+                                typeface = palette.typefaceBold
+                                setTextColor(palette.textSecondary)
+                                textSize = 12f
+                                setPadding(0, px(6), px(12), px(2))
+                                setOnClickListener {
+                                    if (isExpanded) expandedKeys.remove(n.key) else expandedKeys.add(n.key)
+                                    refresh()
+                                }
+                            })
+                        }
+                        row.addView(mid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+                        // Right Column: timestamp + blue/accent unread dot
+                        val rightCol = LinearLayout(ctx).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.END
+                            setPadding(px(8), px(2), 0, 0)
+                        }
+                        rightCol.addView(TextView(ctx).apply {
+                            text = formatShortTime(n.postTime)
+                            typeface = palette.typeface
+                            setTextColor(if (unread) palette.textPrimary else palette.textMuted)
+                            textSize = 12f
+                            setSingleLine(true)
+                        })
+                        if (unread) {
+                            rightCol.addView(View(ctx).apply {
+                                background = GradientDrawable().apply {
+                                    shape = GradientDrawable.OVAL
+                                    setColor(palette.accent)
+                                }
+                            }, LinearLayout.LayoutParams(px(8), px(8)).apply {
+                                topMargin = px(12)
+                                gravity = Gravity.END
+                            })
+                        }
+                        row.addView(rightCol)
+
+                        feedCol.addView(row)
+                        feedCol.addView(View(ctx).apply {
+                            setBackgroundColor(dividerCol)
+                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)).apply {
+                            marginStart = px(68)
+                        })
                     }
                 }
             }
         }
 
-        // Scroll back to top on view switch + smooth directional slide (disabled on E-Ink Max)
-        if (animateDirection != 0) {
-            contentScrollRef?.scrollTo(0, 0)
-            if (!palette.isEInkMax) {
-                val shift = (if (animateDirection > 0) 1f else -1f) * px(56)
-                contentCol.animate().cancel()
-                contentCol.translationX = shift
-                contentCol.alpha = 0.35f
-                contentCol.animate()
-                    .translationX(0f)
-                    .alpha(1f)
-                    .setDuration(190L)
-                    .setInterpolator(DecelerateInterpolator())
-                    .start()
-            } else {
-                contentCol.translationX = 0f
-                contentCol.alpha = 1f
+        scroll.addView(feedCol)
+        feedScrollRef = scroll
+        if (animateDirection == 0 && prevScrollY > 0) {
+            scroll.post { scroll.scrollTo(0, prevScrollY) }
+        }
+        mainCol.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Bottom Hub Action Bar (≡ | Rédiger | Rechercher | ⋮) matching 11845.png!
+        mainCol.addView(View(ctx).apply {
+            setBackgroundColor(dividerCol)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+
+        val actionBar = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(palette.bg)
+            setPadding(px(6), px(4), px(6), px(4))
+        }
+
+        fun makeActionItem(glyph: String, lbl: String?, isCircleAccent: Boolean = false, onClick: () -> Unit): LinearLayout {
+            return LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(px(6), px(4), px(6), px(4))
+                val tv = TextView(ctx).apply {
+                    text = glyph
+                    typeface = palette.typefaceBold
+                    gravity = Gravity.CENTER
+                    if (isCircleAccent) {
+                        setTextColor(palette.accentText)
+                        textSize = 18f
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(palette.accent)
+                        }
+                    } else {
+                        setTextColor(palette.textPrimary)
+                        textSize = 20f
+                    }
+                }
+                if (isCircleAccent) {
+                    addView(tv, LinearLayout.LayoutParams(px(36), px(36)))
+                } else {
+                    addView(tv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(28)))
+                }
+                if (!lbl.isNullOrBlank()) {
+                    addView(TextView(ctx).apply {
+                        text = lbl
+                        typeface = palette.typeface
+                        setTextColor(palette.textSecondary)
+                        textSize = 10.5f
+                        setSingleLine(true)
+                        setPadding(0, px(2), 0, 0)
+                    })
+                }
+                setOnClickListener { onClick() }
             }
         }
+
+        actionBar.addView(makeActionItem("≡", null) { toggleDrawer(palette) }, LinearLayout.LayoutParams(px(52), LinearLayout.LayoutParams.WRAP_CONTENT))
+        actionBar.addView(makeActionItem("✎", "Rédiger", isCircleAccent = true) { showComposePicker() }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        actionBar.addView(makeActionItem("⌕", "Rechercher") {
+            searchOpen = !searchOpen
+            if (!searchOpen) searchQuery = ""
+            refresh()
+            if (searchOpen) searchInputRef?.post { searchInputRef?.requestFocus() }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        actionBar.addView(makeActionItem("⋮", null) {
+            AlertDialog.Builder(ctx)
+                .setTitle("Actions Hub")
+                .setItems(arrayOf(
+                    "Actualiser le flux",
+                    "Tout marquer comme lu",
+                    "Applis de messagerie (${installedMsgApps.size})",
+                    "Applications E-mail (${installedEmailApps.size})",
+                    "Ouvrir l’Agenda",
+                    "Accès aux notifications"
+                )) { _, which ->
+                    when (which) {
+                        0 -> refresh()
+                        1 -> { MediaNotificationListener.markAllRead(ctx, filteredItems); refresh() }
+                        2 -> showComposePicker()
+                        3 -> showEmailAppsPicker()
+                        4 -> onOpenCalendar()
+                        5 -> try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
+                    }
+                }
+                .setNegativeButton("Fermer", null)
+                .show()
+        }, LinearLayout.LayoutParams(px(46), LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        mainCol.addView(actionBar)
+        rootFrame.addView(mainCol, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        // ============================================================
+        // LAYER 2: SLIDING LEFT SIDE DRAWER (matching 11846.png!)
+        // ============================================================
+        val scrim = View(ctx).apply {
+            setBackgroundColor(Color.parseColor("#66000000"))
+            visibility = if (drawerOpen) View.VISIBLE else View.GONE
+            setOnClickListener { closeDrawer(palette) }
+        }
+        drawerScrimRef = scrim
+        rootFrame.addView(scrim, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        val drawerW = ((ctx.resources.displayMetrics.widthPixels) * 0.78f).toInt().coerceIn(px(230), px(340))
+        val drawerBg = if (palette.isEInkMax) palette.bg else palette.surface
+        val drawerPanel = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(drawerBg)
+            visibility = if (drawerOpen) View.VISIBLE else View.GONE
+        }
+
+        val drawerScroll = ScrollView(ctx).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        val drawerList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+
+        fun addDrawerRow(
+            accountKey: String,
+            glyph: String?,
+            appIcon: android.graphics.drawable.Drawable?,
+            title: String,
+            subtitle: String?,
+            unreadCount: Int,
+            onTap: () -> Unit,
+            onLongTap: (() -> Unit)? = null
+        ) {
+            val active = activeAccount == accountKey
+            val rowBg = if (active) palette.accent else Color.TRANSPARENT
+            val fg = if (active) palette.accentText else palette.textPrimary
+            val subFg = if (active) ColorUtils.setAlphaComponent(palette.accentText, 210) else palette.textSecondary
+
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundColor(rowBg)
+                setPadding(px(10), px(10), px(14), px(10))
+                setOnClickListener { onTap() }
+                if (onLongTap != null) {
+                    setOnLongClickListener { onLongTap(); true }
+                }
+            }
+
+            // Left Icon + unread dot + count underneath (exact signature of 11846.png!)
+            val leftCol = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            val iconHolder = FrameLayout(ctx)
+            if (appIcon != null) {
+                iconHolder.addView(ImageView(ctx).apply {
+                    setImageDrawable(appIcon.constantState?.newDrawable()?.mutate() ?: appIcon)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }, FrameLayout.LayoutParams(px(26), px(26), Gravity.CENTER))
+            } else {
+                iconHolder.addView(TextView(ctx).apply {
+                    text = glyph ?: "•"
+                    setTextColor(fg)
+                    textSize = 20f
+                    gravity = Gravity.CENTER
+                    typeface = palette.typefaceBold
+                }, FrameLayout.LayoutParams(px(30), px(28), Gravity.CENTER))
+            }
+            if (unreadCount > 0) {
+                iconHolder.addView(View(ctx).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (active) palette.accentText else palette.accent)
+                        setStroke(px(1), if (active) palette.accent else drawerBg)
+                    }
+                }, FrameLayout.LayoutParams(px(10), px(10), Gravity.TOP or Gravity.END))
+            }
+            leftCol.addView(iconHolder, LinearLayout.LayoutParams(px(38), px(30)))
+            if (unreadCount > 0) {
+                leftCol.addView(TextView(ctx).apply {
+                    text = "$unreadCount"
+                    typeface = palette.typefaceBold
+                    setTextColor(fg)
+                    textSize = 11.5f
+                    gravity = Gravity.CENTER
+                })
+            }
+            row.addView(leftCol, LinearLayout.LayoutParams(px(48), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(10) })
+
+            val textCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            textCol.addView(TextView(ctx).apply {
+                text = title
+                typeface = palette.typefaceBold
+                setTextColor(fg)
+                textSize = 16.5f * palette.fontScale.coerceAtMost(1.08f)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            if (!subtitle.isNullOrBlank()) {
+                textCol.addView(TextView(ctx).apply {
+                    text = subtitle
+                    typeface = palette.typeface
+                    setTextColor(subFg)
+                    textSize = 12f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+            }
+            row.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            drawerList.addView(row)
+            drawerList.addView(View(ctx).apply {
+                setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, 85))
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+        }
+
+        // Standard Hub Accounts
+        addDrawerRow(ACCT_ALL, "✉", null, "Centre", "Tous les comptes", MediaNotificationListener.unreadCount(ctx, notifs), {
+            activeAccount = ACCT_ALL; closeDrawer(palette); refresh()
+        })
+        addDrawerRow(ACCT_NOTIFS, "🔔", null, "Notifications", "Alertes des apps", MediaNotificationListener.unreadCount(ctx, appAlertNotifs), {
+            activeAccount = ACCT_NOTIFS; closeDrawer(palette); refresh()
+        })
+        addDrawerRow(ACCT_MESSAGES, "💬", null, "Messages", "SMS et discussions (${installedMsgApps.size - installedEmailApps.size})", MediaNotificationListener.unreadCount(ctx, msgNotifs), {
+            activeAccount = ACCT_MESSAGES; closeDrawer(palette); refresh()
+        }, onLongTap = { showComposePicker() })
+
+        // Dynamic rows for EVERY active / installed messaging app
+        for ((app, unread, _) in drawerAppAccounts) {
+            val key = "$ACCT_APP_PREFIX${app.packageName}"
+            addDrawerRow(key, null, app.icon, app.label, null, unread, {
+                activeAccount = key; closeDrawer(palette); refresh()
+            }, onLongTap = { closeDrawer(palette); onOpenApp(app) })
+        }
+
+        // Weather, Agenda, E-mail
+        val weatherSub = cachedWeather?.let { "${it.city} · ${it.tempC}°C" }
+        addDrawerRow(ACCT_WEATHER, "☁", null, "Météo", weatherSub, 0, {
+            activeAccount = ACCT_WEATHER; closeDrawer(palette); refresh()
+        }, onLongTap = { closeDrawer(palette); onOpenWeather() })
+
+        addDrawerRow(ACCT_AGENDA, "📅", null, "Agenda", if (upcomingEvents.isNotEmpty()) "${upcomingEvents.size} à venir" else "Aucun événement", upcomingEvents.size, {
+            activeAccount = ACCT_AGENDA; closeDrawer(palette); refresh()
+        }, onLongTap = { closeDrawer(palette); onOpenCalendar() })
+
+        val emailSub = if (installedEmailApps.isNotEmpty()) "${installedEmailApps.size} appli(s) · appui long" else "Aucune appli mail"
+        addDrawerRow(ACCT_EMAIL, "📧", null, "E-mail", emailSub, MediaNotificationListener.unreadCount(ctx, emailNotifs), {
+            activeAccount = ACCT_EMAIL; closeDrawer(palette); refresh()
+        }, onLongTap = { showEmailAppsPicker() })
+
+        drawerScroll.addView(drawerList)
+        drawerPanel.addView(drawerScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Pinned Paramètres footer inside drawer (matches 11846.png!)
+        drawerPanel.addView(View(ctx).apply { setBackgroundColor(dividerCol) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+        drawerPanel.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(16), px(14), px(16), px(14))
+            setOnClickListener {
+                closeDrawer(palette)
+                onOpenSettings()
+            }
+            addView(TextView(ctx).apply {
+                text = "⚙"
+                setTextColor(palette.textPrimary)
+                textSize = 18f
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(px(30), px(28)).apply { marginEnd = px(12) })
+            addView(TextView(ctx).apply {
+                text = "Paramètres"
+                typeface = palette.typefaceBold
+                setTextColor(palette.textPrimary)
+                textSize = 16f
+            })
+        })
+
+        drawerPanelRef = drawerPanel
+
+        // Right-edge border rendered cleanly inside drawerPanel on its end
+        drawerPanel.background = GradientDrawable().apply {
+            setColor(drawerBg)
+            setStroke(strokeW, dividerCol)
+        }
+
+        rootFrame.addView(drawerPanel, FrameLayout.LayoutParams(drawerW, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START))
+
+        container.addView(rootFrame, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     }
 }

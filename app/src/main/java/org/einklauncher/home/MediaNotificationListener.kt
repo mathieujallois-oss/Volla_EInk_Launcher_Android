@@ -2,11 +2,13 @@ package org.einklauncher.home
 
 import android.app.Notification
 import android.app.PendingIntent
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 
 data class LiveNotifItem(
     val key: String,
@@ -22,16 +24,44 @@ data class LiveNotifItem(
 
 /**
  * Allows MediaSessionManager.getActiveSessions() for the home media bar,
- * and caches live notifications (with messaging detection + live change callback)
- * for the dynamic inline Hub and Active Frames recent previews.
+ * and caches live notifications (with messaging detection, local read state,
+ * and live UI callback) for the Centre Hub and Active Frames.
  */
 class MediaNotificationListener : NotificationListenerService() {
 
     companion object {
-        private const val MAX_CACHED = 100
+        private const val MAX_CACHED = 120
+        private const val PREFS_NAME = "hub_read_state"
+        private const val KEY_READ_IDS = "read_ids"
+
         private val liveNotifs = CopyOnWriteArrayList<LiveNotifItem>()
+        private val readIds = CopyOnWriteArraySet<String>()
+        private var readLoaded = false
         private val mainHandler = Handler(Looper.getMainLooper())
         @Volatile private var changeListener: (() -> Unit)? = null
+
+        private fun readIdFor(item: LiveNotifItem): String = "${item.key}@${item.postTime}"
+
+        private fun ensureReadLoaded(ctx: Context) {
+            if (readLoaded) return
+            readLoaded = true
+            try {
+                val saved = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getStringSet(KEY_READ_IDS, emptySet()) ?: emptySet()
+                readIds.addAll(saved)
+            } catch (_: Exception) {}
+        }
+
+        private fun persistReadIds(ctx: Context) {
+            try {
+                val activeIds = liveNotifs.map { readIdFor(it) }.toSet()
+                readIds.retainAll(activeIds)
+                ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putStringSet(KEY_READ_IDS, HashSet(readIds))
+                    .apply()
+            } catch (_: Exception) {}
+        }
 
         fun setChangeListener(listener: (() -> Unit)?) {
             changeListener = listener
@@ -45,23 +75,62 @@ class MediaNotificationListener : NotificationListenerService() {
         fun getSnapshot(): List<LiveNotifItem> =
             liveNotifs.sortedByDescending { it.postTime }
 
+        fun isRead(ctx: Context, item: LiveNotifItem): Boolean {
+            ensureReadLoaded(ctx)
+            return readIds.contains(readIdFor(item))
+        }
+
+        fun markRead(ctx: Context, item: LiveNotifItem) {
+            ensureReadLoaded(ctx)
+            if (readIds.add(readIdFor(item))) {
+                persistReadIds(ctx)
+                notifyChanged()
+            }
+        }
+
+        fun markAllRead(ctx: Context, items: List<LiveNotifItem> = liveNotifs) {
+            ensureReadLoaded(ctx)
+            var changed = false
+            for (item in items) {
+                if (readIds.add(readIdFor(item))) changed = true
+            }
+            if (changed) {
+                persistReadIds(ctx)
+                notifyChanged()
+            }
+        }
+
+        fun unreadCount(ctx: Context, items: List<LiveNotifItem>): Int {
+            ensureReadLoaded(ctx)
+            return items.count { !readIds.contains(readIdFor(it)) }
+        }
+
+        fun totalUnreadCount(ctx: Context): Int = unreadCount(ctx, liveNotifs)
+
         fun latestForPackage(pkg: String): LiveNotifItem? =
             liveNotifs.filter { it.packageName == pkg }.maxByOrNull { it.postTime }
 
         fun countForPackage(pkg: String): Int =
             liveNotifs.count { it.packageName == pkg }
 
+        fun unreadCountForPackage(ctx: Context, pkg: String): Int {
+            ensureReadLoaded(ctx)
+            return liveNotifs.count { it.packageName == pkg && !readIds.contains(readIdFor(it)) }
+        }
+
         fun totalCount(): Int = liveNotifs.size
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        ensureReadLoaded(applicationContext)
         refreshAll()
         notifyChanged()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
+        ensureReadLoaded(applicationContext)
         val item = toItem(sbn) ?: return
         liveNotifs.removeAll { it.key == item.key }
         liveNotifs.add(0, item)
@@ -108,8 +177,8 @@ class MediaNotificationListener : NotificationListenerService() {
         val plainText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
             ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
-            ?.take(4)
-            ?.joinToString(" · ")
+            ?.take(6)
+            ?.joinToString("\n")
             .orEmpty()
         val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
 

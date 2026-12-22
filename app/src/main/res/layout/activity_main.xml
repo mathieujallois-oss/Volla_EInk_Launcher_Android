@@ -1949,6 +1949,22 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:textSize="14sp" />
 
                     <TextView
+                        android:id="@+id/btnSetFramesPage"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnSetActiveFramesPerm"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
                         android:id="@+id/btnSetKeyboard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -2235,7 +2251,23 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:visibility="gone" />
+
+            <!-- ==================== PAGE 7: ACTIVE FRAMES (APERÇUS EN DIRECT) ==================== -->
+            <FrameLayout
+                android:id="@+id/pageFrames"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
         </FrameLayout>
+
+        <!-- Slim Ripe/BB10 horizontal page indicator strip (Hub • Home • Frames • Apps • ...) -->
+        <LinearLayout
+            android:id="@+id/llPageIndicatorStrip"
+            android:layout_width="match_parent"
+            android:layout_height="22dp"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp" />
 
         <View
             android:id="@+id/bottomDivider"

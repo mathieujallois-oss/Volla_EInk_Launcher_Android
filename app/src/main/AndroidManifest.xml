@@ -104,6 +104,19 @@
                 android:resource="@xml/eink_ime_method" />
         </service>
 
+                <service
+            android:name=".ActiveFrameService"
+            android:exported="true"
+            android:label="Active Frames (aperçus d'écran)"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/active_frame_accessibility" />
+        </service>
+
         <activity android:name=".tarot.MainActivity" android:theme="@style/Theme.Tarot"
             android:screenOrientation="portrait" android:windowSoftInputMode="adjustPan" />
     </application>

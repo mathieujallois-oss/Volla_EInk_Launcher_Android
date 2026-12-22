@@ -1,0 +1,163 @@
+package org.einklauncher.home
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.view.Display
+import android.view.accessibility.AccessibilityEvent
+import android.view.inputmethod.InputMethodManager
+import java.util.concurrent.Executors
+
+/**
+ * Captures periodic local thumbnails of the active foreground app (Android 11+ / API 30+)
+ * using AccessibilityService.takeScreenshot() — no root or Shizuku required.
+ */
+class ActiveFrameService : AccessibilityService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val captureExecutor = Executors.newSingleThreadExecutor()
+
+    @Volatile private var currentPkg: String? = null
+    @Volatile private var captureInFlight = false
+    @Volatile private var lastCaptureMs = 0L
+    private var imePackages: Set<String> = emptySet()
+    private var imeListLoadedAt = 0L
+
+    private val periodicCapture = object : Runnable {
+        override fun run() {
+            val pkg = currentPkg ?: return
+            if (shouldCapturePackage(pkg)) {
+                requestCapture(pkg)
+            }
+            handler.postDelayed(this, REFRESH_INTERVAL_MS)
+        }
+    }
+
+    companion object {
+        private const val FIRST_CAPTURE_DELAY_MS = 650L
+        private const val REFRESH_INTERVAL_MS = 2900L
+        private const val MIN_GAP_MS = 1200L
+
+        private val IGNORED_PACKAGES = setOf(
+            "android",
+            "com.android.systemui",
+            "com.google.android.permissioncontroller",
+            "com.android.permissioncontroller",
+            "com.google.android.packageinstaller",
+            "com.android.packageinstaller"
+        )
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        refreshImeList()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString()?.trim().orEmpty()
+        if (pkg.isEmpty()) return
+
+        // Returning to launcher: stop capturing (keep last screenshot of previous app intact)
+        if (pkg == packageName) {
+            currentPkg = null
+            handler.removeCallbacks(periodicCapture)
+            return
+        }
+
+        if (!shouldCapturePackage(pkg)) return
+
+        val changed = pkg != currentPkg
+        currentPkg = pkg
+        if (changed) {
+            handler.removeCallbacks(periodicCapture)
+            handler.postDelayed(periodicCapture, FIRST_CAPTURE_DELAY_MS)
+        }
+    }
+
+    private fun shouldCapturePackage(pkg: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        if (pkg == packageName || pkg in IGNORED_PACKAGES) return false
+        if (System.currentTimeMillis() - imeListLoadedAt > 60_000L) refreshImeList()
+        if (pkg in imePackages) return false
+        if (pkg.contains("launcher", ignoreCase = true) && pkg == packageName) return false
+
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) return false
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (km != null && km.isKeyguardLocked) return false
+        return true
+    }
+
+    private fun refreshImeList() {
+        imeListLoadedAt = System.currentTimeMillis()
+        imePackages = try {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.enabledInputMethodList?.mapNotNull { it.packageName }?.toSet() ?: emptySet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    private fun requestCapture(targetPkg: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (captureInFlight) return
+        val now = System.currentTimeMillis()
+        if (now - lastCaptureMs < MIN_GAP_MS) return
+
+        captureInFlight = true
+        lastCaptureMs = now
+        try {
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                captureExecutor,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: ScreenshotResult) {
+                        var hwBitmap: Bitmap? = null
+                        var softBitmap: Bitmap? = null
+                        val hwBuf = screenshot.hardwareBuffer
+                        try {
+                            val cs = screenshot.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB)
+                            hwBitmap = Bitmap.wrapHardwareBuffer(hwBuf, cs)
+                            if (hwBitmap != null) {
+                                softBitmap = hwBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                            }
+                            if (softBitmap != null && currentPkg == targetPkg) {
+                                ActiveFrameStore.saveBitmap(applicationContext, targetPkg, softBitmap)
+                            }
+                        } catch (_: Exception) {
+                        } finally {
+                            try { hwBuf.close() } catch (_: Exception) {}
+                            try { softBitmap?.recycle() } catch (_: Exception) {}
+                            try { hwBitmap?.recycle() } catch (_: Exception) {}
+                            captureInFlight = false
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        captureInFlight = false
+                    }
+                }
+            )
+        } catch (_: Exception) {
+            captureInFlight = false
+        }
+    }
+
+    override fun onInterrupt() {
+        handler.removeCallbacks(periodicCapture)
+    }
+
+    override fun onDestroy() {
+        currentPkg = null
+        handler.removeCallbacksAndMessages(null)
+        try { captureExecutor.shutdownNow() } catch (_: Exception) {}
+        super.onDestroy()
+    }
+}

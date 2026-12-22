@@ -1032,4 +1032,10 @@ object PrefsManager {
 
     fun isImeVibrate(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_IME_VIBRATE, true)
     fun setImeVibrate(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_IME_VIBRATE, v).apply()
+
+    // Active Frames Page & Edge Swipe (v6.4)
+    private const val KEY_SHOW_FRAMES_PAGE = "show_frames_page"
+
+    fun isShowFramesPage(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_FRAMES_PAGE, true)
+    fun setShowFramesPage(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_FRAMES_PAGE, v).apply()
 }

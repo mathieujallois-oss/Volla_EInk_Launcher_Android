@@ -20,6 +20,7 @@ import android.graphics.RenderEffect
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Outline
+import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
@@ -104,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         private const val TAB_SETTINGS = 4
         private const val TAB_CONTACTS = 5
         private const val TAB_HUB = 6
+        private const val TAB_FRAMES = 7
 
         private const val APP_FILTER_ALL = 0
         private const val APP_FILTER_FREQ = 1
@@ -133,6 +135,7 @@ class MainActivity : AppCompatActivity() {
     private var activeTab = TAB_SPRINGBOARD
     private var previousTabBeforeContacts = TAB_SPRINGBOARD
     private var previousTabBeforeHub = TAB_SPRINGBOARD
+    private var previousTabBeforeFrames = TAB_SPRINGBOARD
     private var activeAppFilterMode = APP_FILTER_ALL
     private var activeCollSub = COLL_NEWS
     private var activeBooksSub = BOOKS_SUB_EPUB
@@ -329,6 +332,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pageSettings: ScrollView
     private lateinit var pageContacts: View
     private lateinit var pageHub: FrameLayout
+    private lateinit var pageFrames: FrameLayout
+    private lateinit var llPageIndicatorStrip: LinearLayout
 
     // Springboard Views
     private lateinit var tvClock: TextView
@@ -717,11 +722,25 @@ class MainActivity : AppCompatActivity() {
         MediaNotificationListener.setChangeListener {
             if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
                 renderHubPage(animateDir = 0)
+            } else if (activeTab == TAB_FRAMES && ::pageFrames.isInitialized) {
+                renderFramesPage()
+            }
+            if (::llPageIndicatorStrip.isInitialized) updatePageIndicatorStrip()
+        }
+        ActiveFrameStore.setUpdateListener {
+            if (activeTab == TAB_FRAMES && ::pageFrames.isInitialized) {
+                renderFramesPage()
+            } else if (activeTab == TAB_SPRINGBOARD && !PrefsManager.isHomeRecentBubbles(this) && PrefsManager.getRecentStyle(this) == 3) {
+                renderRecentStrip(etSpringboard.text.isBlank())
             }
         }
         if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
             renderHubPage(animateDir = 0)
         }
+        if (activeTab == TAB_FRAMES && ::pageFrames.isInitialized) {
+            renderFramesPage()
+        }
+        applyEdgeGestureExclusion()
         maybeAutoRotateKpopPhoto(isResumeTrigger = true)
         todayStepsCount = PrefsManager.getTodaySteps(this)
         updateStepSensorState()
@@ -943,6 +962,7 @@ class MainActivity : AppCompatActivity() {
         stopGbLoop(saveRam = true)
         gbCore?.releaseAudio()
         MediaNotificationListener.setChangeListener(null)
+        ActiveFrameStore.setUpdateListener(null)
         stopMediaSessionTracking()
         stopTtsPlayback()
         tts?.shutdown()
@@ -967,15 +987,86 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private var hubSwipeStartX = 0f
-    private var hubSwipeStartY = 0f
-    private var hubSwipeStartMs = 0L
-    private var hubSwipeTracking = false
-    private var hubSwipeDraggingOpen = false
-    private var hubInsideSwipeTracking = false
-    private var hubInsideStartX = 0f
-    private var hubInsideStartY = 0f
-    private var hubInsideInHeaderOrRightEdge = false
+    private var edgeSwipeStartX = 0f
+    private var edgeSwipeStartY = 0f
+    private var edgeSwipeStartMs = 0L
+    private var edgeSwipeSide = 0 // -1 = left edge (go left), +1 = right edge (go right)
+    private var edgeSwipeDragging = false
+    private var edgeSwipeCurrentTab = -1
+    private var edgeSwipeTargetTab = -1
+    private var hubDrawerCloseTracking = false
+    private var hubDrawerCloseStartX = 0f
+    private var hubDrawerCloseStartY = 0f
+
+    private fun applyEdgeGestureExclusion() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ::rootContainer.isInitialized) {
+            rootContainer.post {
+                val w = rootContainer.width
+                val h = rootContainer.height
+                if (w > 0 && h > 0) {
+                    val bandH = dp(190).coerceAtMost(h / 2)
+                    val topY = ((h - bandH) * 0.62f).toInt().coerceAtLeast(dp(60))
+                    val edgeW = dp(36)
+                    rootContainer.systemGestureExclusionRects = listOf(
+                        Rect(0, topY, edgeW, (topY + bandH).coerceAtMost(h)),
+                        Rect((w - edgeW).coerceAtLeast(0), topY, w, (topY + bandH).coerceAtMost(h))
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildHorizontalPageSequence(): List<Int> {
+        val seq = mutableListOf<Int>()
+        // Centre Hub sits directly on the far left (exact Ripe / BB10 layout!)
+        if (PrefsManager.isHubSwipeEnabled(this)) {
+            seq.add(TAB_HUB)
+        }
+        val order = PrefsManager.getDockOrder(this)
+        for (key in order) {
+            when (key) {
+                "home" -> {
+                    seq.add(TAB_SPRINGBOARD)
+                    if (PrefsManager.isShowFramesPage(this)) {
+                        seq.add(TAB_FRAMES)
+                    }
+                }
+                "apps" -> seq.add(TAB_APPS)
+                "collections" -> seq.add(TAB_COLLECTIONS)
+                "books" -> seq.add(TAB_BOOKS)
+                "settings" -> seq.add(TAB_SETTINGS)
+            }
+        }
+        if (TAB_SPRINGBOARD !in seq) seq.add(TAB_SPRINGBOARD)
+        if (PrefsManager.isShowFramesPage(this) && TAB_FRAMES !in seq) {
+            val homeIdx = seq.indexOf(TAB_SPRINGBOARD)
+            seq.add((homeIdx + 1).coerceAtMost(seq.size), TAB_FRAMES)
+        }
+        return seq.distinct()
+    }
+
+    private fun pageViewForTab(tab: Int): View = when (tab) {
+        TAB_HUB -> pageHub
+        TAB_SPRINGBOARD -> pageSpringboard
+        TAB_FRAMES -> pageFrames
+        TAB_APPS -> pageApps
+        TAB_COLLECTIONS -> pageCollections
+        TAB_BOOKS -> pageBooks
+        TAB_SETTINGS -> pageSettings
+        else -> pageContacts
+    }
+
+    private fun prepareTabViewContent(tab: Int) {
+        when (tab) {
+            TAB_HUB -> renderHubPage(animateDir = 0)
+            TAB_FRAMES -> renderFramesPage()
+            TAB_SPRINGBOARD -> renderSpringboard()
+            TAB_APPS -> renderAppsList()
+            TAB_COLLECTIONS -> renderCollections()
+            TAB_BOOKS -> renderBooksTab()
+            TAB_SETTINGS -> renderSettingsTexts()
+        }
+    }
 
     private fun renderHubPage(animateDir: Int = 0) {
         if (!::pageHub.isInitialized) return
@@ -990,33 +1081,140 @@ class MainActivity : AppCompatActivity() {
             hasNotifAccess = hasMediaNotificationAccess(),
             onOpenApp = { app -> AppRepository.launchApp(this, app) },
             onOpenCalendar = { openCalendarApp() },
+            onOpenSettings = { showTab(TAB_SETTINGS) },
+            onOpenWeather = { showWeatherDetailDialog() },
             animateDirection = animateDir
         )
     }
 
-    private fun canStartHubOpenSwipeAt(rawX: Float, rawY: Float): Boolean {
-        if (redDotScrim.visibility == View.VISIBLE) return false
-        if (overlayAlphabetGrid.visibility == View.VISIBLE) return false
-        val loc = IntArray(2)
-        val hsRecentsView = findViewById<View?>(R.id.hsRecents)
-        val excluded = listOfNotNull(
-            bottomDockBar,
-            hsRecentsView,
-            homeFavDockContainer,
-            springboardBox,
-            musicShortcutBar,
-            fastScrollApps
-        )
-        for (v in excluded) {
-            if (v.visibility != View.VISIBLE || !v.isShown) continue
-            v.getLocationOnScreen(loc)
-            if (rawX >= loc[0] && rawX <= loc[0] + v.width &&
-                rawY >= loc[1] && rawY <= loc[1] + v.height
-            ) {
-                return false
+    private fun openAppInfo(pkg: String) {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:$pkg")
             }
+            startActivity(intent)
+        } catch (_: Exception) {
+            try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
         }
-        return true
+    }
+
+    private fun renderFramesPage() {
+        if (!::pageFrames.isInitialized) return
+        val apps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 18)
+            .filter { it.uniqueKey() !in hiddenRecents }
+        ActiveFramesPage.renderInto(
+            ctx = this,
+            container = pageFrames,
+            palette = palette,
+            apps = apps,
+            onOpenApp = { app -> AppRepository.launchApp(this, app) },
+            onCloseApp = { app ->
+                hiddenRecents.add(app.uniqueKey())
+                renderFramesPage()
+                updatePageIndicatorStrip()
+            },
+            onClearAll = {
+                apps.forEach { hiddenRecents.add(it.uniqueKey()) }
+                renderFramesPage()
+                updatePageIndicatorStrip()
+            },
+            onOpenAppInfo = { app -> openAppInfo(app.packageName) }
+        )
+    }
+
+    private fun updatePageIndicatorStrip() {
+        if (!::llPageIndicatorStrip.isInitialized) return
+        val inGb = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_GB && gbCore != null
+        val inReader = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && openBookParsed != null
+        if (inGb || inReader) {
+            llPageIndicatorStrip.visibility = View.GONE
+            return
+        }
+        llPageIndicatorStrip.visibility = View.VISIBLE
+        llPageIndicatorStrip.setBackgroundColor(
+            if (PrefsManager.isWallpaperEnabled(this) && !palette.isEInkMax) {
+                ColorUtils.setAlphaComponent(palette.bg, 210)
+            } else {
+                palette.bg
+            }
+        )
+        llPageIndicatorStrip.removeAllViews()
+
+        val seq = buildHorizontalPageSequence()
+        val unreadHub = MediaNotificationListener.totalUnreadCount(this)
+        val activeFramesCount = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 18)
+            .count { it.uniqueKey() !in hiddenRecents }
+        val d = resources.displayMetrics.density
+
+        for (tab in seq) {
+            val selected = tab == activeTab
+            val color = if (selected) palette.accent else palette.textMuted
+            val slot = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(22)).apply {
+                    marginStart = dp(2)
+                    marginEnd = dp(2)
+                }
+                setOnClickListener {
+                    vibrateSoft()
+                    showTab(tab)
+                }
+            }
+            when (tab) {
+                TAB_HUB -> {
+                    slot.addView(TextView(this).apply {
+                        text = "✉"
+                        textSize = 13f
+                        setTextColor(color)
+                        gravity = Gravity.CENTER
+                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                    if (unreadHub > 0) {
+                        slot.addView(View(this).apply {
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(palette.accent)
+                            }
+                        }, FrameLayout.LayoutParams(dp(6), dp(6), Gravity.TOP or Gravity.END).apply {
+                            topMargin = dp(3)
+                            marginEnd = dp(3)
+                        })
+                    }
+                }
+                TAB_SPRINGBOARD -> {
+                    slot.addView(TextView(this).apply {
+                        text = "⌂"
+                        textSize = 14.5f
+                        setTextColor(color)
+                        typeface = palette.typefaceBold
+                        gravity = Gravity.CENTER
+                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                }
+                TAB_FRAMES -> {
+                    slot.addView(TextView(this).apply {
+                        text = activeFramesCount.coerceAtMost(99).toString()
+                        textSize = 10f
+                        typeface = palette.typefaceBold
+                        setTextColor(if (selected) palette.accentText else color)
+                        gravity = Gravity.CENTER
+                        background = GradientDrawable().apply {
+                            cornerRadius = 4 * d
+                            setColor(if (selected) palette.accent else Color.TRANSPARENT)
+                            setStroke(dp(1), color)
+                        }
+                        setPadding(dp(4), 0, dp(4), 0)
+                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(14), Gravity.CENTER))
+                }
+                else -> {
+                    val sz = if (selected) dp(7) else dp(5)
+                    slot.addView(View(this).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(color)
+                        }
+                    }, FrameLayout.LayoutParams(sz, sz, Gravity.CENTER))
+                }
+            }
+            llPageIndicatorStrip.addView(slot)
+        }
     }
 
     private fun isInsideBottomDock(rawX: Float, rawY: Float): Boolean {
@@ -1027,147 +1225,207 @@ class MainActivity : AppCompatActivity() {
             rawY >= loc[1] && rawY <= loc[1] + bottomDockBar.height
     }
 
+    private fun isEdgeSwipeAllowedNow(): Boolean {
+        if (!PrefsManager.isHubSwipeEnabled(this)) return false
+        if (redDotScrim.visibility == View.VISIBLE) return false
+        if (overlayAlphabetGrid.visibility == View.VISIBLE) return false
+        if (activeTab == TAB_BOOKS && (openBookParsed != null || gbPlayerContainer.visibility == View.VISIBLE)) return false
+        return true
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val screenW = (rootContainer.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels).toFloat()
 
-        // 1. Dynamic swipe from HOME -> HUB (live drag-follow from left side)
-        if (PrefsManager.isHubSwipeEnabled(this) && activeTab == TAB_SPRINGBOARD) {
+        // A. Swipe left to close open Hub side drawer
+        if (activeTab == TAB_HUB && HubOverlay.isDrawerOpen()) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    hubSwipeStartX = ev.rawX
-                    hubSwipeStartY = ev.rawY
-                    hubSwipeStartMs = SystemClock.uptimeMillis()
-                    hubSwipeDraggingOpen = false
-                    hubSwipeTracking = ev.rawX <= screenW * 0.52f && canStartHubOpenSwipeAt(ev.rawX, ev.rawY)
+                    hubDrawerCloseStartX = ev.rawX
+                    hubDrawerCloseStartY = ev.rawY
+                    hubDrawerCloseTracking = true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (hubSwipeTracking) {
-                        val dx = ev.rawX - hubSwipeStartX
-                        val dy = kotlin.math.abs(ev.rawY - hubSwipeStartY)
-                        if (!hubSwipeDraggingOpen) {
-                            if (dy > dp(28) && dy > kotlin.math.abs(dx)) {
-                                hubSwipeTracking = false
-                            } else if (dx > dp(26) && dx > dy * 1.45f) {
-                                hubSwipeDraggingOpen = true
-                                clearHoldNavState(hideImmediately = true)
-                                HubOverlay.resetFilterToDefault()
-                                renderHubPage(animateDir = 0)
-                                if (!palette.isEInkMax) {
-                                    pageHub.visibility = View.VISIBLE
-                                    pageHub.translationX = (-screenW + dx).coerceAtMost(0f)
-                                    pageHub.alpha = 1f
-                                    pageSpringboard.translationX = dx * 0.35f
+                    if (hubDrawerCloseTracking) {
+                        val dx = ev.rawX - hubDrawerCloseStartX
+                        val dy = kotlin.math.abs(ev.rawY - hubDrawerCloseStartY)
+                        if (dx < -dp(36) && -dx > dy * 1.3f) {
+                            hubDrawerCloseTracking = false
+                            HubOverlay.closeDrawer(palette)
+                            val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                            super.dispatchTouchEvent(cancel)
+                            cancel.recycle()
+                            return true
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> hubDrawerCloseTracking = false
+            }
+            return super.dispatchTouchEvent(ev)
+        }
+
+        // B. Global Ripe-style EDGE SWIPE NAVIGATION:
+        //    - Left edge -> pull right = go to the page on the LEFT (or open Hub drawer when already on Hub)
+        //    - Right edge -> pull left = go to the page on the RIGHT
+        if (isEdgeSwipeAllowedNow()) {
+            val edgeZone = dp(50).toFloat()
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    edgeSwipeStartX = ev.rawX
+                    edgeSwipeStartY = ev.rawY
+                    edgeSwipeStartMs = SystemClock.uptimeMillis()
+                    edgeSwipeDragging = false
+                    edgeSwipeSide = 0
+                    if (!isInsideBottomDock(ev.rawX, ev.rawY)) {
+                        if (ev.rawX <= edgeZone) edgeSwipeSide = -1
+                        else if (ev.rawX >= screenW - edgeZone) edgeSwipeSide = 1
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (edgeSwipeSide != 0) {
+                        val dx = ev.rawX - edgeSwipeStartX
+                        val dy = kotlin.math.abs(ev.rawY - edgeSwipeStartY)
+                        if (!edgeSwipeDragging) {
+                            if (dy > dp(32) && dy > kotlin.math.abs(dx)) {
+                                edgeSwipeSide = 0
+                            } else if (edgeSwipeSide == -1 && dx > dp(22) && dx > dy * 1.3f) {
+                                // Left edge pulled right
+                                val seq = buildHorizontalPageSequence()
+                                val idx = seq.indexOf(activeTab)
+                                if (activeTab == TAB_HUB) {
+                                    edgeSwipeSide = 0
+                                    clearHoldNavState(hideImmediately = true)
+                                    vibrateSoft()
+                                    HubOverlay.openDrawer(palette)
+                                    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                                    super.dispatchTouchEvent(cancel)
+                                    cancel.recycle()
+                                    return true
+                                } else if (idx > 0) {
+                                    edgeSwipeDragging = true
+                                    edgeSwipeCurrentTab = activeTab
+                                    edgeSwipeTargetTab = seq[idx - 1]
+                                    clearHoldNavState(hideImmediately = true)
+                                    prepareTabViewContent(edgeSwipeTargetTab)
+                                    val incoming = pageViewForTab(edgeSwipeTargetTab)
+                                    val outgoing = pageViewForTab(edgeSwipeCurrentTab)
+                                    if (!palette.isEInkMax) {
+                                        incoming.animate().cancel()
+                                        outgoing.animate().cancel()
+                                        incoming.visibility = View.VISIBLE
+                                        incoming.translationX = (-screenW + dx).coerceAtMost(0f)
+                                        incoming.alpha = 1f
+                                        outgoing.translationX = dx * 0.35f
+                                    }
+                                    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                                    super.dispatchTouchEvent(cancel)
+                                    cancel.recycle()
+                                    return true
+                                } else {
+                                    edgeSwipeSide = 0
                                 }
-                                val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
-                                super.dispatchTouchEvent(cancel)
-                                cancel.recycle()
-                                return true
+                            } else if (edgeSwipeSide == 1 && dx < -dp(22) && -dx > dy * 1.3f) {
+                                // Right edge pulled left
+                                val seq = buildHorizontalPageSequence()
+                                val idx = seq.indexOf(activeTab)
+                                if (idx in 0 until seq.lastIndex) {
+                                    edgeSwipeDragging = true
+                                    edgeSwipeCurrentTab = activeTab
+                                    edgeSwipeTargetTab = seq[idx + 1]
+                                    clearHoldNavState(hideImmediately = true)
+                                    prepareTabViewContent(edgeSwipeTargetTab)
+                                    val incoming = pageViewForTab(edgeSwipeTargetTab)
+                                    val outgoing = pageViewForTab(edgeSwipeCurrentTab)
+                                    if (!palette.isEInkMax) {
+                                        incoming.animate().cancel()
+                                        outgoing.animate().cancel()
+                                        incoming.visibility = View.VISIBLE
+                                        incoming.translationX = (screenW + dx).coerceAtLeast(0f)
+                                        incoming.alpha = 1f
+                                        outgoing.translationX = dx * 0.35f
+                                    }
+                                    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                                    super.dispatchTouchEvent(cancel)
+                                    cancel.recycle()
+                                    return true
+                                } else {
+                                    edgeSwipeSide = 0
+                                }
                             }
                         } else {
                             if (!palette.isEInkMax) {
-                                val clamped = dx.coerceIn(0f, screenW)
-                                pageHub.translationX = -screenW + clamped
-                                pageSpringboard.translationX = clamped * 0.35f
+                                val incoming = pageViewForTab(edgeSwipeTargetTab)
+                                val outgoing = pageViewForTab(edgeSwipeCurrentTab)
+                                if (edgeSwipeSide == -1) {
+                                    val clamped = dx.coerceIn(0f, screenW)
+                                    incoming.translationX = -screenW + clamped
+                                    outgoing.translationX = clamped * 0.35f
+                                } else {
+                                    val clamped = dx.coerceIn(-screenW, 0f)
+                                    incoming.translationX = screenW + clamped
+                                    outgoing.translationX = clamped * 0.35f
+                                }
                             }
                             return true
                         }
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (hubSwipeDraggingOpen) {
-                        val dx = ev.rawX - hubSwipeStartX
-                        val dt = (SystemClock.uptimeMillis() - hubSwipeStartMs).coerceAtLeast(1L)
-                        val velocity = dx / dt
-                        val shouldOpen = ev.actionMasked == MotionEvent.ACTION_UP &&
-                            (dx > screenW * 0.22f || (dx > dp(42) && velocity > 0.35f))
-                        hubSwipeTracking = false
-                        hubSwipeDraggingOpen = false
-                        if (shouldOpen) {
+                    if (edgeSwipeDragging) {
+                        val dx = ev.rawX - edgeSwipeStartX
+                        val absDx = kotlin.math.abs(dx)
+                        val dt = (SystemClock.uptimeMillis() - edgeSwipeStartMs).coerceAtLeast(1L)
+                        val velocity = absDx / dt
+                        val rightDir = (edgeSwipeSide == -1 && dx > 0f) || (edgeSwipeSide == 1 && dx < 0f)
+                        val shouldCommit = ev.actionMasked == MotionEvent.ACTION_UP && rightDir &&
+                            (absDx > screenW * 0.20f || (absDx > dp(38) && velocity > 0.32f))
+                        val side = edgeSwipeSide
+                        val fromTab = edgeSwipeCurrentTab
+                        val toTab = edgeSwipeTargetTab
+                        edgeSwipeSide = 0
+                        edgeSwipeDragging = false
+                        edgeSwipeCurrentTab = -1
+                        edgeSwipeTargetTab = -1
+
+                        val incoming = pageViewForTab(toTab)
+                        val outgoing = pageViewForTab(fromTab)
+                        if (shouldCommit) {
                             vibrateSoft()
                             if (palette.isEInkMax) {
-                                showTab(TAB_HUB)
+                                incoming.translationX = 0f
+                                outgoing.translationX = 0f
+                                showTab(toTab)
                             } else {
-                                pageHub.animate().translationX(0f).setDuration(180L).setInterpolator(DecelerateInterpolator())
+                                val outEnd = if (side == -1) screenW * 0.35f else -screenW * 0.35f
+                                incoming.animate().translationX(0f).setDuration(180L).setInterpolator(DecelerateInterpolator())
                                     .withEndAction {
-                                        pageSpringboard.translationX = 0f
-                                        previousTabBeforeHub = TAB_SPRINGBOARD
-                                        activeTab = TAB_HUB
-                                        pageSpringboard.visibility = View.GONE
-                                        updateTabStyles()
-                                        applyCutoutAwareLayout()
+                                        outgoing.translationX = 0f
+                                        incoming.translationX = 0f
+                                        showTab(toTab)
                                     }.start()
-                                pageSpringboard.animate().translationX(screenW * 0.35f).setDuration(180L).start()
+                                outgoing.animate().translationX(outEnd).setDuration(180L).start()
                             }
                         } else {
                             if (palette.isEInkMax) {
-                                pageHub.visibility = View.GONE
-                                pageHub.translationX = 0f
-                                pageSpringboard.translationX = 0f
+                                incoming.visibility = View.GONE
+                                incoming.translationX = 0f
+                                outgoing.translationX = 0f
                             } else {
-                                pageHub.animate().translationX(-screenW).setDuration(160L).setInterpolator(DecelerateInterpolator())
+                                val inCancelEnd = if (side == -1) -screenW else screenW
+                                incoming.animate().translationX(inCancelEnd).setDuration(160L).setInterpolator(DecelerateInterpolator())
                                     .withEndAction {
-                                        pageHub.visibility = View.GONE
-                                        pageHub.translationX = 0f
+                                        incoming.visibility = View.GONE
+                                        incoming.translationX = 0f
                                     }.start()
-                                pageSpringboard.animate().translationX(0f).setDuration(160L).start()
+                                outgoing.animate().translationX(0f).setDuration(160L).start()
                             }
                         }
                         return true
                     }
-                    hubSwipeTracking = false
+                    edgeSwipeSide = 0
                 }
             }
         }
 
-        // 2. Dynamic swipe inside HUB (switch between Tout / Messages / Récents / Agenda or slide back to Accueil!)
-        if (activeTab == TAB_HUB && redDotScrim.visibility != View.VISIBLE && overlayAlphabetGrid.visibility != View.VISIBLE) {
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    hubInsideStartX = ev.rawX
-                    hubInsideStartY = ev.rawY
-                    hubInsideInHeaderOrRightEdge = HubOverlay.isTouchInHeader(ev.rawX, ev.rawY) || ev.rawX >= screenW - dp(42)
-                    hubInsideSwipeTracking = !isInsideBottomDock(ev.rawX, ev.rawY) &&
-                        !HubOverlay.isTouchInHorizontalStrip(ev.rawX, ev.rawY)
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (hubInsideSwipeTracking) {
-                        val dx = ev.rawX - hubInsideStartX
-                        val dy = kotlin.math.abs(ev.rawY - hubInsideStartY)
-                        if (dy > dp(28) && dy > kotlin.math.abs(dx)) {
-                            hubInsideSwipeTracking = false
-                        } else if (kotlin.math.abs(dx) > dp(52) && kotlin.math.abs(dx) > dy * 1.45f) {
-                            hubInsideSwipeTracking = false
-                            clearHoldNavState(hideImmediately = true)
-                            vibrateSoft()
-                            val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
-                            super.dispatchTouchEvent(cancel)
-                            cancel.recycle()
-                            if (hubInsideInHeaderOrRightEdge && dx < 0f) {
-                                showTab(previousTabBeforeHub)
-                            } else {
-                                val delta = if (dx < 0f) 1 else -1
-                                val visible = visibleApps()
-                                val recents = AppRepository.getRecentlyOpenedApps(this, visible, 12)
-                                HubOverlay.stepFilter(
-                                    ctx = this,
-                                    container = pageHub,
-                                    delta = delta,
-                                    palette = palette,
-                                    allApps = visible,
-                                    recentApps = recents,
-                                    hasNotifAccess = hasMediaNotificationAccess(),
-                                    onOpenApp = { app -> AppRepository.launchApp(this, app) },
-                                    onOpenCalendar = { openCalendarApp() },
-                                    onExitToHome = { showTab(previousTabBeforeHub) }
-                                )
-                            }
-                            return true
-                        }
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> hubInsideSwipeTracking = false
-            }
-        }
         if (!PrefsManager.isHoldPageNavEnabled(this)) {
             if (::tvHoldNavToast.isInitialized && tvHoldNavToast.visibility == View.VISIBLE) {
                 tvHoldNavToast.visibility = View.GONE
@@ -1246,7 +1504,10 @@ class MainActivity : AppCompatActivity() {
         val order = PrefsManager.getDockOrder(this)
         for (key in order) {
             when (key) {
-                "home" -> cycle.add(TAB_SPRINGBOARD to "Accueil")
+                "home" -> {
+                    cycle.add(TAB_SPRINGBOARD to "Accueil")
+                    if (PrefsManager.isShowFramesPage(this)) cycle.add(TAB_FRAMES to "Active Frames")
+                }
                 "apps" -> cycle.add(TAB_APPS to "Applications")
                 "collections" -> cycle.add(TAB_COLLECTIONS to "Actualités · Sport · Notes")
                 "books" -> cycle.add(TAB_BOOKS to "Livres · Jeux · Tarot")
@@ -1687,6 +1948,8 @@ class MainActivity : AppCompatActivity() {
         pageSettings = findViewById(R.id.pageSettings)
         pageContacts = findViewById(R.id.pageContacts)
         pageHub = findViewById(R.id.pageHub)
+        pageFrames = findViewById(R.id.pageFrames)
+        llPageIndicatorStrip = findViewById(R.id.llPageIndicatorStrip)
 
         tvClock = findViewById(R.id.tvClock)
         tvDate = findViewById(R.id.tvDate)
@@ -1980,6 +2243,7 @@ class MainActivity : AppCompatActivity() {
                 renderCollections()
                 if (activeTab == TAB_CONTACTS) renderContactsList()
         if (activeTab == TAB_HUB) renderHubPage(animateDir = 0)
+        if (activeTab == TAB_FRAMES) renderFramesPage()
                 renderBooksTab()
         if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
                 updateMusicShortcutLabel()
@@ -2094,21 +2358,22 @@ class MainActivity : AppCompatActivity() {
             mainHandler.removeCallbacks(hideHoldToastRunnable)
             tvHoldNavToast.visibility = View.GONE
         }
-        val prevTab = activeTab
-        if (tab != TAB_CONTACTS && tab != TAB_HUB) {
+        if (tab != TAB_CONTACTS && tab != TAB_HUB && tab != TAB_FRAMES) {
             previousTabBeforeContacts = tab
         }
         if (tab != TAB_HUB && tab != TAB_CONTACTS) {
             previousTabBeforeHub = tab
         }
+        if (tab != TAB_FRAMES && tab != TAB_CONTACTS) {
+            previousTabBeforeFrames = tab
+        }
         activeTab = tab
 
-        pageSpringboard.animate().cancel()
-        pageHub.animate().cancel()
-        pageSpringboard.translationX = 0f
-        pageSpringboard.alpha = 1f
-        pageHub.translationX = 0f
-        pageHub.alpha = 1f
+        for (pv in listOf(pageSpringboard, pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub, pageFrames)) {
+            pv.animate().cancel()
+            pv.translationX = 0f
+            pv.alpha = 1f
+        }
 
         pageSpringboard.visibility = if (tab == TAB_SPRINGBOARD) View.VISIBLE else View.GONE
         pageApps.visibility = if (tab == TAB_APPS) View.VISIBLE else View.GONE
@@ -2117,18 +2382,7 @@ class MainActivity : AppCompatActivity() {
         pageSettings.visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
         pageContacts.visibility = if (tab == TAB_CONTACTS) View.VISIBLE else View.GONE
         pageHub.visibility = if (tab == TAB_HUB) View.VISIBLE else View.GONE
-
-        if (tab == TAB_HUB && prevTab != TAB_HUB && !palette.isEInkMax) {
-            val w = (rootContainer.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels).toFloat()
-            pageHub.translationX = -w * 0.25f
-            pageHub.alpha = 0.7f
-            pageHub.animate().translationX(0f).alpha(1f).setDuration(210L).setInterpolator(DecelerateInterpolator()).start()
-        } else if (prevTab == TAB_HUB && tab == TAB_SPRINGBOARD && !palette.isEInkMax) {
-            val w = (rootContainer.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels).toFloat()
-            pageSpringboard.translationX = w * 0.18f
-            pageSpringboard.alpha = 0.8f
-            pageSpringboard.animate().translationX(0f).alpha(1f).setDuration(200L).setInterpolator(DecelerateInterpolator()).start()
-        }
+        pageFrames.visibility = if (tab == TAB_FRAMES) View.VISIBLE else View.GONE
 
         if (tab != TAB_BOOKS) {
             flushReadingSessionDelta()
@@ -2152,6 +2406,7 @@ class MainActivity : AppCompatActivity() {
             TAB_SETTINGS -> renderSettingsTexts()
             TAB_CONTACTS -> openContactsListInternal()
             TAB_HUB -> renderHubPage(animateDir = 0)
+            TAB_FRAMES -> renderFramesPage()
         }
         updateTabStyles()
         updateReaderChromeVisibility()
@@ -2219,6 +2474,7 @@ class MainActivity : AppCompatActivity() {
             tvEInkSwitch.setTextColor(einkColor)
             tvEInkSwitch.typeface = palette.typefaceBold
         }
+        updatePageIndicatorStrip()
     }
 
     private fun setupBackHandler() {
@@ -2229,7 +2485,9 @@ class MainActivity : AppCompatActivity() {
                     overlayAlphabetGrid.visibility == View.VISIBLE -> overlayAlphabetGrid.visibility = View.GONE
                     activeTab == TAB_BOOKS && gbPlayerContainer.visibility == View.VISIBLE -> closeGbPlayer()
                     activeTab == TAB_BOOKS && bookReaderContainer.visibility == View.VISIBLE -> closeBookReader()
+                    activeTab == TAB_HUB && HubOverlay.isDrawerOpen() -> HubOverlay.closeDrawer(palette)
                     activeTab == TAB_HUB -> showTab(previousTabBeforeHub)
+                    activeTab == TAB_FRAMES -> showTab(previousTabBeforeFrames)
                     activeTab == TAB_CONTACTS -> showTab(previousTabBeforeContacts)
                     activeTab != TAB_SPRINGBOARD -> showTab(TAB_SPRINGBOARD)
                     etSpringboard.text.isNotEmpty() -> etSpringboard.setText("")
@@ -3974,6 +4232,7 @@ class MainActivity : AppCompatActivity() {
             readerToolbarPanel.visibility = View.GONE
             bottomDockBar.visibility = View.GONE
             bottomDivider.visibility = View.GONE
+            if (::llPageIndicatorStrip.isInitialized) llPageIndicatorStrip.visibility = View.GONE
             return
         }
         val inReader = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && openBookParsed != null
@@ -3981,12 +4240,14 @@ class MainActivity : AppCompatActivity() {
             readerToolbarPanel.visibility = View.GONE
             bottomDockBar.visibility = View.VISIBLE
             bottomDivider.visibility = View.VISIBLE
+            if (::llPageIndicatorStrip.isInitialized) llPageIndicatorStrip.visibility = View.VISIBLE
             return
         }
         val showControls = readerChromeVisible || ttsPlaying
         readerToolbarPanel.visibility = if (showControls) View.VISIBLE else View.GONE
         bottomDockBar.visibility = if (readerChromeVisible) View.VISIBLE else View.GONE
         bottomDivider.visibility = if (readerChromeVisible) View.VISIBLE else View.GONE
+        if (::llPageIndicatorStrip.isInitialized) llPageIndicatorStrip.visibility = View.GONE
 
         // Extra bottom & side safe padding when full-screen footer sits directly at the screen's rounded bottom corners
         if (readerChromeVisible) {
@@ -5189,6 +5450,8 @@ class MainActivity : AppCompatActivity() {
     private fun openRedDotMenu() {
         // Pure text only — no icons or symbols, v2 hold-drag-release style
         val items = mutableListOf<QuickMenuAction>()
+        items.add(QuickMenuAction("Centre Hub") { showTab(TAB_HUB) })
+        items.add(QuickMenuAction("Active Frames") { showTab(TAB_FRAMES) })
         items.add(QuickMenuAction("Applications récentes") { showRecentCards() })
         items.add(QuickMenuAction("Contacts") { showTab(TAB_CONTACTS) })
         items.add(QuickMenuAction("Téléphone") {
@@ -5476,7 +5739,16 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.btnSetHubSwipe).setOnClickListener {
             PrefsManager.setHubSwipeEnabled(this, !PrefsManager.isHubSwipeEnabled(this))
+            updatePageIndicatorStrip()
             renderSettingsTexts()
+        }
+        findViewById<TextView>(R.id.btnSetFramesPage).setOnClickListener {
+            PrefsManager.setShowFramesPage(this, !PrefsManager.isShowFramesPage(this))
+            updatePageIndicatorStrip()
+            renderSettingsTexts()
+        }
+        findViewById<TextView>(R.id.btnSetActiveFramesPerm).setOnClickListener {
+            ActiveFrameStore.openAccessibilitySettings(this)
         }
         findViewById<TextView>(R.id.btnSetKeyboard).setOnClickListener { showKeyboardOptionsDialog() }
         findViewById<TextView>(R.id.btnSetBubbleSpeed).setOnClickListener {
@@ -6362,7 +6634,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnSetRecentStyle).text =
             "Style des cartes récentes : ${RecentStrip.STYLES[PrefsManager.getRecentStyle(this).coerceIn(0, RecentStrip.STYLES.lastIndex)]}"
         findViewById<TextView>(R.id.btnSetHubSwipe).text =
-            "Hub dynamique au swipe : ${if (PrefsManager.isHubSwipeEnabled(this)) "Activé" else "Désactivé"}"
+            "Swipe bords gauche/droit (Hub & pages) : ${if (PrefsManager.isHubSwipeEnabled(this)) "Activé" else "Désactivé"}"
+        findViewById<TextView>(R.id.btnSetFramesPage).text =
+            "Page Active Frames (grille d'aperçus) : ${if (PrefsManager.isShowFramesPage(this)) "Affichée" else "Masquée"}"
+        findViewById<TextView>(R.id.btnSetActiveFramesPerm).text =
+            "Aperçus d'écran réels (Accessibilité) : ${if (ActiveFrameStore.isServiceEnabled(this)) "Autorisé ✓" else "Activer"}"
         findViewById<TextView>(R.id.btnSetKeyboard).text =
             "Clavier intégré (thème adaptatif) : ${PrefsManager.IME_LAYOUT_LABELS[PrefsManager.getImeLayout(this)]} · ${PrefsManager.IME_HEIGHT_LABELS[PrefsManager.getImeHeight(this)]}"
         findViewById<TextView>(R.id.btnSetBubbleSpeed).text =
@@ -6645,7 +6921,7 @@ class MainActivity : AppCompatActivity() {
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim, btnSetKpopPhotos,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
-            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, findViewById(R.id.btnSetRecentStyle), findViewById(R.id.btnSetHubSwipe), findViewById(R.id.btnSetKeyboard), findViewById(R.id.btnSetBubbleSpeed), findViewById(R.id.btnSetBubbleSize), btnSetHomeFavDock,
+            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, findViewById(R.id.btnSetRecentStyle), findViewById(R.id.btnSetHubSwipe), findViewById(R.id.btnSetFramesPage), findViewById(R.id.btnSetActiveFramesPerm), findViewById(R.id.btnSetKeyboard), findViewById(R.id.btnSetBubbleSpeed), findViewById(R.id.btnSetBubbleSize), btnSetHomeFavDock,
             btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac, findViewById(R.id.btnSetTtsEngine),
             btnSetShowWisdom, btnSetShowFitness, btnSetSearchEngine, btnSetRssFeeds,
             btnSetDefaultHome, btnOpenUsagePerm, btnOpenNotifPerm, btnOpenDisplaySettings,
