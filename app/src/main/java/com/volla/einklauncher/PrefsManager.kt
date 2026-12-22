@@ -236,6 +236,9 @@ object PrefsManager {
     private const val KEY_EPUB_PARA_MODE = "epub_reader_para_mode"
     private const val KEY_EPUB_MARGIN = "epub_reader_margin_idx"
     private const val KEY_BOOKS = "epub_library_v1"
+    private const val KEY_GB_ROMS = "gb_roms_v1"
+    private const val KEY_GB_PALETTE = "gb_palette_idx"
+    private const val KEY_GB_MUTED = "gb_sound_muted"
     private const val KEY_TTS_RATE = "tts_rate"
     private const val KEY_TTS_VOICE = "tts_voice"
 
@@ -647,6 +650,45 @@ object PrefsManager {
             })
         }
         prefs(ctx).edit().putString(KEY_BOOKS, arr.toString()).apply()
+    }
+
+    fun getGbPaletteIdx(ctx: Context): Int = prefs(ctx).getInt(KEY_GB_PALETTE, GameBoyCore.PAL_DMG_GREEN).coerceIn(0, GameBoyCore.PAL_LABELS.lastIndex)
+    fun setGbPaletteIdx(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_GB_PALETTE, idx.coerceIn(0, GameBoyCore.PAL_LABELS.lastIndex)).apply()
+
+    fun isGbMuted(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_GB_MUTED, false)
+    fun setGbMuted(ctx: Context, muted: Boolean) = prefs(ctx).edit().putBoolean(KEY_GB_MUTED, muted).apply()
+
+    fun loadGbRoms(ctx: Context): MutableList<GbRomMeta> {
+        val raw = prefs(ctx).getString(KEY_GB_ROMS, null) ?: return mutableListOf()
+        val list = mutableListOf<GbRomMeta>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                list.add(
+                    GbRomMeta(
+                        id = o.optString("id"),
+                        title = o.optString("title"),
+                        fileName = o.optString("fileName"),
+                        isCgb = o.optBoolean("isCgb", false)
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
+    fun saveGbRoms(ctx: Context, roms: List<GbRomMeta>) {
+        val arr = JSONArray()
+        for (r in roms) {
+            arr.put(JSONObject().apply {
+                put("id", r.id)
+                put("title", r.title)
+                put("fileName", r.fileName)
+                put("isCgb", r.isCgb)
+            })
+        }
+        prefs(ctx).edit().putString(KEY_GB_ROMS, arr.toString()).apply()
     }
 
     fun loadNotes(ctx: Context): MutableList<NoteItem> {

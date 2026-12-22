@@ -908,6 +908,343 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:text="+ Importer un livre EPUB"
                         android:textSize="14sp"
                         android:textStyle="bold" />
+
+                    <!-- Sub-tabs: Livres | Game Boy -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/subBooksFromBooks"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="7dp"
+                            android:text="Livres"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/subGbFromBooks"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="7dp"
+                            android:text="Game Boy"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Game Boy / GBC ROM Library -->
+                <LinearLayout
+                    android:id="@+id/gbLibraryContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="14dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="8dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tvGbHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:letterSpacing="0.06"
+                        android:text="CONSOLE GAME BOY &amp; COLOR"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvGbEmpty"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:padding="24dp"
+                        android:text="Aucun jeu Game Boy importé.
+Appuyez sur « + Importer une ROM (.gb / .gbc) » en bas pour ajouter vos jeux locaux (sauvegardes .sav et Save State automatiques, manettes Bluetooth prises en charge)."
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvGbLibrary"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:clipToPadding="false"
+                        android:paddingBottom="6dp" />
+
+                    <TextView
+                        android:id="@+id/btnImportGbRom"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:paddingVertical="12dp"
+                        android:text="+ Importer une ROM (.gb / .gbc)"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <!-- Sub-tabs: Livres | Game Boy -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/subBooksFromGb"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="7dp"
+                            android:text="Livres"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/subGbFromGb"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="12dp"
+                            android:paddingVertical="7dp"
+                            android:text="Game Boy"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Game Boy / GBC Fullscreen Emulator Player -->
+                <LinearLayout
+                    android:id="@+id/gbPlayerContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="10dp"
+                    android:visibility="gone">
+
+                    <!-- Cutout-Aware Top Bar -->
+                    <LinearLayout
+                        android:id="@+id/gbCutoutTopBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingBottom="4dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_vertical|start"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btnGbBack"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingHorizontal="6dp"
+                                android:paddingVertical="4dp"
+                                android:text="←"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvGbTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="4dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:singleLine="true"
+                                android:text="GAME BOY"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <View
+                            android:id="@+id/gbCutoutSpacer"
+                            android:layout_width="38dp"
+                            android:layout_height="1dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_vertical|end"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvGbClock"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:maxLines="1"
+                                android:singleLine="true"
+                                android:text="10:54 · 95%"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Crisp Pixel-Perfect Game Boy Display -->
+                    <com.volla.einklauncher.GameBoyScreenView
+                        android:id="@+id/gbScreenView"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_marginHorizontal="10dp"
+                        android:layout_marginVertical="6dp"
+                        android:layout_weight="1.15" />
+
+                    <!-- Compact Quick Actions Bar -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="10dp"
+                        android:layout_marginBottom="8dp"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btnGbSaveState"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="Save"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGbLoadState"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="Load"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGbPalette"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1.25"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:text="DMG Vert"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGbMute"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="0.9"
+                            android:gravity="center"
+                            android:text="Son"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGbReset"
+                            android:layout_width="38dp"
+                            android:layout_height="34dp"
+                            android:gravity="center"
+                            android:text="↺"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Ergonomic Thumb-Zone Gamepad -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="0.85"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp">
+
+                        <com.volla.einklauncher.GameBoyDpadView
+                            android:id="@+id/gbDpadView"
+                            android:layout_width="148dp"
+                            android:layout_height="148dp" />
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <FrameLayout
+                            android:layout_width="148dp"
+                            android:layout_height="120dp">
+
+                            <TextView
+                                android:id="@+id/btnGbB"
+                                android:layout_width="62dp"
+                                android:layout_height="62dp"
+                                android:layout_gravity="bottom|start"
+                                android:layout_marginStart="4dp"
+                                android:layout_marginBottom="6dp"
+                                android:gravity="center"
+                                android:text="B"
+                                android:textSize="20sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btnGbA"
+                                android:layout_width="62dp"
+                                android:layout_height="62dp"
+                                android:layout_gravity="top|end"
+                                android:layout_marginTop="6dp"
+                                android:layout_marginEnd="4dp"
+                                android:gravity="center"
+                                android:text="A"
+                                android:textSize="20sp"
+                                android:textStyle="bold" />
+                        </FrameLayout>
+                    </LinearLayout>
+
+                    <!-- SELECT / START Pills -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btnGbSelect"
+                            android:layout_width="88dp"
+                            android:layout_height="34dp"
+                            android:layout_marginEnd="18dp"
+                            android:gravity="center"
+                            android:letterSpacing="0.06"
+                            android:text="SELECT"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnGbStart"
+                            android:layout_width="88dp"
+                            android:layout_height="34dp"
+                            android:gravity="center"
+                            android:letterSpacing="0.06"
+                            android:text="START"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- Book Reader (CrossPoint Xteink X4 Style: Full-Page Typography, 3 Tap Zones, Thin Progress Footer) -->

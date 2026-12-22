@@ -108,6 +108,8 @@ class MainActivity : AppCompatActivity() {
         private const val COLL_NOTES = 0
         private const val COLL_NEWS = 1
         private const val COLL_SPORTS = 2
+        private const val BOOKS_SUB_EPUB = 0
+        private const val BOOKS_SUB_GB = 1
 
         private const val REQ_CONTACTS = 1001
         private const val REQ_CALENDAR = 1002
@@ -125,6 +127,7 @@ class MainActivity : AppCompatActivity() {
     private var previousTabBeforeContacts = TAB_SPRINGBOARD
     private var activeAppFilterMode = APP_FILTER_ALL
     private var activeCollSub = COLL_NEWS
+    private var activeBooksSub = BOOKS_SUB_EPUB
 
     // Data
     private var allApps: List<AppItem> = emptyList()
@@ -132,6 +135,7 @@ class MainActivity : AppCompatActivity() {
     private var notes: MutableList<NoteItem> = mutableListOf()
     private var rssArticles: List<RssArticle> = emptyList()
     private var books: MutableList<EpubBookMeta> = mutableListOf()
+    private var gbRoms: MutableList<GbRomMeta> = mutableListOf()
     private var weatherSnapshot: WeatherSnapshot? = null
     private var quoteDayOffset = 0
     private var batteryPct = -1
@@ -200,6 +204,14 @@ class MainActivity : AppCompatActivity() {
     private var ttsReady = false
     private var ttsPlaying = false
     private var readerChromeVisible = false
+
+    // Game Boy / GBC Emulator State
+    private var openGbRomMeta: GbRomMeta? = null
+    private var gbCore: GameBoyCore? = null
+    @Volatile
+    private var gbRunning = false
+    private var gbThread: Thread? = null
+    private lateinit var gbLibraryAdapter: CollectionAdapter
 
     // Adapters & LayoutManagers
     private lateinit var springboardAdapter: SpringboardAdapter
@@ -321,6 +333,32 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvBooksEmpty: TextView
     private lateinit var rvBookLibrary: RecyclerView
     private lateinit var btnImportEpub: TextView
+    private lateinit var subBooksFromBooks: TextView
+    private lateinit var subGbFromBooks: TextView
+    private lateinit var gbLibraryContainer: View
+    private lateinit var tvGbHeader: TextView
+    private lateinit var tvGbEmpty: TextView
+    private lateinit var rvGbLibrary: RecyclerView
+    private lateinit var btnImportGbRom: TextView
+    private lateinit var subBooksFromGb: TextView
+    private lateinit var subGbFromGb: TextView
+    private lateinit var gbPlayerContainer: View
+    private lateinit var gbCutoutTopBar: LinearLayout
+    private lateinit var gbCutoutSpacer: View
+    private lateinit var btnGbBack: TextView
+    private lateinit var tvGbTitle: TextView
+    private lateinit var tvGbClock: TextView
+    private lateinit var gbScreenView: GameBoyScreenView
+    private lateinit var btnGbSaveState: TextView
+    private lateinit var btnGbLoadState: TextView
+    private lateinit var btnGbPalette: TextView
+    private lateinit var btnGbMute: TextView
+    private lateinit var btnGbReset: TextView
+    private lateinit var gbDpadView: GameBoyDpadView
+    private lateinit var btnGbB: TextView
+    private lateinit var btnGbA: TextView
+    private lateinit var btnGbSelect: TextView
+    private lateinit var btnGbStart: TextView
     private lateinit var bookReaderContainer: View
     private lateinit var btnBackToLibrary: TextView
     private lateinit var tvReaderTitle: TextView
@@ -487,6 +525,10 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) importEpubFromUri(uri)
     }
 
+    private val pickGbRomLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importGbRomFromUri(uri)
+    }
+
     private val pickWallpaperLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) importWallpaperFromUri(uri)
     }
@@ -538,6 +580,7 @@ class MainActivity : AppCompatActivity() {
         setupCollections()
         setupContactsPage()
         setupBooksAndTts()
+        setupGameBoy()
         setupSports()
         setupSettings()
         setupAlphabetOverlay()
@@ -560,8 +603,11 @@ class MainActivity : AppCompatActivity() {
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
         } catch (_: Exception) {}
-        if (openBookMeta != null && activeTab == TAB_BOOKS) {
+        if (openBookMeta != null && activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_EPUB) {
             readingSessionStartMs = System.currentTimeMillis()
+        }
+        if (activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_GB && gbCore != null && gbPlayerContainer.visibility == View.VISIBLE) {
+            startGbLoop()
         }
         updateClock()
         clearHoldNavState(hideImmediately = true)
@@ -773,6 +819,7 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(clockRunnable)
         matrixRainView.setActive(false)
         saveOpenBookProgress()
+        stopGbLoop(saveRam = true)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -781,6 +828,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopGbLoop(saveRam = true)
+        gbCore?.releaseAudio()
         stopMediaSessionTracking()
         stopTtsPlayback()
         tts?.shutdown()
@@ -851,7 +900,7 @@ class MainActivity : AppCompatActivity() {
         // Never interrupt overlays, open EPUB reading, dock, fast-scroll, bubbles, or text inputs
         if (redDotScrim.visibility == View.VISIBLE) return false
         if (overlayAlphabetGrid.visibility == View.VISIBLE) return false
-        if (activeTab == TAB_BOOKS && openBookParsed != null) return false
+        if (activeTab == TAB_BOOKS && (openBookParsed != null || gbPlayerContainer.visibility == View.VISIBLE)) return false
 
         val excludedViews = listOf<View>(
             bottomDockBar,
@@ -889,7 +938,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 "apps" -> cycle.add(TAB_APPS to "Applications")
                 "collections" -> cycle.add(TAB_COLLECTIONS to "Actualités · Sport · Notes")
-                "books" -> cycle.add(TAB_BOOKS to "Livres EPUB")
+                "books" -> cycle.add(TAB_BOOKS to "Livres · Game Boy")
                 "settings" -> cycle.add(TAB_SETTINGS to "Paramètres")
             }
         }
@@ -945,6 +994,7 @@ class MainActivity : AppCompatActivity() {
     // ==================== VOLUME KEYS FOR EPUB READING ====================
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (handleGbHardwareKey(keyCode, true)) return true
         if (shouldInterceptVolumeKeysForEpub() && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) {
             if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
                 epubGoNext()
@@ -957,6 +1007,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (handleGbHardwareKey(keyCode, false)) return true
         if (shouldInterceptVolumeKeysForEpub() && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) {
             return true
         }
@@ -1009,7 +1060,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyCutoutAwareLayout() {
         val immersive = PrefsManager.isImmersiveFullscreen(this)
-        val inReader = activeTab == TAB_BOOKS && openBookMeta != null && openBookParsed != null
+        val inGbPlayer = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_GB && gbCore != null
+        val inReader = activeTab == TAB_BOOKS && ((activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && openBookParsed != null) || inGbPlayer)
         val usesCutoutHeader = activeTab == TAB_SPRINGBOARD || inReader
 
         if (immersive) {
@@ -1041,6 +1093,15 @@ class MainActivity : AppCompatActivity() {
             if (immersive && lastCutoutTopPx > 0) dp(2) else 0,
             dp(16) + (if (immersive) lastCutoutRightInsetPx else 0),
             dp(3)
+        )
+        gbCutoutSpacer.layoutParams = (gbCutoutSpacer.layoutParams as LinearLayout.LayoutParams).apply {
+            width = spacerW
+        }
+        gbCutoutTopBar.setPadding(
+            dp(12) + (if (immersive) lastCutoutLeftInsetPx else 0),
+            if (immersive && lastCutoutTopPx > 0) dp(2) else 0,
+            dp(16) + (if (immersive) lastCutoutRightInsetPx else 0),
+            dp(4)
         )
     }
 
@@ -1213,6 +1274,32 @@ class MainActivity : AppCompatActivity() {
         tvBooksEmpty = findViewById(R.id.tvBooksEmpty)
         rvBookLibrary = findViewById(R.id.rvBookLibrary)
         btnImportEpub = findViewById(R.id.btnImportEpub)
+        subBooksFromBooks = findViewById(R.id.subBooksFromBooks)
+        subGbFromBooks = findViewById(R.id.subGbFromBooks)
+        gbLibraryContainer = findViewById(R.id.gbLibraryContainer)
+        tvGbHeader = findViewById(R.id.tvGbHeader)
+        tvGbEmpty = findViewById(R.id.tvGbEmpty)
+        rvGbLibrary = findViewById(R.id.rvGbLibrary)
+        btnImportGbRom = findViewById(R.id.btnImportGbRom)
+        subBooksFromGb = findViewById(R.id.subBooksFromGb)
+        subGbFromGb = findViewById(R.id.subGbFromGb)
+        gbPlayerContainer = findViewById(R.id.gbPlayerContainer)
+        gbCutoutTopBar = findViewById(R.id.gbCutoutTopBar)
+        gbCutoutSpacer = findViewById(R.id.gbCutoutSpacer)
+        btnGbBack = findViewById(R.id.btnGbBack)
+        tvGbTitle = findViewById(R.id.tvGbTitle)
+        tvGbClock = findViewById(R.id.tvGbClock)
+        gbScreenView = findViewById(R.id.gbScreenView)
+        btnGbSaveState = findViewById(R.id.btnGbSaveState)
+        btnGbLoadState = findViewById(R.id.btnGbLoadState)
+        btnGbPalette = findViewById(R.id.btnGbPalette)
+        btnGbMute = findViewById(R.id.btnGbMute)
+        btnGbReset = findViewById(R.id.btnGbReset)
+        gbDpadView = findViewById(R.id.gbDpadView)
+        btnGbB = findViewById(R.id.btnGbB)
+        btnGbA = findViewById(R.id.btnGbA)
+        btnGbSelect = findViewById(R.id.btnGbSelect)
+        btnGbStart = findViewById(R.id.btnGbStart)
         bookReaderContainer = findViewById(R.id.bookReaderContainer)
         btnBackToLibrary = findViewById(R.id.btnBackToLibrary)
         tvReaderTitle = findViewById(R.id.tvReaderTitle)
@@ -1346,6 +1433,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadDeviceData() {
         notes = PrefsManager.loadNotes(this)
         books = PrefsManager.loadBooks(this)
+        gbRoms = PrefsManager.loadGbRoms(this)
         weatherSnapshot = PrefsManager.loadCachedWeather(this)
         renderWeatherWidget()
         renderDailyWisdom()
@@ -1493,7 +1581,8 @@ class MainActivity : AppCompatActivity() {
         if (tab != TAB_BOOKS) {
             flushReadingSessionDelta()
             readingSessionStartMs = 0L
-        } else if (openBookMeta != null && readingSessionStartMs == 0L) {
+            stopGbLoop(saveRam = true)
+        } else if (activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && readingSessionStartMs == 0L) {
             readingSessionStartMs = System.currentTimeMillis()
         }
 
@@ -1584,6 +1673,7 @@ class MainActivity : AppCompatActivity() {
                 when {
                     redDotScrim.visibility == View.VISIBLE -> closeRedDotMenu()
                     overlayAlphabetGrid.visibility == View.VISIBLE -> overlayAlphabetGrid.visibility = View.GONE
+                    activeTab == TAB_BOOKS && gbPlayerContainer.visibility == View.VISIBLE -> closeGbPlayer()
                     activeTab == TAB_BOOKS && bookReaderContainer.visibility == View.VISIBLE -> closeBookReader()
                     activeTab == TAB_CONTACTS -> showTab(previousTabBeforeContacts)
                     activeTab != TAB_SPRINGBOARD -> showTab(TAB_SPRINGBOARD)
@@ -1678,9 +1768,11 @@ class MainActivity : AppCompatActivity() {
             tvBatteryHome.text = "·$bolt$batteryPct%"
             tvBatteryHome.visibility = View.VISIBLE
             tvReaderClock.text = "$timeStr · $bolt$batteryPct%"
+            tvGbClock.text = "$timeStr · $bolt$batteryPct%"
         } else {
             tvBatteryHome.visibility = View.GONE
             tvReaderClock.text = timeStr
+            tvGbClock.text = timeStr
         }
     }
 
@@ -3078,6 +3170,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderBooksTab() {
+        updateBooksSubTabStyles()
+        if (activeBooksSub == BOOKS_SUB_GB) {
+            bookLibraryContainer.visibility = View.GONE
+            bookReaderContainer.visibility = View.GONE
+            val playing = openGbRomMeta != null && gbCore != null
+            gbLibraryContainer.visibility = if (playing) View.GONE else View.VISIBLE
+            gbPlayerContainer.visibility = if (playing) View.VISIBLE else View.GONE
+            if (!playing) renderGbLibrary() else styleGbPlayerUi()
+            return
+        }
+
+        gbLibraryContainer.visibility = View.GONE
+        gbPlayerContainer.visibility = View.GONE
         val isOpen = openBookMeta != null && openBookParsed != null
         bookLibraryContainer.visibility = if (isOpen) View.GONE else View.VISIBLE
         bookReaderContainer.visibility = if (isOpen) View.VISIBLE else View.GONE
@@ -3272,7 +3377,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateReaderChromeVisibility() {
-        val inReader = activeTab == TAB_BOOKS && openBookMeta != null && openBookParsed != null
+        val inGb = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_GB && gbCore != null
+        if (inGb) {
+            readerToolbarPanel.visibility = View.GONE
+            bottomDockBar.visibility = View.GONE
+            bottomDivider.visibility = View.GONE
+            return
+        }
+        val inReader = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && openBookParsed != null
         if (!inReader) {
             readerToolbarPanel.visibility = View.GONE
             bottomDockBar.visibility = View.VISIBLE
@@ -3476,6 +3588,7 @@ class MainActivity : AppCompatActivity() {
         tvChapterProgress.text = "Ch. ${currentChapterIdx + 1}/$chCount · Page ${currentPageIdx + 1}/$pgCount"
         updateThinProgressBar(bookPct)
         saveOpenBookProgress()
+        stopGbLoop(saveRam = true)
     }
 
     private fun renderScrollChapter() {
@@ -3491,6 +3604,7 @@ class MainActivity : AppCompatActivity() {
         tvChapterProgress.text = "Chapitre ${currentChapterIdx + 1}/$chCount · Mode Scroll"
         updateThinProgressBar(bookPct)
         saveOpenBookProgress()
+        stopGbLoop(saveRam = true)
     }
 
     private fun epubGoNext() {
@@ -3718,6 +3832,375 @@ class MainActivity : AppCompatActivity() {
             .showSafely()
     }
 
+    // ==================== GAME BOY / GBC EMULATOR (NEXT TO LIVRES) ====================
+
+    private fun gbRomsDir(): File = File(filesDir, "gb_roms").apply { if (!exists()) mkdirs() }
+    private fun gbSavesDir(): File = File(filesDir, "gb_saves").apply { if (!exists()) mkdirs() }
+    private fun gbStatesDir(): File = File(filesDir, "gb_states").apply { if (!exists()) mkdirs() }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupGameBoy() {
+        gbLibraryAdapter = CollectionAdapter(palette) {}
+        rvGbLibrary.layoutManager = LinearLayoutManager(this)
+        rvGbLibrary.adapter = gbLibraryAdapter
+
+        val switchToBooks = View.OnClickListener {
+            vibrateSoft()
+            activeBooksSub = BOOKS_SUB_EPUB
+            renderBooksTab()
+            updateReaderChromeVisibility()
+            applyCutoutAwareLayout()
+        }
+        val switchToGb = View.OnClickListener {
+            vibrateSoft()
+            activeBooksSub = BOOKS_SUB_GB
+            renderBooksTab()
+            updateReaderChromeVisibility()
+            applyCutoutAwareLayout()
+        }
+        subBooksFromBooks.setOnClickListener(switchToBooks)
+        subBooksFromGb.setOnClickListener(switchToBooks)
+        subGbFromBooks.setOnClickListener(switchToGb)
+        subGbFromGb.setOnClickListener(switchToGb)
+
+        btnImportGbRom.setOnClickListener {
+            try {
+                pickGbRomLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Sélecteur de fichiers indisponible", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        btnGbBack.setOnClickListener { closeGbPlayer() }
+
+        btnGbSaveState.setOnClickListener {
+            val core = gbCore ?: return@setOnClickListener
+            val meta = openGbRomMeta ?: return@setOnClickListener
+            vibrateSoft()
+            try {
+                val data = core.saveState()
+                File(gbStatesDir(), "${meta.id}.state").writeBytes(data)
+                Toast.makeText(this, "Partie sauvegardée (Save State)", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Erreur sauvegarde : ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        btnGbLoadState.setOnClickListener {
+            val core = gbCore ?: return@setOnClickListener
+            val meta = openGbRomMeta ?: return@setOnClickListener
+            val stFile = File(gbStatesDir(), "${meta.id}.state")
+            if (!stFile.exists()) {
+                Toast.makeText(this, "Aucune sauvegarde rapide trouvée", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            vibrateSoft()
+            val ok = core.loadState(stFile.readBytes())
+            Toast.makeText(this, if (ok) "Partie restaurée !" else "Sauvegarde invalide", Toast.LENGTH_SHORT).show()
+        }
+
+        btnGbPalette.setOnClickListener {
+            vibrateSoft()
+            val next = (PrefsManager.getGbPaletteIdx(this) + 1) % GameBoyCore.PAL_LABELS.size
+            PrefsManager.setGbPaletteIdx(this, next)
+            applyGbPaletteToCore()
+            btnGbPalette.text = GameBoyCore.PAL_LABELS[next]
+        }
+
+        btnGbMute.setOnClickListener {
+            vibrateSoft()
+            val nextMuted = !PrefsManager.isGbMuted(this)
+            PrefsManager.setGbMuted(this, nextMuted)
+            gbCore?.setMuted(nextMuted)
+            btnGbMute.text = if (nextMuted) "Muet" else "Son"
+        }
+
+        btnGbReset.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Redémarrer le jeu ?")
+                .setPositiveButton("OK") { _, _ ->
+                    saveGbSram()
+                    gbCore?.reset()
+                }
+                .setNegativeButton("Annuler", null)
+                .showSafely()
+        }
+
+        gbDpadView.onDirectionChanged = { up, down, left, right ->
+            if (up || down || left || right) vibrateSoft()
+            gbCore?.setDpadState(up, down, left, right)
+        }
+
+        bindGbButtonTouch(btnGbA, GameBoyCore.BTN_A)
+        bindGbButtonTouch(btnGbB, GameBoyCore.BTN_B)
+        bindGbButtonTouch(btnGbSelect, GameBoyCore.BTN_SELECT)
+        bindGbButtonTouch(btnGbStart, GameBoyCore.BTN_START)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun bindGbButtonTouch(view: View, mask: Int) {
+        view.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    vibrateSoft()
+                    v.alpha = 0.65f
+                    gbCore?.setButton(mask, true)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.alpha = 1f
+                    gbCore?.setButton(mask, false)
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun handleGbHardwareKey(keyCode: Int, down: Boolean): Boolean {
+        if (activeTab != TAB_BOOKS || activeBooksSub != BOOKS_SUB_GB || gbPlayerContainer.visibility != View.VISIBLE) return false
+        val core = gbCore ?: return false
+        val mask = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> GameBoyCore.BTN_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> GameBoyCore.BTN_DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> GameBoyCore.BTN_LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> GameBoyCore.BTN_RIGHT
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_Y -> GameBoyCore.BTN_A
+            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X -> GameBoyCore.BTN_B
+            KeyEvent.KEYCODE_BUTTON_START -> GameBoyCore.BTN_START
+            KeyEvent.KEYCODE_BUTTON_SELECT -> GameBoyCore.BTN_SELECT
+            else -> return false
+        }
+        core.setButton(mask, down)
+        return true
+    }
+
+    private fun updateBooksSubTabStyles() {
+        val pairs = listOf(
+            subBooksFromBooks to BOOKS_SUB_EPUB,
+            subGbFromBooks to BOOKS_SUB_GB,
+            subBooksFromGb to BOOKS_SUB_EPUB,
+            subGbFromGb to BOOKS_SUB_GB
+        )
+        for ((tv, idx) in pairs) {
+            val active = activeBooksSub == idx
+            styleBox(tv, if (active) palette.accent else palette.surface, !active && !palette.flatUi, 14f)
+            tv.setTextColor(if (active) palette.accentText else palette.textPrimary)
+            tv.typeface = if (active) palette.typefaceBold else palette.typeface
+        }
+    }
+
+    private fun importGbRomFromUri(uri: Uri) {
+        Toast.makeText(this, "Importation de la ROM Game Boy…", Toast.LENGTH_SHORT).show()
+        ioExecutor.execute {
+            try {
+                val rawBytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Fichier illisible")
+                if (rawBytes.size < 0x8000 || rawBytes.size > 16 * 1024 * 1024) {
+                    mainHandler.post {
+                        Toast.makeText(this, "Fichier ROM .gb/.gbc invalide (taille incorrecte)", Toast.LENGTH_LONG).show()
+                    }
+                    return@execute
+                }
+                val id = UUID.randomUUID().toString()
+                val rawName = queryDisplayName(uri) ?: "Jeu Game Boy"
+                val isCgb = rawName.endsWith(".gbc", ignoreCase = true) || GameBoyCore.isCgbRom(rawBytes)
+                val ext = if (isCgb) "gbc" else "gb"
+                val fileName = "rom_${id.take(8)}.$ext"
+                File(gbRomsDir(), fileName).writeBytes(rawBytes)
+
+                val fallback = rawName.substringBeforeLast('.')
+                val headerTitle = GameBoyCore.parseHeaderTitle(rawBytes, fallback)
+                val meta = GbRomMeta(id, headerTitle, fileName, isCgb)
+                mainHandler.post {
+                    gbRoms.add(0, meta)
+                    PrefsManager.saveGbRoms(this, gbRoms)
+                    activeBooksSub = BOOKS_SUB_GB
+                    renderBooksTab()
+                    launchGbRom(meta)
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    Toast.makeText(this, "Erreur import ROM : ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun renderGbLibrary() {
+        tvGbEmpty.visibility = if (gbRoms.isEmpty()) View.VISIBLE else View.GONE
+        rvGbLibrary.visibility = if (gbRoms.isEmpty()) View.GONE else View.VISIBLE
+        val rows = gbRoms.map { r ->
+            val typeTag = if (r.isCgb) "GBC" else "GB"
+            val hasSav = File(gbSavesDir(), "${r.id}.sav").exists()
+            val hasState = File(gbStatesDir(), "${r.id}.state").exists()
+            val tags = mutableListOf(typeTag)
+            if (hasSav) tags.add("SAV")
+            if (hasState) tags.add("State")
+            CollectionListRow.Item(
+                title = r.title,
+                subtitle = tags.joinToString(" · "),
+                action1Label = "Jouer",
+                onAction1 = { launchGbRom(r) },
+                action2Label = "Suppr.",
+                onAction2 = { deleteGbRom(r) },
+                onRowClick = { launchGbRom(r) }
+            )
+        }
+        gbLibraryAdapter.update(rows, palette)
+    }
+
+    private fun launchGbRom(meta: GbRomMeta) {
+        val file = File(gbRomsDir(), meta.fileName)
+        if (!file.exists()) {
+            Toast.makeText(this, "Fichier ROM introuvable", Toast.LENGTH_SHORT).show()
+            return
+        }
+        ioExecutor.execute {
+            try {
+                val bytes = file.readBytes()
+                val core = GameBoyCore(bytes)
+                val savFile = File(gbSavesDir(), "${meta.id}.sav")
+                if (savFile.exists()) {
+                    try { core.importSaveRam(savFile.readBytes()) } catch (_: Exception) {}
+                }
+                core.setMuted(PrefsManager.isGbMuted(this))
+                mainHandler.post {
+                    stopGbLoop(saveRam = true)
+                    openGbRomMeta = meta
+                    gbCore = core
+                    applyGbPaletteToCore()
+                    tvGbTitle.text = meta.title
+                    updateBatteryDisplay()
+                    activeBooksSub = BOOKS_SUB_GB
+                    renderBooksTab()
+                    updateReaderChromeVisibility()
+                    applyCutoutAwareLayout()
+                    startGbLoop()
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    Toast.makeText(this, "Erreur lancement ROM : ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun closeGbPlayer() {
+        stopGbLoop(saveRam = true)
+        gbCore?.releaseAudio()
+        gbCore = null
+        openGbRomMeta = null
+        renderBooksTab()
+        updateReaderChromeVisibility()
+        applyCutoutAwareLayout()
+    }
+
+    private fun deleteGbRom(meta: GbRomMeta) {
+        AlertDialog.Builder(this)
+            .setTitle("Supprimer ce jeu ?")
+            .setMessage(meta.title)
+            .setPositiveButton("OK") { _, _ ->
+                File(gbRomsDir(), meta.fileName).delete()
+                File(gbSavesDir(), "${meta.id}.sav").delete()
+                File(gbStatesDir(), "${meta.id}.state").delete()
+                gbRoms.removeAll { it.id == meta.id }
+                PrefsManager.saveGbRoms(this, gbRoms)
+                renderGbLibrary()
+            }
+            .setNegativeButton("Annuler", null)
+            .showSafely()
+    }
+
+    private fun saveGbSram() {
+        val meta = openGbRomMeta ?: return
+        val core = gbCore ?: return
+        if (!core.sramDirty) return
+        val sav = core.exportSaveRam() ?: return
+        try {
+            File(gbSavesDir(), "${meta.id}.sav").writeBytes(sav)
+        } catch (_: Exception) {}
+    }
+
+    private fun applyGbPaletteToCore() {
+        val mode = PrefsManager.getGbPaletteIdx(this)
+        gbCore?.setPaletteMode(mode, palette.bg, palette.textMuted, palette.textSecondary, palette.textPrimary)
+    }
+
+    private fun styleGbPlayerUi() {
+        gbPlayerContainer.setBackgroundColor(palette.bg)
+        styleText(btnGbBack, 16f, true, palette.textPrimary)
+        styleText(tvGbTitle, 12.5f, true, palette.textPrimary)
+        styleText(tvGbClock, 11.5f, true, palette.textSecondary)
+
+        val palIdx = PrefsManager.getGbPaletteIdx(this)
+        btnGbPalette.text = GameBoyCore.PAL_LABELS[palIdx]
+        btnGbMute.text = if (PrefsManager.isGbMuted(this)) "Muet" else "Son"
+
+        for (b in listOf(btnGbSaveState, btnGbLoadState, btnGbPalette, btnGbMute, btnGbReset)) {
+            styleBox(b, palette.surface, true, 8f)
+            styleText(b, 11.5f, true, palette.textPrimary)
+        }
+
+        gbDpadView.applyStyle(palette)
+        for (ab in listOf(btnGbA, btnGbB)) {
+            ab.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(palette.accent)
+                setStroke(dp(1), palette.border)
+            }
+            ab.setTextColor(palette.accentText)
+            ab.typeface = palette.typefaceBold
+        }
+        for (ss in listOf(btnGbSelect, btnGbStart)) {
+            styleBox(ss, palette.surface, true, 16f)
+            ss.setTextColor(palette.textPrimary)
+            ss.typeface = palette.typefaceBold
+        }
+    }
+
+    private fun startGbLoop() {
+        if (gbRunning || gbCore == null) return
+        gbRunning = true
+        gbThread = Thread({
+            val frameNs = 16_742_706L
+            var lastSaveMs = System.currentTimeMillis()
+            var nextFrameNs = System.nanoTime()
+            while (gbRunning) {
+                val core = gbCore ?: break
+                try {
+                    core.runFrame()
+                    gbScreenView.postFrame(core.framebuffer)
+                } catch (_: Exception) {
+                    break
+                }
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastSaveMs >= 10_000L) {
+                    lastSaveMs = nowMs
+                    saveGbSram()
+                }
+                nextFrameNs += frameNs
+                val sleepNs = nextFrameNs - System.nanoTime()
+                if (sleepNs > 0L) {
+                    try { Thread.sleep(sleepNs / 1_000_000L, (sleepNs % 1_000_000L).toInt()) } catch (_: InterruptedException) { break }
+                } else {
+                    nextFrameNs = System.nanoTime()
+                }
+            }
+        }, "GB-Emu").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun stopGbLoop(saveRam: Boolean) {
+        gbRunning = false
+        try { gbThread?.join(250L) } catch (_: Exception) {}
+        gbThread = null
+        if (saveRam) saveGbSram()
+    }
+
     // ==================== SPORTS TAB (LIVE FOOTBALL SCORES) ====================
 
     private fun setupSports() {
@@ -3824,7 +4307,8 @@ class MainActivity : AppCompatActivity() {
             showTab(TAB_COLLECTIONS)
             etCollInput.requestFocus()
         })
-        items.add(QuickMenuAction("Livres EPUB") { showTab(TAB_BOOKS) })
+        items.add(QuickMenuAction("Livres EPUB") { activeBooksSub = BOOKS_SUB_EPUB; showTab(TAB_BOOKS) })
+        items.add(QuickMenuAction("Game Boy") { activeBooksSub = BOOKS_SUB_GB; showTab(TAB_BOOKS) })
         items.add(QuickMenuAction("Scores Foot") { activeCollSub = COLL_SPORTS; showTab(TAB_COLLECTIONS) })
         items.add(QuickMenuAction("E-Ink Blanc") { setEInkMode(PrefsManager.EINK_WHITE) })
         items.add(QuickMenuAction("E-Ink Noir") { setEInkMode(PrefsManager.EINK_BLACK) })
@@ -4880,8 +5364,7 @@ class MainActivity : AppCompatActivity() {
 
         // Music bar (clean & uniform)
         if (flat) {
-            musicShortcutBar,
-            tvKpopPhotoCaption.background = GradientDrawable().apply {
+            musicShortcutBar.background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
                 setColor(ColorUtils.setAlphaComponent(palette.surface, if (PrefsManager.isWallpaperEnabled(this@MainActivity)) 115 else 190))
             }
@@ -4952,6 +5435,11 @@ class MainActivity : AppCompatActivity() {
 
         // Books & Reader
         styleText(tvBooksHeader, 11f, true, palette.textMuted)
+        styleText(tvGbHeader, 11f, true, palette.textMuted)
+        styleText(tvGbEmpty, 14f, false, palette.textSecondary)
+        styleBox(btnImportGbRom, palette.accent, false, 12f)
+        styleText(btnImportGbRom, 14f, true, palette.accentText)
+        if (gbCore != null) { applyGbPaletteToCore(); styleGbPlayerUi() }
         styleBox(readingStatsCard, palette.surface, !flat || palette.isEInkMax, 10f)
         styleText(tvReadingStatsTitle, 10f, true, palette.accent)
         styleText(tvReadingStatsBody, 12.5f, false, palette.textPrimary)
