@@ -24,6 +24,7 @@ object PrefsManager {
     const val THEME_JUNJI_ITO = 7
     const val THEME_HELLO_KITTY = 8
     const val THEME_STRAY_KIDS = 9
+    const val THEME_ADAPTIVE = 10
 
     val THEME_LABELS = arrayOf(
         "Sobre Clair",
@@ -35,8 +36,28 @@ object PrefsManager {
         "Olympique de Marseille (OM)",
         "Junji Ito (Encre & Spirale)",
         "Hello Kitty (Kawaii)",
-        "Stray Kids (K-Pop)"
+        "Stray Kids (K-Pop)",
+        "Intelligent (Couleurs du fond d'écran)"
     )
+
+    // K-Pop dynamic idol photo slideshow options
+    const val KPOP_SRC_STRAY_KIDS = 0
+    const val KPOP_SRC_MIXED = 1
+    const val KPOP_SRC_CUSTOM_ONLY = 2
+    val KPOP_SRC_LABELS = arrayOf(
+        "Stray Kids (membres & groupe)",
+        "K-Pop varié (Stray Kids, BTS, BLACKPINK, LE SSERAFIM…)",
+        "Mes photos K-Pop uniquement (Galerie)"
+    )
+
+    val KPOP_INTERVAL_LABELS = arrayOf(
+        "À chaque retour à l'accueil",
+        "Toutes les 5 minutes",
+        "Toutes les 15 minutes",
+        "Toutes les heures",
+        "Changement manuel uniquement"
+    )
+    val KPOP_INTERVAL_MS = longArrayOf(30_000L, 5 * 60_000L, 15 * 60_000L, 60 * 60_000L, Long.MAX_VALUE)
 
     val DEFAULT_RSS_FEEDS = listOf(
         "https://www.francetvinfo.fr/titres.rss",
@@ -171,6 +192,22 @@ object PrefsManager {
     private const val KEY_WALLPAPER_ENABLED = "wallpaper_enabled"
     private const val KEY_WALLPAPER_BLUR = "wallpaper_blur_level"
     private const val KEY_THEME_ANIM = "theme_bg_anim"
+    private const val KEY_ADAPT_SAVED = "adaptive_palette_saved"
+    private const val KEY_ADAPT_BG = "adaptive_bg"
+    private const val KEY_ADAPT_SURFACE = "adaptive_surface"
+    private const val KEY_ADAPT_BORDER = "adaptive_border"
+    private const val KEY_ADAPT_TEXT_PRI = "adaptive_text_primary"
+    private const val KEY_ADAPT_TEXT_SEC = "adaptive_text_secondary"
+    private const val KEY_ADAPT_TEXT_MUT = "adaptive_text_muted"
+    private const val KEY_ADAPT_ACCENT = "adaptive_accent"
+    private const val KEY_ADAPT_SECOND = "adaptive_second_accent"
+    private const val KEY_ADAPT_DARK = "adaptive_is_dark"
+
+    private const val KEY_KPOP_SLIDESHOW = "kpop_slideshow_enabled"
+    private const val KEY_KPOP_SOURCE = "kpop_slideshow_source"
+    private const val KEY_KPOP_INTERVAL = "kpop_slideshow_interval_idx"
+    private const val KEY_KPOP_PHOTO_IDX = "kpop_slideshow_photo_idx"
+    private const val KEY_KPOP_LAST_MS = "kpop_slideshow_last_ms"
 
     private const val KEY_DOT_LEFT = "dot_on_left"
     private const val KEY_SECOND_DOT_ENABLED = "second_dot_enabled"
@@ -397,6 +434,53 @@ object PrefsManager {
 
     fun isThemeAnimEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_THEME_ANIM, true)
     fun setThemeAnimEnabled(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_THEME_ANIM, enabled).apply()
+
+    fun saveAdaptiveColors(ctx: Context, c: AdaptiveColors) {
+        prefs(ctx).edit()
+            .putBoolean(KEY_ADAPT_SAVED, true)
+            .putInt(KEY_ADAPT_BG, c.bg)
+            .putInt(KEY_ADAPT_SURFACE, c.surface)
+            .putInt(KEY_ADAPT_BORDER, c.border)
+            .putInt(KEY_ADAPT_TEXT_PRI, c.textPrimary)
+            .putInt(KEY_ADAPT_TEXT_SEC, c.textSecondary)
+            .putInt(KEY_ADAPT_TEXT_MUT, c.textMuted)
+            .putInt(KEY_ADAPT_ACCENT, c.accent)
+            .putInt(KEY_ADAPT_SECOND, c.secondAccent)
+            .putBoolean(KEY_ADAPT_DARK, c.isDark)
+            .apply()
+    }
+
+    fun loadAdaptiveColors(ctx: Context): AdaptiveColors? {
+        val p = prefs(ctx)
+        if (!p.getBoolean(KEY_ADAPT_SAVED, false)) return null
+        return AdaptiveColors(
+            bg = p.getInt(KEY_ADAPT_BG, 0xFF101318.toInt()),
+            surface = p.getInt(KEY_ADAPT_SURFACE, 0xFF1B2028.toInt()),
+            border = p.getInt(KEY_ADAPT_BORDER, 0xFF344152.toInt()),
+            textPrimary = p.getInt(KEY_ADAPT_TEXT_PRI, 0xFFF2F5FA.toInt()),
+            textSecondary = p.getInt(KEY_ADAPT_TEXT_SEC, 0xFFB8C4D4.toInt()),
+            textMuted = p.getInt(KEY_ADAPT_TEXT_MUT, 0xFF8190A3.toInt()),
+            accent = p.getInt(KEY_ADAPT_ACCENT, 0xFF56A8FF.toInt()),
+            secondAccent = p.getInt(KEY_ADAPT_SECOND, 0xFFFF8A5B.toInt()),
+            isDark = p.getBoolean(KEY_ADAPT_DARK, true)
+        )
+    }
+
+    fun isKpopSlideshowEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_KPOP_SLIDESHOW, true)
+    fun setKpopSlideshowEnabled(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_KPOP_SLIDESHOW, enabled).apply()
+
+    fun getKpopSourceMode(ctx: Context): Int = prefs(ctx).getInt(KEY_KPOP_SOURCE, KPOP_SRC_STRAY_KIDS).coerceIn(0, KPOP_SRC_LABELS.lastIndex)
+    fun setKpopSourceMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_KPOP_SOURCE, mode.coerceIn(0, KPOP_SRC_LABELS.lastIndex)).apply()
+
+    fun getKpopIntervalIdx(ctx: Context): Int = prefs(ctx).getInt(KEY_KPOP_INTERVAL, 1).coerceIn(0, KPOP_INTERVAL_MS.lastIndex)
+    fun setKpopIntervalIdx(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_KPOP_INTERVAL, idx.coerceIn(0, KPOP_INTERVAL_MS.lastIndex)).apply()
+    fun getKpopIntervalMs(ctx: Context): Long = KPOP_INTERVAL_MS[getKpopIntervalIdx(ctx)]
+
+    fun getKpopPhotoIndex(ctx: Context): Int = prefs(ctx).getInt(KEY_KPOP_PHOTO_IDX, 0)
+    fun setKpopPhotoIndex(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_KPOP_PHOTO_IDX, idx.coerceAtLeast(0)).apply()
+
+    fun getKpopLastChangeMs(ctx: Context): Long = prefs(ctx).getLong(KEY_KPOP_LAST_MS, 0L)
+    fun setKpopLastChangeMs(ctx: Context, ms: Long) = prefs(ctx).edit().putLong(KEY_KPOP_LAST_MS, ms).apply()
 
     fun isDotOnLeft(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_DOT_LEFT, false)
     fun setDotOnLeft(ctx: Context, left: Boolean) = prefs(ctx).edit().putBoolean(KEY_DOT_LEFT, left).apply()

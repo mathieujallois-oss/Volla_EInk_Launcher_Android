@@ -409,6 +409,22 @@
                     </ScrollView>
                 </FrameLayout>
 
+                <!-- Subtle K-Pop Idol Caption & Next Photo Tap Pill (visible only in K-Pop slideshow mode) -->
+                <TextView
+                    android:id="@+id/tvKpopPhotoCaption"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end"
+                    android:layout_marginTop="2dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="3dp"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:text="✦ Stray Kids  ↻"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
                 <!-- Custom Favorite Apps Dock (User-Selected Apps, right under Recent Apps) -->
                 <LinearLayout
                     android:id="@+id/homeFavDockContainer"
@@ -1357,6 +1373,14 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
 
                     <TextView
                         android:id="@+id/btnSetThemeAnim"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnSetKpopPhotos"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="16dp"

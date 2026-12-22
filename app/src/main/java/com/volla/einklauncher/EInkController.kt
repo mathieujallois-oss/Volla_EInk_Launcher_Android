@@ -244,6 +244,30 @@ object EInkController {
                 secondAccent = Color.parseColor("#FFFFFF")
                 isDark = true
             }
+            PrefsManager.THEME_ADAPTIVE -> {
+                val adapt = PrefsManager.loadAdaptiveColors(ctx)
+                if (adapt != null) {
+                    bg = adapt.bg
+                    surface = adapt.surface
+                    border = adapt.border
+                    textPrimary = adapt.textPrimary
+                    textSecondary = adapt.textSecondary
+                    textMuted = adapt.textMuted
+                    accent = adapt.accent
+                    secondAccent = adapt.secondAccent
+                    isDark = adapt.isDark
+                } else {
+                    bg = Color.parseColor("#10141C")
+                    surface = Color.parseColor("#1A2230")
+                    border = Color.parseColor("#32445C")
+                    textPrimary = Color.parseColor("#F2F6FC")
+                    textSecondary = Color.parseColor("#B8C6DA")
+                    textMuted = Color.parseColor("#7D8FA8")
+                    accent = Color.parseColor("#5CA8FF")
+                    secondAccent = Color.parseColor("#FF8A65")
+                    isDark = true
+                }
+            }
             else -> {
                 bg = Color.parseColor("#F7F7F5")
                 surface = Color.parseColor("#ECECE8")
@@ -288,12 +312,14 @@ object EInkController {
         val accentText = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= ColorUtils.calculateContrast(Color.BLACK, accent)) Color.WHITE else Color.BLACK
         val scrim = if (isDark) Color.parseColor("#CC05070B") else Color.parseColor("#CCF2F2EE")
         val hasWall = PrefsManager.isWallpaperEnabled(ctx)
-        val hasArtBg = !hasWall && PrefsManager.isThemeAnimEnabled(ctx) && themePreset in listOf(
+        val hasKpopPhotos = !hasWall && themePreset == PrefsManager.THEME_STRAY_KIDS && PrefsManager.isKpopSlideshowEnabled(ctx)
+        val hasArtBg = !hasWall && !hasKpopPhotos && PrefsManager.isThemeAnimEnabled(ctx) && themePreset in listOf(
             PrefsManager.THEME_SIMPSONS, PrefsManager.THEME_OM, PrefsManager.THEME_JUNJI_ITO,
             PrefsManager.THEME_HELLO_KITTY, PrefsManager.THEME_STRAY_KIDS
         )
         val effectiveSurface = when {
-            hasWall -> ColorUtils.setAlphaComponent(surface, if (flatUi) 115 else 185)
+            hasWall -> ColorUtils.setAlphaComponent(surface, if (flatUi) 145 else 200)
+            hasKpopPhotos -> ColorUtils.setAlphaComponent(surface, if (flatUi) 155 else 205)
             hasArtBg -> ColorUtils.setAlphaComponent(surface, if (flatUi) 195 else 225)
             else -> surface
         }

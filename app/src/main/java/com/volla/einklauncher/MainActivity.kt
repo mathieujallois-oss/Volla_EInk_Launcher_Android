@@ -226,6 +226,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cyberpunkBgView: CyberpunkBgView
     private lateinit var themeArtBgView: ThemeArtBgView
     private var cachedWallpaperBitmap: Bitmap? = null
+    private var currentKpopPhoto: KpopLoadedPhoto? = null
+    private var kpopLoading = false
 
     // Pages
     private lateinit var pageSpringboard: View
@@ -267,6 +269,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rvSpringboard: RecyclerView
     private lateinit var scrollWatchBubbles: ScrollView
     private lateinit var watchBubblesView: AppleWatchBubblesView
+    private lateinit var tvKpopPhotoCaption: TextView
     private lateinit var homeFavDockContainer: LinearLayout
     private lateinit var springboardBox: View
     private lateinit var etSpringboard: EditText
@@ -366,6 +369,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetWallpaperImage: TextView
     private lateinit var btnSetWallpaperBlur: TextView
     private lateinit var btnSetThemeAnim: TextView
+    private lateinit var btnSetKpopPhotos: TextView
     private lateinit var tvSetAppsHeader: TextView
     private lateinit var btnSetAppLayout: TextView
     private lateinit var btnSetGridSize: TextView
@@ -487,6 +491,10 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) importWallpaperFromUri(uri)
     }
 
+    private val pickKpopPhotosLauncher = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (!uris.isNullOrEmpty()) importKpopCustomPhotos(uris)
+    }
+
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent == null) return
@@ -509,6 +517,7 @@ class MainActivity : AppCompatActivity() {
             if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS && System.currentTimeMillis() - lastSportsFetchMs >= 60_000L) {
                 refreshSportsAsync(notifyUser = false)
             }
+            maybeAutoRotateKpopPhoto(isResumeTrigger = false)
             mainHandler.postDelayed(this, 15_000L)
         }
     }
@@ -563,6 +572,7 @@ class MainActivity : AppCompatActivity() {
         }
         loadDeviceData()
         startMediaSessionTracking()
+        maybeAutoRotateKpopPhoto(isResumeTrigger = true)
         updateTiltSensorState()
     }
 
@@ -852,7 +862,8 @@ class MainActivity : AppCompatActivity() {
             contactSearchBox,
             homeFavDockContainer,
             watchBubblesView,
-            musicShortcutBar
+            musicShortcutBar,
+            tvKpopPhotoCaption
         )
         val loc = IntArray(2)
         for (v in excludedViews) {
@@ -1145,7 +1156,17 @@ class MainActivity : AppCompatActivity() {
         rvSpringboard = findViewById(R.id.rvSpringboard)
         scrollWatchBubbles = findViewById(R.id.scrollWatchBubbles)
         watchBubblesView = findViewById(R.id.watchBubblesView)
+        tvKpopPhotoCaption = findViewById(R.id.tvKpopPhotoCaption)
         homeFavDockContainer = findViewById(R.id.homeFavDockContainer)
+        tvKpopPhotoCaption.setOnClickListener {
+            vibrateSoft()
+            loadNextKpopPhotoAsync(advance = true, notifyUser = true)
+        }
+        tvKpopPhotoCaption.setOnLongClickListener {
+            vibrateSoft()
+            showKpopPhotosSettingsDialog()
+            true
+        }
         springboardBox = findViewById(R.id.springboardBox)
         etSpringboard = findViewById(R.id.etSpringboard)
         btnClearSpringboard = findViewById(R.id.btnClearSpringboard)
@@ -1239,6 +1260,7 @@ class MainActivity : AppCompatActivity() {
         btnSetWallpaperImage = findViewById(R.id.btnSetWallpaperImage)
         btnSetWallpaperBlur = findViewById(R.id.btnSetWallpaperBlur)
         btnSetThemeAnim = findViewById(R.id.btnSetThemeAnim)
+        btnSetKpopPhotos = findViewById(R.id.btnSetKpopPhotos)
         tvSetAppsHeader = findViewById(R.id.tvSetAppsHeader)
         btnSetAppLayout = findViewById(R.id.btnSetAppLayout)
         btnSetGridSize = findViewById(R.id.btnSetGridSize)
@@ -2173,6 +2195,7 @@ class MainActivity : AppCompatActivity() {
             val actions = buildSpringboardActions(query)
             springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
         }
+        tvKpopPhotoCaption.visibility = if (query.isBlank() && isKpopPhotoSlideshowActive() && currentKpopPhoto != null) View.VISIBLE else View.GONE
         renderHomeFavDock(query.isBlank())
         updateTiltSensorState()
     }
@@ -3983,6 +4006,7 @@ class MainActivity : AppCompatActivity() {
             applyBackgroundLayers()
             renderSettingsTexts()
         }
+        btnSetKpopPhotos.setOnClickListener { showKpopPhotosSettingsDialog() }
 
         // Apps & Shortcuts
         btnSetAppLayout.setOnClickListener {
@@ -4182,10 +4206,35 @@ class MainActivity : AppCompatActivity() {
                     PrefsManager.THEME_JUNJI_ITO -> PrefsManager.setFontStyle(this, PrefsManager.FONT_SERIF)
                     PrefsManager.THEME_STRAY_KIDS -> {
                         PrefsManager.setFontStyle(this, PrefsManager.FONT_CYBERPUNK)
+                        PrefsManager.setWallpaperEnabled(this, false)
                         val added = PrefsManager.addKpopRssFeeds(this)
                         refreshRssFeeds()
+                        if (PrefsManager.isKpopSlideshowEnabled(this)) {
+                            loadNextKpopPhotoAsync(advance = false, notifyUser = false)
+                        }
                         if (added > 0) {
-                            Toast.makeText(this, "Thème Stray Kids activé · Actualités K-Pop ajoutées !", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Thème Stray Kids activé · Photos K-Pop & Actualités ajoutées !", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    PrefsManager.THEME_ADAPTIVE -> {
+                        val curFont = PrefsManager.getFontStyle(this)
+                        if (curFont == PrefsManager.FONT_MATRIX || curFont == PrefsManager.FONT_CYBERPUNK) {
+                            PrefsManager.setFontStyle(this, PrefsManager.FONT_SANS)
+                        }
+                        if (wallpaperFile().exists()) {
+                            PrefsManager.setWallpaperEnabled(this, true)
+                            ioExecutor.execute {
+                                val bmp = cachedWallpaperBitmap ?: try {
+                                    BitmapFactory.decodeFile(wallpaperFile().absolutePath).also { cachedWallpaperBitmap = it }
+                                } catch (_: Exception) { null }
+                                if (bmp != null) {
+                                    WallpaperPaletteExtractor.extractAndSave(this, bmp)
+                                    mainHandler.post { applyThemeToUi() }
+                                }
+                            }
+                        } else {
+                            Toast.makeText(this, "Choisissez un fond d'écran pour générer les couleurs du thème intelligent", Toast.LENGTH_LONG).show()
+                            try { pickWallpaperLauncher.launch("image/*") } catch (_: Exception) {}
                         }
                     }
                     PrefsManager.THEME_LIGHT, PrefsManager.THEME_DARK,
@@ -4279,6 +4328,7 @@ class MainActivity : AppCompatActivity() {
         val enabled = PrefsManager.isWallpaperEnabled(this)
         val opts = mutableListOf("Choisir une image dans la galerie")
         if (hasFile) {
+            opts.add("Activer le Thème Intelligent depuis ce fond")
             opts.add(if (enabled) "Désactiver l'image de fond (couleur unie)" else "Réactiver l'image enregistrée")
             opts.add("Supprimer l'image de fond")
         }
@@ -4288,10 +4338,28 @@ class MainActivity : AppCompatActivity() {
                 when (which) {
                     0 -> try { pickWallpaperLauncher.launch("image/*") } catch (_: Exception) {}
                     1 -> {
+                        PrefsManager.setWallpaperEnabled(this, true)
+                        PrefsManager.setEInkMode(this, PrefsManager.EINK_OFF)
+                        PrefsManager.setThemePreset(this, PrefsManager.THEME_ADAPTIVE)
+                        PrefsManager.setCustomAccentColor(this, 0)
+                        PrefsManager.setCustomTextColor(this, 0)
+                        PrefsManager.setCustomBgColor(this, 0)
+                        ioExecutor.execute {
+                            val bmp = cachedWallpaperBitmap ?: try {
+                                BitmapFactory.decodeFile(wallpaperFile().absolutePath).also { cachedWallpaperBitmap = it }
+                            } catch (_: Exception) { null }
+                            if (bmp != null) WallpaperPaletteExtractor.extractAndSave(this, bmp)
+                            mainHandler.post {
+                                applyThemeToUi()
+                                Toast.makeText(this, "Thème intelligent adapté aux couleurs du fond d'écran !", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    2 -> {
                         PrefsManager.setWallpaperEnabled(this, !enabled)
                         applyThemeToUi()
                     }
-                    2 -> {
+                    3 -> {
                         wallpaperFile().delete()
                         cachedWallpaperBitmap = null
                         PrefsManager.setWallpaperEnabled(this, false)
@@ -4303,7 +4371,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun importWallpaperFromUri(uri: Uri) {
-        Toast.makeText(this, "Chargement du fond d'écran…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Analyse des couleurs & chargement du fond d'écran…", Toast.LENGTH_SHORT).show()
         ioExecutor.execute {
             try {
                 val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -4318,15 +4386,173 @@ class MainActivity : AppCompatActivity() {
                     bmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
                 }
                 cachedWallpaperBitmap = bmp
+                WallpaperPaletteExtractor.extractAndSave(this, bmp)
                 PrefsManager.setWallpaperEnabled(this, true)
                 PrefsManager.setEInkMode(this, PrefsManager.EINK_OFF)
-                mainHandler.post { applyThemeToUi() }
+                if (PrefsManager.getThemePreset(this) == PrefsManager.THEME_ADAPTIVE ||
+                    PrefsManager.getThemePreset(this) == PrefsManager.THEME_LIGHT ||
+                    PrefsManager.getThemePreset(this) == PrefsManager.THEME_DARK
+                ) {
+                    PrefsManager.setThemePreset(this, PrefsManager.THEME_ADAPTIVE)
+                    PrefsManager.setCustomAccentColor(this, 0)
+                    PrefsManager.setCustomTextColor(this, 0)
+                    PrefsManager.setCustomBgColor(this, 0)
+                }
+                mainHandler.post {
+                    applyThemeToUi()
+                    if (PrefsManager.getThemePreset(this) == PrefsManager.THEME_ADAPTIVE) {
+                        Toast.makeText(this, "Couleurs de l'interface adaptées au fond d'écran !", Toast.LENGTH_SHORT).show()
+                    }
+                }
             } catch (e: Exception) {
                 mainHandler.post {
                     Toast.makeText(this, "Erreur fond d'écran : ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
+    }
+
+    // ==================== K-POP IDOL PHOTO SLIDESHOW ====================
+
+    private fun isKpopPhotoSlideshowActive(): Boolean {
+        return !palette.isEInkMax &&
+            palette.themePreset == PrefsManager.THEME_STRAY_KIDS &&
+            PrefsManager.isKpopSlideshowEnabled(this) &&
+            !(PrefsManager.isWallpaperEnabled(this) && wallpaperFile().exists())
+    }
+
+    private fun maybeAutoRotateKpopPhoto(isResumeTrigger: Boolean) {
+        if (!isKpopPhotoSlideshowActive()) return
+        val intervalMs = PrefsManager.getKpopIntervalMs(this)
+        val elapsed = System.currentTimeMillis() - PrefsManager.getKpopLastChangeMs(this)
+
+        if (currentKpopPhoto == null) {
+            loadNextKpopPhotoAsync(advance = false, notifyUser = false)
+            return
+        }
+        if (intervalMs == Long.MAX_VALUE) return
+
+        val shouldRotate = if (PrefsManager.getKpopIntervalIdx(this) == 0) {
+            isResumeTrigger && elapsed >= 30_000L
+        } else {
+            elapsed >= intervalMs
+        }
+        if (shouldRotate) {
+            loadNextKpopPhotoAsync(advance = true, notifyUser = false)
+        }
+    }
+
+    private fun loadNextKpopPhotoAsync(advance: Boolean, notifyUser: Boolean) {
+        if (kpopLoading) return
+        kpopLoading = true
+        ioExecutor.execute {
+            val loaded = KpopWallpaperManager.loadPhoto(this, advance)
+            mainHandler.post {
+                kpopLoading = false
+                if (loaded != null) {
+                    currentKpopPhoto = loaded
+                    applyBackgroundLayers()
+                    if (notifyUser) {
+                        Toast.makeText(this, "✦ ${loaded.label}", Toast.LENGTH_SHORT).show()
+                    }
+                } else if (notifyUser) {
+                    Toast.makeText(this, "Impossible de charger la photo K-Pop (vérifiez la connexion ou ajoutez vos photos)", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun importKpopCustomPhotos(uris: List<Uri>) {
+        Toast.makeText(this, "Importation de ${uris.size} photo(s) K-Pop…", Toast.LENGTH_SHORT).show()
+        ioExecutor.execute {
+            var count = 0
+            for (u in uris.take(30)) {
+                if (KpopWallpaperManager.importCustomPhoto(this, u)) count++
+            }
+            mainHandler.post {
+                Toast.makeText(this, "$count photo(s) ajoutée(s) au diaporama K-Pop !", Toast.LENGTH_SHORT).show()
+                PrefsManager.setKpopSlideshowEnabled(this, true)
+                PrefsManager.setKpopPhotoIndex(this, 0)
+                renderSettingsTexts()
+                if (palette.themePreset == PrefsManager.THEME_STRAY_KIDS) {
+                    loadNextKpopPhotoAsync(advance = false, notifyUser = false)
+                }
+            }
+        }
+    }
+
+    private fun showKpopPhotosSettingsDialog() {
+        val enabled = PrefsManager.isKpopSlideshowEnabled(this)
+        val srcLabel = PrefsManager.KPOP_SRC_LABELS[PrefsManager.getKpopSourceMode(this)]
+        val intLabel = PrefsManager.KPOP_INTERVAL_LABELS[PrefsManager.getKpopIntervalIdx(this)]
+        val customCount = KpopWallpaperManager.getCustomPhotoCount(this)
+
+        val items = mutableListOf(
+            if (enabled) "Diaporama photos K-Pop : Activé (désactiver)" else "Diaporama photos K-Pop : Désactivé (activer)",
+            "Changer d'image maintenant  ↻",
+            "Groupes / Artistes : $srcLabel",
+            "Fréquence de changement : $intLabel",
+            "+ Ajouter mes photos K-Pop (Galerie · $customCount)"
+        )
+        if (customCount > 0) {
+            items.add("Supprimer mes photos K-Pop importées ($customCount)")
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Photos K-Pop (Thème Stray Kids)")
+            .setItems(items.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> {
+                        PrefsManager.setKpopSlideshowEnabled(this, !enabled)
+                        applyThemeToUi()
+                    }
+                    1 -> {
+                        PrefsManager.setKpopSlideshowEnabled(this, true)
+                        if (palette.themePreset != PrefsManager.THEME_STRAY_KIDS) {
+                            PrefsManager.setThemePreset(this, PrefsManager.THEME_STRAY_KIDS)
+                            PrefsManager.setWallpaperEnabled(this, false)
+                            applyThemeToUi()
+                        }
+                        loadNextKpopPhotoAsync(advance = true, notifyUser = true)
+                    }
+                    2 -> {
+                        AlertDialog.Builder(this)
+                            .setTitle("Artistes / Groupes K-Pop")
+                            .setSingleChoiceItems(PrefsManager.KPOP_SRC_LABELS, PrefsManager.getKpopSourceMode(this)) { d, w ->
+                                PrefsManager.setKpopSourceMode(this, w)
+                                PrefsManager.setKpopPhotoIndex(this, 0)
+                                d.dismiss()
+                                renderSettingsTexts()
+                                if (isKpopPhotoSlideshowActive()) {
+                                    loadNextKpopPhotoAsync(advance = false, notifyUser = true)
+                                }
+                            }
+                            .showSafely()
+                    }
+                    3 -> {
+                        AlertDialog.Builder(this)
+                            .setTitle("Fréquence de changement")
+                            .setSingleChoiceItems(PrefsManager.KPOP_INTERVAL_LABELS, PrefsManager.getKpopIntervalIdx(this)) { d, w ->
+                                PrefsManager.setKpopIntervalIdx(this, w)
+                                d.dismiss()
+                                renderSettingsTexts()
+                            }
+                            .showSafely()
+                    }
+                    4 -> {
+                        try { pickKpopPhotosLauncher.launch("image/*") } catch (_: Exception) {}
+                    }
+                    5 -> {
+                        KpopWallpaperManager.clearCustomPhotos(this)
+                        currentKpopPhoto = null
+                        Toast.makeText(this, "Photos K-Pop importées supprimées", Toast.LENGTH_SHORT).show()
+                        renderSettingsTexts()
+                        if (isKpopPhotoSlideshowActive()) loadNextKpopPhotoAsync(advance = false, notifyUser = false)
+                    }
+                }
+            }
+            .setPositiveButton("OK", null)
+            .showSafely()
     }
 
     private fun showGridSizePicker() {
@@ -4565,6 +4791,14 @@ class MainActivity : AppCompatActivity() {
         btnSetWallpaperImage.text = "Fond d'écran : $wallStatus"
         btnSetWallpaperBlur.text = "Flou du fond d'écran : $blurName"
         btnSetThemeAnim.text = "Décors de fond des thèmes : ${if (PrefsManager.isThemeAnimEnabled(this)) "Activés" else "Désactivés (sobre)"}"
+        val kpopEnabled = PrefsManager.isKpopSlideshowEnabled(this)
+        val kpopIntLabel = PrefsManager.KPOP_INTERVAL_LABELS[PrefsManager.getKpopIntervalIdx(this)]
+        val kpopSrcShort = when (PrefsManager.getKpopSourceMode(this)) {
+            PrefsManager.KPOP_SRC_MIXED -> "K-Pop varié"
+            PrefsManager.KPOP_SRC_CUSTOM_ONLY -> "Galerie (${KpopWallpaperManager.getCustomPhotoCount(this)})"
+            else -> "Stray Kids"
+        }
+        btnSetKpopPhotos.text = "Photos K-Pop (diaporama) : ${if (kpopEnabled) "$kpopSrcShort · $kpopIntLabel" else "Désactivé"}"
 
         val layoutName = PrefsManager.APP_LAYOUT_LABELS[PrefsManager.getAppLayoutMode(this)]
         val cols = PrefsManager.getAppGridCols(this)
@@ -4646,7 +4880,8 @@ class MainActivity : AppCompatActivity() {
 
         // Music bar (clean & uniform)
         if (flat) {
-            musicShortcutBar.background = GradientDrawable().apply {
+            musicShortcutBar,
+            tvKpopPhotoCaption.background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
                 setColor(ColorUtils.setAlphaComponent(palette.surface, if (PrefsManager.isWallpaperEnabled(this@MainActivity)) 115 else 190))
             }
@@ -4755,7 +4990,7 @@ class MainActivity : AppCompatActivity() {
         val settingBtns = listOf(
             btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetDockOrder, btnSetHoldPageNav, btnSetImmersiveFullscreen,
             btnSetCustomAccent, btnSetCustomTextColor, btnSetCustomBgColor,
-            btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim,
+            btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim, btnSetKpopPhotos,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
             btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, btnSetHomeFavDock,
@@ -4813,10 +5048,13 @@ class MainActivity : AppCompatActivity() {
         window.navigationBarColor = palette.bg
 
         val eink = palette.isEInkMax
-        val useWallpaper = !eink && PrefsManager.isWallpaperEnabled(this) && wallpaperFile().exists()
-        val animEnabled = !eink && !useWallpaper && PrefsManager.isThemeAnimEnabled(this)
+        val useCustomWallpaper = !eink && PrefsManager.isWallpaperEnabled(this) && wallpaperFile().exists()
+        val useKpopPhotos = !eink && !useCustomWallpaper &&
+            palette.themePreset == PrefsManager.THEME_STRAY_KIDS &&
+            PrefsManager.isKpopSlideshowEnabled(this)
+        val animEnabled = !eink && !useCustomWallpaper && PrefsManager.isThemeAnimEnabled(this)
 
-        // 1. Matrix / Cyberpunk animated backgrounds
+        // 1. Matrix / Cyberpunk / Art themed backgrounds
         if (animEnabled && palette.themePreset == PrefsManager.THEME_MATRIX) {
             matrixRainView.visibility = View.VISIBLE
             matrixRainView.setActive(true)
@@ -4831,7 +5069,8 @@ class MainActivity : AppCompatActivity() {
             View.GONE
         }
 
-        val usesArtBg = animEnabled && palette.themePreset in listOf(
+        val kpopPhotoReady = useKpopPhotos && currentKpopPhoto != null && !currentKpopPhoto!!.bitmap.isRecycled
+        val usesArtBg = animEnabled && !kpopPhotoReady && palette.themePreset in listOf(
             PrefsManager.THEME_SIMPSONS,
             PrefsManager.THEME_OM,
             PrefsManager.THEME_JUNJI_ITO,
@@ -4845,8 +5084,9 @@ class MainActivity : AppCompatActivity() {
             themeArtBgView.visibility = View.GONE
         }
 
-        // 2. Wallpaper + Blur effect
-        if (useWallpaper) {
+        // 2. Custom Wallpaper OR K-Pop Dynamic Idol Photo Slideshow
+        if (useCustomWallpaper) {
+            tvKpopPhotoCaption.visibility = View.GONE
             val bmp = cachedWallpaperBitmap ?: try {
                 BitmapFactory.decodeFile(wallpaperFile().absolutePath).also { cachedWallpaperBitmap = it }
             } catch (_: Exception) { null }
@@ -4854,46 +5094,89 @@ class MainActivity : AppCompatActivity() {
             if (bmp != null) {
                 ivWallpaper.visibility = View.VISIBLE
                 vWallpaperScrim.visibility = View.VISIBLE
-                val scrimColor = if (palette.isDark) Color.parseColor("#88000000") else Color.parseColor("#88FFFFFF")
-                vWallpaperScrim.setBackgroundColor(scrimColor)
-
-                val blurLevel = PrefsManager.getWallpaperBlurLevel(this)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    ivWallpaper.setImageBitmap(bmp)
-                    val radius = when (blurLevel) {
-                        1 -> 12f
-                        2 -> 28f
-                        3 -> 55f
-                        else -> 0f
-                    }
-                    if (radius > 0f) {
-                        ivWallpaper.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
-                    } else {
-                        ivWallpaper.setRenderEffect(null)
-                    }
+                val scrimColor = if (palette.themePreset == PrefsManager.THEME_ADAPTIVE) {
+                    ColorUtils.setAlphaComponent(palette.bg, if (palette.isDark) 150 else 135)
                 } else {
-                    val radius = when (blurLevel) {
-                        1 -> 8
-                        2 -> 18
-                        3 -> 32
-                        else -> 0
-                    }
-                    if (radius > 0) {
-                        ioExecutor.execute {
-                            val blurred = StackBlurHelper.fastBlur(bmp, radius)
-                            mainHandler.post { ivWallpaper.setImageBitmap(blurred) }
-                        }
-                    } else {
-                        ivWallpaper.setImageBitmap(bmp)
-                    }
+                    if (palette.isDark) Color.parseColor("#88000000") else Color.parseColor("#88FFFFFF")
                 }
+                vWallpaperScrim.setBackgroundColor(scrimColor)
+                applyBitmapToWallpaperView(bmp, PrefsManager.getWallpaperBlurLevel(this), animateFade = false)
             } else {
-                ivWallpaper.visibility = View.GONE
-                vWallpaperScrim.visibility = View.GONE
+                hideWallpaperLayers()
+            }
+        } else if (useKpopPhotos) {
+            val loaded = currentKpopPhoto
+            if (loaded != null && !loaded.bitmap.isRecycled) {
+                ivWallpaper.visibility = View.VISIBLE
+                vWallpaperScrim.visibility = View.VISIBLE
+                vWallpaperScrim.background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(
+                        Color.parseColor("#C408080B"),
+                        Color.parseColor("#7808080B"),
+                        Color.parseColor("#6E08080B"),
+                        Color.parseColor("#D808080B")
+                    )
+                )
+                applyBitmapToWallpaperView(loaded.bitmap, blurLevel = 0, animateFade = true)
+                tvKpopPhotoCaption.visibility = if (etSpringboard.text.isNullOrBlank()) View.VISIBLE else View.GONE
+                tvKpopPhotoCaption.text = "✦ ${loaded.label}  ↻"
+                styleBox(tvKpopPhotoCaption, ColorUtils.setAlphaComponent(palette.surface, 200), true, 14f, borderOverride = palette.accent)
+                styleText(tvKpopPhotoCaption, 11f, true, palette.textPrimary)
+            } else {
+                hideWallpaperLayers()
+                tvKpopPhotoCaption.visibility = View.GONE
+                loadNextKpopPhotoAsync(advance = false, notifyUser = false)
             }
         } else {
-            ivWallpaper.visibility = View.GONE
-            vWallpaperScrim.visibility = View.GONE
+            tvKpopPhotoCaption.visibility = View.GONE
+            hideWallpaperLayers()
+        }
+    }
+
+    private fun hideWallpaperLayers() {
+        ivWallpaper.visibility = View.GONE
+        vWallpaperScrim.visibility = View.GONE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ivWallpaper.setRenderEffect(null)
+        }
+    }
+
+    private fun applyBitmapToWallpaperView(bmp: Bitmap, blurLevel: Int, animateFade: Boolean) {
+        if (animateFade) {
+            ivWallpaper.alpha = 0.25f
+            ivWallpaper.animate().alpha(1f).setDuration(380L).start()
+        } else {
+            ivWallpaper.alpha = 1f
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ivWallpaper.setImageBitmap(bmp)
+            val radius = when (blurLevel) {
+                1 -> 12f
+                2 -> 28f
+                3 -> 55f
+                else -> 0f
+            }
+            if (radius > 0f) {
+                ivWallpaper.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
+            } else {
+                ivWallpaper.setRenderEffect(null)
+            }
+        } else {
+            val radius = when (blurLevel) {
+                1 -> 8
+                2 -> 18
+                3 -> 32
+                else -> 0
+            }
+            if (radius > 0) {
+                ioExecutor.execute {
+                    val blurred = StackBlurHelper.fastBlur(bmp, radius)
+                    mainHandler.post { ivWallpaper.setImageBitmap(blurred) }
+                }
+            } else {
+                ivWallpaper.setImageBitmap(bmp)
+            }
         }
     }
 
