@@ -64,6 +64,54 @@ object RecentCards {
     }
 }
 
+object RecentStrip {
+    fun fill(row: LinearLayout, apps: List<AppItem>, bg: Int, fg: Int, open: (AppItem) -> Unit, close: (AppItem) -> Unit) {
+        val ctx = row.context
+        val d = ctx.resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        row.removeAllViews()
+        for (app in apps) {
+            val icon = try { ctx.packageManager.getApplicationIcon(app.packageName) } catch (_: Exception) { null }
+            val card = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    setColor(bg)
+                    cornerRadius = 14 * d
+                    setStroke(px(1), (fg and 0x00FFFFFF) or 0x33000000)
+                }
+                setOnClickListener { open(app) }
+            }
+            val header = LinearLayout(ctx).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(px(8), 0, 0, 0)
+            }
+            header.addView(ImageView(ctx).apply { setImageDrawable(icon) }, LinearLayout.LayoutParams(px(18), px(18)))
+            header.addView(TextView(ctx).apply {
+                text = app.label
+                setTextColor(fg)
+                textSize = 12f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(px(6), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            header.addView(TextView(ctx).apply {
+                text = "×"
+                setTextColor(fg)
+                textSize = 18f
+                gravity = Gravity.CENTER
+                setOnClickListener { close(app) }
+            }, LinearLayout.LayoutParams(px(32), px(32)))
+            card.addView(header)
+            card.addView(ImageView(ctx).apply { setImageDrawable(icon) },
+                LinearLayout.LayoutParams(px(52), px(52)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setMargins(0, px(6), 0, px(12))
+                })
+            row.addView(card, LinearLayout.LayoutParams(px(130), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(8) })
+        }
+    }
+}
+
 object Slideshow {
     private fun dir(ctx: Context) = File(ctx.filesDir, "slides").apply { mkdirs() }
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("slideshow", Context.MODE_PRIVATE)

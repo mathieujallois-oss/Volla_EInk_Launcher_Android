@@ -2593,6 +2593,17 @@ class MainActivity : AppCompatActivity() {
         btnClearSpringboard.setOnClickListener { etSpringboard.setText("") }
     }
 
+    private val hiddenRecents = mutableSetOf<String>()
+
+    private fun renderRecentStrip(visible: Boolean) {
+        val apps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)
+            .filter { it.uniqueKey() !in hiddenRecents }
+        findViewById<View>(R.id.hsRecents).visibility = if (visible && apps.isNotEmpty()) View.VISIBLE else View.GONE
+        RecentStrip.fill(findViewById(R.id.llRecents), apps, palette.surface, palette.textPrimary,
+            open = { AppRepository.launchApp(this, it) },
+            close = { hiddenRecents.add(it.uniqueKey()); renderRecentStrip(true) })
+    }
+
     private fun renderSpringboard() {
         val query = etSpringboard.text.toString()
         dailyWisdomCard.visibility = if (PrefsManager.isShowWisdom(this) && query.isBlank()) View.VISIBLE else View.GONE
@@ -2600,6 +2611,7 @@ class MainActivity : AppCompatActivity() {
         updateFitnessBarUi()
         tvSpringboardSection.text = if (query.isBlank()) "DERNIÈRES APPLICATIONS OUVERTES" else "ACTIONS INTELLIGENTES"
 
+        renderRecentStrip(query.isBlank())
         val useBubbles = query.isBlank() && PrefsManager.isHomeRecentBubbles(this)
         if (useBubbles) {
             rvSpringboard.visibility = View.GONE

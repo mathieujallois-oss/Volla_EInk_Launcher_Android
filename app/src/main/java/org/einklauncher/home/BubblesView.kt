@@ -201,6 +201,35 @@ class BubblesView @JvmOverloads constructor(
             v.translationY += m[1]
         }
         for (node in bubbleNodes) collide(node.view)
+        for (node in bubbleNodes) keepInside(node.view)
+    }
+
+    /** Rebond sur les bords de la zone visible : aucune bulle ne passe dessous. */
+    private fun keepInside(v: View) {
+        val box = parent as? View ?: return
+        val b = IntArray(2)
+        val p = IntArray(2)
+        box.getLocationOnScreen(b)
+        v.getLocationOnScreen(p)
+        val m = motion[v]
+        val dx = when {
+            p[0] < b[0] -> b[0] - p[0]
+            p[0] + v.width > b[0] + box.width -> b[0] + box.width - p[0] - v.width
+            else -> 0
+        }
+        val dy = when {
+            p[1] < b[1] -> b[1] - p[1]
+            p[1] + v.height > b[1] + box.height -> b[1] + box.height - p[1] - v.height
+            else -> 0
+        }
+        if (dx != 0) {
+            v.translationX += dx
+            if (m != null) m[0] = -m[0] * 0.7f
+        }
+        if (dy != 0) {
+            v.translationY += dy
+            if (m != null) m[1] = -m[1] * 0.7f
+        }
     }
 
     /** Écarte les bulles que celle-ci touche, puis leurs voisines de proche en proche. */
@@ -447,7 +476,9 @@ class BubblesView @JvmOverloads constructor(
                     if (!longPressed && start[2] == 1f) {
                         v.translationX = start[0] + dx
                         v.translationY = start[1] + dy
+                        keepInside(v)
                         collide(v)
+                        for (node in bubbleNodes) keepInside(node.view)
                     }
                     true
                 }
