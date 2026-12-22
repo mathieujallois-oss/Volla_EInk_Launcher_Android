@@ -294,6 +294,13 @@ object PrefsManager {
         }
     }
 
+    val BUBBLE_SPEEDS = listOf("Très lente" to 0.15f, "Lente" to 0.35f, "Normale" to 0.6f, "Rapide" to 1f)
+    val BUBBLE_SIZES = listOf("Très petite" to 0.65f, "Petite" to 0.8f, "Normale" to 1f, "Grande" to 1.2f)
+    fun getBubbleSpeed(ctx: Context): Int = prefs(ctx).getInt("bubble_speed", 1)
+    fun setBubbleSpeed(ctx: Context, i: Int) = prefs(ctx).edit().putInt("bubble_speed", i).apply()
+    fun getBubbleSize(ctx: Context): Int = prefs(ctx).getInt("bubble_size", 2)
+    fun setBubbleSize(ctx: Context, i: Int) = prefs(ctx).edit().putInt("bubble_size", i).apply()
+
     fun getEInkMode(ctx: Context): Int = prefs(ctx).getInt(KEY_EINK_MODE, EINK_OFF)
     fun setEInkMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_EINK_MODE, mode).apply()
 

@@ -188,6 +188,7 @@ class BubblesView @JvmOverloads constructor(
     fun setTiltOffset(normX: Float, normY: Float) {
         if (activeTouchedNode != null) return
         val d = resources.displayMetrics.density
+        val speed = PrefsManager.BUBBLE_SPEEDS[PrefsManager.getBubbleSpeed(context)].second
         for (node in bubbleNodes) {
             val v = node.view
             // vitesse x, vitesse y, poids et freinage propres à chaque bulle
@@ -197,8 +198,8 @@ class BubblesView @JvmOverloads constructor(
             val drift = (Math.random().toFloat() - 0.5f) * 0.7f * d
             m[0] = (m[0] + normX * m[2] * d + drift - v.translationX * 0.012f) * m[3]
             m[1] = (m[1] + normY * m[2] * d - drift - v.translationY * 0.012f) * m[3]
-            v.translationX += m[0]
-            v.translationY += m[1]
+            v.translationX += m[0] * speed
+            v.translationY += m[1] * speed
         }
         for (node in bubbleNodes) collide(node.view)
         for (node in bubbleNodes) keepInside(node.view)
@@ -311,7 +312,7 @@ class BubblesView @JvmOverloads constructor(
                 val depthFactor = if (isCenter) 1.15f else 0.72f
                 val bubbleView = createBubble(
                     app = app,
-                    sizePx = (sizeDp * density).toInt(),
+                    sizePx = (sizeDp * density * PrefsManager.BUBBLE_SIZES[PrefsManager.getBubbleSize(context)].second).toInt(),
                     depthFactor = depthFactor,
                     palette = palette,
                     showIcons = showIcons,

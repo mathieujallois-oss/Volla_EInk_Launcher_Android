@@ -2611,7 +2611,7 @@ class MainActivity : AppCompatActivity() {
         updateFitnessBarUi()
         tvSpringboardSection.text = if (query.isBlank()) "DERNIÈRES APPLICATIONS OUVERTES" else "ACTIONS INTELLIGENTES"
 
-        renderRecentStrip(query.isBlank())
+        renderRecentStrip(query.isBlank() && !PrefsManager.isHomeRecentBubbles(this))
         val useBubbles = query.isBlank() && PrefsManager.isHomeRecentBubbles(this)
         if (useBubbles) {
             rvSpringboard.visibility = View.GONE
@@ -2628,7 +2628,8 @@ class MainActivity : AppCompatActivity() {
             )
         } else {
             scrollWatchBubbles.visibility = View.GONE
-            rvSpringboard.visibility = View.VISIBLE
+            // en mode cartes, la liste garde sa place mais reste invisible tant qu'on ne tape rien
+            rvSpringboard.visibility = if (query.isBlank()) View.INVISIBLE else View.VISIBLE
             val actions = buildSpringboardActions(query)
             springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
         }
@@ -5230,6 +5231,15 @@ class MainActivity : AppCompatActivity() {
             renderSettingsTexts()
         }
         btnSetBubbleColor.setOnClickListener { showBubbleColorPicker() }
+        findViewById<TextView>(R.id.btnSetBubbleSpeed).setOnClickListener {
+            PrefsManager.setBubbleSpeed(this, (PrefsManager.getBubbleSpeed(this) + 1) % PrefsManager.BUBBLE_SPEEDS.size)
+            renderSettingsTexts()
+        }
+        findViewById<TextView>(R.id.btnSetBubbleSize).setOnClickListener {
+            PrefsManager.setBubbleSize(this, (PrefsManager.getBubbleSize(this) + 1) % PrefsManager.BUBBLE_SIZES.size)
+            renderSpringboard()
+            renderSettingsTexts()
+        }
         btnSetHomeFavDock.setOnClickListener { showHomeFavDockPicker() }
 
         // Reading, Weather, Home
@@ -6056,7 +6066,11 @@ class MainActivity : AppCompatActivity() {
         btnSetMusicShortcut.text = "Raccourci Musique (Accueil) : ${if (PrefsManager.isShowMusicShortcut(this)) "Affiché" else "Masqué"}"
         btnSetMusicApp.text = "Lecteur de musique : $musicLabel"
         btnOpenNotifPerm.text = "Vignette & Play/Pause média : ${if (hasMediaNotificationAccess()) "Autorisé ✓" else "Autoriser (Accès notifications)"}"
-        btnSetRecentBubbles.text = "Applis récentes (Accueil) : ${if (PrefsManager.isHomeRecentBubbles(this)) "Bulles" else "Liste classique"}"
+        btnSetRecentBubbles.text = "Applis récentes (Accueil) : ${if (PrefsManager.isHomeRecentBubbles(this)) "Bulles" else "Cartes horizontales"}"
+        findViewById<TextView>(R.id.btnSetBubbleSpeed).text =
+            "Vitesse des bulles : ${PrefsManager.BUBBLE_SPEEDS[PrefsManager.getBubbleSpeed(this)].first}"
+        findViewById<TextView>(R.id.btnSetBubbleSize).text =
+            "Taille des bulles : ${PrefsManager.BUBBLE_SIZES[PrefsManager.getBubbleSize(this)].first}"
         val bubbleModeIdx = PrefsManager.getBubbleColorMode(this)
         val bubbleModeName = PrefsManager.BUBBLE_COLOR_LABELS[bubbleModeIdx]
         val bubbleColorExtra = if (bubbleModeIdx == PrefsManager.BUBBLE_COLOR_CUSTOM) " (${formatColorLabel(PrefsManager.getBubbleCustomColor(this))})" else ""
@@ -6333,7 +6347,7 @@ class MainActivity : AppCompatActivity() {
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim, btnSetKpopPhotos,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
-            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, btnSetHomeFavDock,
+            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, findViewById(R.id.btnSetBubbleSpeed), findViewById(R.id.btnSetBubbleSize), btnSetHomeFavDock,
             btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac, findViewById(R.id.btnSetTtsEngine),
             btnSetShowWisdom, btnSetShowFitness, btnSetSearchEngine, btnSetRssFeeds,
             btnSetDefaultHome, btnOpenUsagePerm, btnOpenNotifPerm, btnOpenDisplaySettings,
