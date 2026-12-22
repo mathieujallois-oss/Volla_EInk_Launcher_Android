@@ -517,10 +517,7 @@ class MainActivity : AppCompatActivity() {
             readingSessionStartMs = System.currentTimeMillis()
         }
         updateClock()
-        mainHandler.removeCallbacks(holdNavRunnable)
-        mainHandler.removeCallbacks(hideHoldToastRunnable)
-        holdNavPending = false
-        holdNavActive = false
+        clearHoldNavState(hideImmediately = true)
         mainHandler.removeCallbacks(clockRunnable)
         mainHandler.post(clockRunnable)
         if (matrixRainView.visibility == View.VISIBLE && PrefsManager.isThemeAnimEnabled(this)) {
@@ -722,10 +719,7 @@ class MainActivity : AppCompatActivity() {
         readingSessionStartMs = 0L
         stopTiltSensor()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
-        mainHandler.removeCallbacks(holdNavRunnable)
-        mainHandler.removeCallbacks(hideHoldToastRunnable)
-        holdNavPending = false
-        holdNavActive = false
+        clearHoldNavState(hideImmediately = true)
         mainHandler.removeCallbacks(clockRunnable)
         matrixRainView.setActive(false)
         saveOpenBookProgress()
@@ -746,17 +740,32 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== CONTINUOUS HOLD-FINGER PAGE NAVIGATION ====================
 
+    private fun clearHoldNavState(hideImmediately: Boolean) {
+        mainHandler.removeCallbacks(holdNavRunnable)
+        mainHandler.removeCallbacks(hideHoldToastRunnable)
+        holdNavPending = false
+        holdNavActive = false
+        if (hideImmediately) {
+            if (::tvHoldNavToast.isInitialized) {
+                tvHoldNavToast.visibility = View.GONE
+            }
+        } else if (::tvHoldNavToast.isInitialized && tvHoldNavToast.visibility == View.VISIBLE) {
+            mainHandler.postDelayed(hideHoldToastRunnable, 160L)
+        }
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (!PrefsManager.isHoldPageNavEnabled(this)) {
+            if (::tvHoldNavToast.isInitialized && tvHoldNavToast.visibility == View.VISIBLE) {
+                tvHoldNavToast.visibility = View.GONE
+            }
             return super.dispatchTouchEvent(ev)
         }
         val x = ev.rawX
         val y = ev.rawY
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                mainHandler.removeCallbacks(holdNavRunnable)
-                holdNavPending = false
-                holdNavActive = false
+                clearHoldNavState(hideImmediately = true)
                 if (canStartHoldNavAt(x, y)) {
                     holdNavDownX = x
                     holdNavDownY = y
@@ -777,12 +786,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                mainHandler.removeCallbacks(holdNavRunnable)
-                holdNavPending = false
-                if (holdNavActive) {
-                    holdNavActive = false
-                    mainHandler.removeCallbacks(hideHoldToastRunnable)
-                    mainHandler.postDelayed(hideHoldToastRunnable, 300L)
+                val wasActive = holdNavActive
+                clearHoldNavState(hideImmediately = !wasActive)
+                if (wasActive) {
                     return true
                 }
             }
@@ -850,6 +856,8 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(hideHoldToastRunnable)
         tvHoldNavToast.text = "→ ${next.second}"
         tvHoldNavToast.visibility = View.VISIBLE
+        // Failsafe auto-hide so the indicator pill can NEVER stay stuck even if a dialog or gesture intercepts ACTION_UP
+        mainHandler.postDelayed(hideHoldToastRunnable, 950L)
     }
 
     // ==================== SAFE DIALOG HELPER (NEVER CLIPS BOTTOM BUTTONS) ====================
@@ -1391,6 +1399,10 @@ class MainActivity : AppCompatActivity() {
     private fun showTab(tab: Int) {
         closeRedDotMenu()
         overlayAlphabetGrid.visibility = View.GONE
+        if (!holdNavActive && ::tvHoldNavToast.isInitialized) {
+            mainHandler.removeCallbacks(hideHoldToastRunnable)
+            tvHoldNavToast.visibility = View.GONE
+        }
         if (tab != TAB_CONTACTS) {
             previousTabBeforeContacts = tab
         }
@@ -2930,6 +2942,14 @@ class MainActivity : AppCompatActivity() {
         readerToolbarPanel.visibility = if (showControls) View.VISIBLE else View.GONE
         bottomDockBar.visibility = if (readerChromeVisible) View.VISIBLE else View.GONE
         bottomDivider.visibility = if (readerChromeVisible) View.VISIBLE else View.GONE
+
+        // Extra bottom & side safe padding when full-screen footer sits directly at the screen's rounded bottom corners
+        if (readerChromeVisible) {
+            readerThinFooter.setPadding(dp(14), dp(4), dp(14), dp(5))
+        } else {
+            val extraBottom = if (PrefsManager.isImmersiveFullscreen(this)) dp(16) else dp(8)
+            readerThinFooter.setPadding(dp(18), dp(4), dp(18), extraBottom)
+        }
     }
 
     private fun showReaderTypographyMenu() {
@@ -3049,7 +3069,7 @@ class MainActivity : AppCompatActivity() {
             pagedReaderContainer.visibility = View.VISIBLE
 
             val padH = dp(cfg.marginDp)
-            tvPagedContent.setPadding(padH, dp(8), padH, dp(6))
+            tvPagedContent.setPadding(padH, dp(8), padH, dp(12))
             tvPagedContent.typeface = cfg.typeface
             tvPagedContent.setTextColor(cfg.textColor)
             tvPagedContent.setTextSize(TypedValue.COMPLEX_UNIT_SP, cfg.textSizeSp)
@@ -3064,8 +3084,9 @@ class MainActivity : AppCompatActivity() {
             val paginateNow = {
                 val w = (tvPagedContent.width - tvPagedContent.paddingLeft - tvPagedContent.paddingRight)
                     .takeIf { it > 100 } ?: (resources.displayMetrics.widthPixels - padH * 2)
-                val h = (tvPagedContent.height - tvPagedContent.paddingTop - tvPagedContent.paddingBottom)
-                    .takeIf { it > 140 } ?: (resources.displayMetrics.heightPixels - dp(120))
+                // Subtract a 12dp breathing buffer so descenders and the last line are NEVER clipped at the bottom
+                val rawH = tvPagedContent.height - tvPagedContent.paddingTop - tvPagedContent.paddingBottom - dp(12)
+                val h = rawH.takeIf { it > 140 } ?: (resources.displayMetrics.heightPixels - dp(150))
 
                 currentPages = EpubPaginator.paginateChapter(
                     blocks = chapter.blocks,
@@ -3081,11 +3102,8 @@ class MainActivity : AppCompatActivity() {
                 renderCurrentPageSlice()
             }
 
-            if (tvPagedContent.width > 0 && tvPagedContent.height > 0) {
-                paginateNow()
-            } else {
-                tvPagedContent.post { paginateNow() }
-            }
+            // Always post pagination so tvPagedContent has its exact post-layout height after toolbar/footer changes
+            tvPagedContent.post { paginateNow() }
         } else {
             pagedReaderContainer.visibility = View.GONE
             rvReaderParagraphs.visibility = View.VISIBLE

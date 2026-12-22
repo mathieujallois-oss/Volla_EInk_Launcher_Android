@@ -952,7 +952,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                             android:layout_height="match_parent"
                             android:clipToPadding="false"
                             android:paddingTop="6dp"
-                            android:paddingBottom="10dp"
+                            android:paddingBottom="22dp"
                             android:visibility="gone" />
 
                         <FrameLayout
@@ -1136,9 +1136,10 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:paddingHorizontal="10dp"
-                        android:paddingTop="3dp"
-                        android:paddingBottom="4dp">
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="14dp">
 
                         <!-- Thin 2dp Progress Track -->
                         <FrameLayout
@@ -1997,6 +1998,8 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:clickable="false"
+        android:focusable="false"
         android:gravity="center"
         android:paddingHorizontal="20dp"
         android:paddingVertical="12dp"
