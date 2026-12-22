@@ -248,6 +248,12 @@ object PrefsManager {
     private const val KEY_RSS_FEEDS = "rss_feeds_json"
     private const val KEY_SEARCH_ENGINE = "search_engine_idx"
     private const val KEY_SHOW_WISDOM = "show_wisdom"
+    private const val KEY_SHOW_FITNESS_BAR = "show_fitness_bar"
+    private const val KEY_STEPS_DATE = "steps_today_date"
+    private const val KEY_STEPS_BASELINE = "steps_baseline_raw"
+    private const val KEY_STEPS_LAST_RAW = "steps_last_raw"
+    private const val KEY_STEPS_OFFSET = "steps_reboot_offset"
+    private const val KEY_STEPS_DETECTOR = "steps_detector_count"
     private const val KEY_ZODIAC_IDX = "zodiac_idx"
     private const val KEY_WEATHER_CITY = "weather_city"
     private const val KEY_WEATHER_LAT = "weather_lat"
@@ -838,6 +844,82 @@ object PrefsManager {
 
     fun isShowWisdom(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_WISDOM, true)
     fun setShowWisdom(ctx: Context, show: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_WISDOM, show).apply()
+
+    fun isShowFitnessBar(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_FITNESS_BAR, true)
+    fun setShowFitnessBar(ctx: Context, show: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_FITNESS_BAR, show).apply()
+
+    fun getTodaySteps(ctx: Context): Long {
+        val p = prefs(ctx)
+        val today = todayKey()
+        if (p.getString(KEY_STEPS_DATE, "") != today) return 0L
+        val baseline = p.getLong(KEY_STEPS_BASELINE, -1L)
+        val lastRaw = p.getLong(KEY_STEPS_LAST_RAW, -1L)
+        val offset = p.getLong(KEY_STEPS_OFFSET, 0L)
+        val detector = p.getLong(KEY_STEPS_DETECTOR, 0L)
+        val hwSteps = if (baseline >= 0L && lastRaw >= baseline) offset + (lastRaw - baseline) else offset
+        return maxOf(hwSteps, detector).coerceAtLeast(0L)
+    }
+
+    fun recordHardwareStepCounter(ctx: Context, rawCount: Long): Long {
+        if (rawCount < 0L) return getTodaySteps(ctx)
+        val p = prefs(ctx)
+        val today = todayKey()
+        val storedDate = p.getString(KEY_STEPS_DATE, "") ?: ""
+        var baseline = p.getLong(KEY_STEPS_BASELINE, -1L)
+        var lastRaw = p.getLong(KEY_STEPS_LAST_RAW, -1L)
+        var offset = p.getLong(KEY_STEPS_OFFSET, 0L)
+
+        if (storedDate != today || baseline < 0L) {
+            baseline = rawCount
+            lastRaw = rawCount
+            offset = 0L
+            p.edit()
+                .putString(KEY_STEPS_DATE, today)
+                .putLong(KEY_STEPS_BASELINE, baseline)
+                .putLong(KEY_STEPS_LAST_RAW, lastRaw)
+                .putLong(KEY_STEPS_OFFSET, 0L)
+                .putLong(KEY_STEPS_DETECTOR, 0L)
+                .apply()
+            return 0L
+        }
+
+        if (rawCount < lastRaw) {
+            // Device rebooted mid-day: preserve accumulated steps before reboot
+            offset += (lastRaw - baseline).coerceAtLeast(0L)
+            baseline = 0L
+        }
+        lastRaw = rawCount
+        p.edit()
+            .putString(KEY_STEPS_DATE, today)
+            .putLong(KEY_STEPS_BASELINE, baseline)
+            .putLong(KEY_STEPS_LAST_RAW, lastRaw)
+            .putLong(KEY_STEPS_OFFSET, offset)
+            .apply()
+        return (offset + (rawCount - baseline).coerceAtLeast(0L)).coerceAtLeast(0L)
+    }
+
+    fun incrementDetectorSteps(ctx: Context): Long {
+        val p = prefs(ctx)
+        val today = todayKey()
+        val prev = if (p.getString(KEY_STEPS_DATE, "") == today) p.getLong(KEY_STEPS_DETECTOR, 0L) else 0L
+        val next = prev + 1L
+        p.edit()
+            .putString(KEY_STEPS_DATE, today)
+            .putLong(KEY_STEPS_DETECTOR, next)
+            .apply()
+        return next
+    }
+
+    fun resetTodaySteps(ctx: Context) {
+        val p = prefs(ctx)
+        val lastRaw = p.getLong(KEY_STEPS_LAST_RAW, -1L)
+        p.edit()
+            .putString(KEY_STEPS_DATE, todayKey())
+            .putLong(KEY_STEPS_BASELINE, if (lastRaw >= 0L) lastRaw else -1L)
+            .putLong(KEY_STEPS_OFFSET, 0L)
+            .putLong(KEY_STEPS_DETECTOR, 0L)
+            .apply()
+    }
 
     fun getZodiacIndex(ctx: Context): Int = prefs(ctx).getInt(KEY_ZODIAC_IDX, 8).coerceIn(0, 11)
     fun setZodiacIndex(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_ZODIAC_IDX, idx).apply()

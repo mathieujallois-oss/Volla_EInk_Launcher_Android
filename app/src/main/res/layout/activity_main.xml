@@ -272,7 +272,7 @@
                     android:id="@+id/dailyWisdomCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
+                    android:layout_marginBottom="6dp"
                     android:orientation="vertical"
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="6dp">
@@ -336,6 +336,51 @@
                         android:textSize="12.5sp" />
                 </LinearLayout>
 
+                <!-- Daily Steps & Instant Bike Speed (right below Horoscope) -->
+                <LinearLayout
+                    android:id="@+id/homeFitnessBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="6dp">
+
+                    <TextView
+                        android:id="@+id/tvStepsCount"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:gravity="start|center_vertical"
+                        android:maxLines="1"
+                        android:paddingEnd="6dp"
+                        android:singleLine="true"
+                        android:text="Pas : --"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:id="@+id/fitnessDivider"
+                        android:layout_width="1dp"
+                        android:layout_height="16dp" />
+
+                    <TextView
+                        android:id="@+id/btnBikeSpeed"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:gravity="end|center_vertical"
+                        android:maxLines="1"
+                        android:paddingStart="6dp"
+                        android:singleLine="true"
+                        android:text="Vélo : -- km/h"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
                 <!-- Springboard Section Header -->
                 <TextView
                     android:id="@+id/tvSpringboardSection"
@@ -391,13 +436,16 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:clipToPadding="false"
-                        android:paddingBottom="6dp" />
+                        android:paddingBottom="14dp" />
 
                     <ScrollView
                         android:id="@+id/scrollWatchBubbles"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
                         android:fillViewport="true"
+                        android:paddingBottom="10dp"
                         android:scrollbars="none"
                         android:visibility="gone">
 
@@ -405,7 +453,7 @@
                             android:id="@+id/watchBubblesView"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:paddingVertical="2dp" />
+                            android:paddingVertical="6dp" />
                     </ScrollView>
                 </FrameLayout>
 
@@ -471,7 +519,7 @@
                                 android:layout_height="match_parent"
                                 android:clipToPadding="false"
                                 android:paddingEnd="4dp"
-                                android:paddingBottom="6dp" />
+                                android:paddingBottom="14dp" />
 
                             <LinearLayout
                                 android:id="@+id/appsPagedContainer"
@@ -648,7 +696,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:clipToPadding="false"
-                        android:paddingBottom="6dp" />
+                        android:paddingBottom="14dp" />
 
                     <!-- Sport Live Football Scores (Embedded next to Actualités!) -->
                     <LinearLayout
@@ -700,7 +748,7 @@
                             android:layout_height="0dp"
                             android:layout_weight="1"
                             android:clipToPadding="false"
-                            android:paddingBottom="6dp" />
+                            android:paddingBottom="14dp" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -896,7 +944,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:layout_height="0dp"
                         android:layout_weight="1"
                         android:clipToPadding="false"
-                        android:paddingBottom="6dp" />
+                        android:paddingBottom="14dp" />
 
                     <TextView
                         android:id="@+id/btnImportEpub"
@@ -1009,7 +1057,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:layout_height="0dp"
                         android:layout_weight="1"
                         android:clipToPadding="false"
-                        android:paddingBottom="6dp" />
+                        android:paddingBottom="14dp" />
 
                     <TextView
                         android:id="@+id/btnImportGbRom"
@@ -1610,7 +1658,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                 android:clipToPadding="false"
                 android:paddingHorizontal="16dp"
                 android:paddingTop="14dp"
-                android:paddingBottom="18dp"
+                android:paddingBottom="34dp"
                 android:visibility="gone">
 
                 <LinearLayout
@@ -1923,6 +1971,14 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:textSize="14sp" />
 
                     <TextView
+                        android:id="@+id/btnSetShowFitness"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
                         android:id="@+id/btnSetSearchEngine"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -2069,7 +2125,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     android:layout_height="0dp"
                     android:layout_weight="1"
                     android:clipToPadding="false"
-                    android:paddingBottom="6dp" />
+                    android:paddingBottom="14dp" />
 
                 <LinearLayout
                     android:id="@+id/contactSearchBox"
@@ -2349,7 +2405,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Red Dot / 2nd Button Floating Menu Overlay (v2 Hold-Drag-Release, Pure Text) -->
+    <!-- Red Dot / 2nd Button Floating Menu Overlay (v2 Hold-Drag-Release, Pure Text, Fixed Rounded Border) -->
     <FrameLayout
         android:id="@+id/redDotScrim"
         android:layout_width="match_parent"
@@ -2358,25 +2414,34 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
         android:focusable="true"
         android:visibility="gone">
 
-        <ScrollView
-            android:id="@+id/redDotScrollView"
+        <FrameLayout
+            android:id="@+id/redDotCard"
             android:layout_width="255dp"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
             android:layout_marginHorizontal="14dp"
             android:layout_marginBottom="68dp"
-            android:scrollbars="none">
+            android:padding="6dp">
 
-            <LinearLayout
-                android:id="@+id/llRedDotMenu"
+            <ScrollView
+                android:id="@+id/redDotScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="10dp" />
-        </ScrollView>
+                android:clipToPadding="false"
+                android:overScrollMode="ifContentScrolls"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/llRedDotMenu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="3dp" />
+            </ScrollView>
+        </FrameLayout>
     </FrameLayout>
 
-    <!-- Windows Phone Style A-Z Alphabet Jump Overlay -->
+    <!-- Windows Phone Style A-Z Alphabet Jump Overlay (Scroll-Safe) -->
     <FrameLayout
         android:id="@+id/overlayAlphabetGrid"
         android:layout_width="match_parent"
@@ -2386,46 +2451,54 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
         android:padding="20dp"
         android:visibility="gone">
 
-        <LinearLayout
+        <ScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:orientation="vertical">
+            android:clipToPadding="false"
+            android:paddingVertical="8dp"
+            android:scrollbars="none">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="14dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/tvAlphaTitle"
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:letterSpacing="0.06"
-                    android:text="ALLER À LA LETTRE"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:layout_marginBottom="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/btnCloseAlpha"
-                    android:layout_width="wrap_content"
+                    <TextView
+                        android:id="@+id/tvAlphaTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:letterSpacing="0.06"
+                        android:text="ALLER À LA LETTRE"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnCloseAlpha"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
+                        android:text="Fermer"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <GridLayout
+                    android:id="@+id/gridAlphaTiles"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingHorizontal="12dp"
-                    android:paddingVertical="6dp"
-                    android:text="Fermer"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:columnCount="4" />
             </LinearLayout>
-
-            <GridLayout
-                android:id="@+id/gridAlphaTiles"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:columnCount="4" />
-        </LinearLayout>
+        </ScrollView>
     </FrameLayout>
 
     <!-- Floating Indicator Pill for Hold-to-Cycle Page Navigation -->

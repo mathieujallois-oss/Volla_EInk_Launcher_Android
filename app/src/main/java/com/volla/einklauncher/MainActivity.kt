@@ -26,6 +26,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -113,6 +116,8 @@ class MainActivity : AppCompatActivity() {
 
         private const val REQ_CONTACTS = 1001
         private const val REQ_CALENDAR = 1002
+        private const val REQ_ACTIVITY_RECOGNITION = 1003
+        private const val REQ_LOCATION_SPEED = 1004
         private const val GOOGLE_TTS_PKG = "com.google.android.tts"
         private val TTS_SPEEDS = floatArrayOf(0.85f, 1.0f, 1.15f, 1.30f, 1.50f)
     }
@@ -183,6 +188,76 @@ class MainActivity : AppCompatActivity() {
     private var tiltRegistered = false
     private var filteredTiltX = 0f
     private var filteredTiltY = 0f
+
+    // Daily Step Counter & Instant Bike GPS Speedometer
+    private var stepCounterSensor: Sensor? = null
+    private var stepDetectorSensor: Sensor? = null
+    private var stepSensorRegistered = false
+    private var stepSensorAvailable = false
+    private var todayStepsCount = 0L
+
+    private var locationManager: LocationManager? = null
+    private var bikeSpeedActive = false
+    private var bikeSpeedRegistered = false
+    private var currentBikeSpeedKmh: Float? = null
+    private var maxBikeSpeedKmh = 0f
+    private var lastSpeedLocation: Location? = null
+
+    private val stepSensorListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent?) {
+            if (event == null) return
+            when (event.sensor.type) {
+                Sensor.TYPE_STEP_COUNTER -> {
+                    val raw = event.values[0].toLong()
+                    todayStepsCount = PrefsManager.recordHardwareStepCounter(this@MainActivity, raw)
+                    updateFitnessBarUi()
+                }
+                Sensor.TYPE_STEP_DETECTOR -> {
+                    todayStepsCount = PrefsManager.incrementDetectorSteps(this@MainActivity)
+                    updateFitnessBarUi()
+                }
+            }
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    private val bikeLocationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            if (location.hasAccuracy() && location.accuracy > 35f) return
+            var rawKmh: Float? = null
+            if (location.hasSpeed()) {
+                rawKmh = location.speed * 3.6f
+            } else {
+                val prev = lastSpeedLocation
+                if (prev != null) {
+                    val dtSec = (location.time - prev.time) / 1000f
+                    if (dtSec in 0.5f..8f) {
+                        val distM = location.distanceTo(prev)
+                        rawKmh = (distM / dtSec) * 3.6f
+                    }
+                }
+            }
+            lastSpeedLocation = location
+            if (rawKmh == null || rawKmh.isNaN() || rawKmh > 110f) return
+            val clamped = if (rawKmh < 1.2f) 0f else rawKmh
+            val prevSpeed = currentBikeSpeedKmh
+            val smoothed = if (prevSpeed == null || clamped == 0f) clamped else (prevSpeed * 0.30f + clamped * 0.70f)
+            currentBikeSpeedKmh = smoothed
+            if (smoothed > maxBikeSpeedKmh) maxBikeSpeedKmh = smoothed
+            updateFitnessBarUi()
+        }
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+        override fun onProviderEnabled(provider: String) {
+            updateFitnessBarUi()
+        }
+        override fun onProviderDisabled(provider: String) {
+            if (provider == LocationManager.GPS_PROVIDER && bikeSpeedActive) {
+                stopBikeSpeedGps(clearToggle = true)
+                Toast.makeText(this@MainActivity, "GPS désactivé", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     private val tiltListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent?) {
             if (event == null || activeTab != TAB_SPRINGBOARD || scrollWatchBubbles.visibility != View.VISIBLE) return
@@ -279,6 +354,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvHoroscopeHeader: TextView
     private lateinit var tvHoroscopeSign: TextView
     private lateinit var tvHoroscopePreview: TextView
+    private lateinit var homeFitnessBar: LinearLayout
+    private lateinit var tvStepsCount: TextView
+    private lateinit var fitnessDivider: View
+    private lateinit var btnBikeSpeed: TextView
     private lateinit var tvSpringboardSection: TextView
     private lateinit var rvSpringboard: RecyclerView
     private lateinit var scrollWatchBubbles: ScrollView
@@ -440,6 +519,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetWeatherCity: TextView
     private lateinit var btnSetZodiac: TextView
     private lateinit var btnSetShowWisdom: TextView
+    private lateinit var btnSetShowFitness: TextView
     private lateinit var btnSetSearchEngine: TextView
     private lateinit var btnSetRssFeeds: TextView
     private lateinit var tvSetSystemHeader: TextView
@@ -484,6 +564,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvRedDotGlyph: TextView
     private lateinit var ivRedDotPill: ImageView
     private lateinit var redDotScrim: FrameLayout
+    private lateinit var redDotCard: FrameLayout
     private lateinit var redDotScrollView: ScrollView
     private lateinit var llRedDotMenu: LinearLayout
 
@@ -577,6 +658,11 @@ class MainActivity : AppCompatActivity() {
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
             ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        stepCounterSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        stepDetectorSensor = if (stepCounterSensor == null) sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) else null
+        stepSensorAvailable = (stepCounterSensor != null || stepDetectorSensor != null)
+        locationManager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        todayStepsCount = PrefsManager.getTodaySteps(this)
         bindViews()
         setupBottomBar()
         setupHomeHeaderAndWisdom()
@@ -624,6 +710,10 @@ class MainActivity : AppCompatActivity() {
         loadDeviceData()
         startMediaSessionTracking()
         maybeAutoRotateKpopPhoto(isResumeTrigger = true)
+        todayStepsCount = PrefsManager.getTodaySteps(this)
+        updateStepSensorState()
+        updateBikeSpeedKeepScreenOn()
+        updateFitnessBarUi()
         updateTiltSensorState()
     }
 
@@ -818,6 +908,8 @@ class MainActivity : AppCompatActivity() {
         flushReadingSessionDelta()
         readingSessionStartMs = 0L
         stopTiltSensor()
+        stopStepSensor()
+        stopBikeSpeedGps(clearToggle = false)
         stopMediaSessionTracking()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
         clearHoldNavState(hideImmediately = true)
@@ -833,6 +925,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopStepSensor()
+        stopBikeSpeedGps(clearToggle = true)
         stopGbLoop(saveRam = true)
         gbCore?.releaseAudio()
         stopMediaSessionTracking()
@@ -917,7 +1011,8 @@ class MainActivity : AppCompatActivity() {
             homeFavDockContainer,
             watchBubblesView,
             musicShortcutBar,
-            tvKpopPhotoCaption
+            tvKpopPhotoCaption,
+            homeFitnessBar
         )
         val loc = IntArray(2)
         for (v in excludedViews) {
@@ -974,8 +1069,8 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
         val dm = resources.displayMetrics
         val dialogW = (dm.widthPixels * 0.92f).toInt()
-        val maxDialogH = (dm.heightPixels * 0.76f).toInt()
-        val maxListH = (dm.heightPixels * 0.44f).toInt()
+        val maxDialogH = (dm.heightPixels * 0.74f).toInt()
+        val maxListH = (dm.heightPixels * 0.42f).toInt()
 
         dialog.window?.let { w ->
             w.setLayout(dialogW, WindowManager.LayoutParams.WRAP_CONTENT)
@@ -1108,6 +1203,13 @@ class MainActivity : AppCompatActivity() {
             dp(16) + (if (immersive) lastCutoutRightInsetPx else 0),
             dp(4)
         )
+        gbPlayerContainer.setPadding(0, dp(2), 0, if (immersive) dp(18) else dp(10))
+
+        if (::redDotCard.isInitialized) {
+            val lpCard = redDotCard.layoutParams as FrameLayout.LayoutParams
+            lpCard.bottomMargin = dp(68) + lastImeBottomPx
+            redDotCard.layoutParams = lpCard
+        }
     }
 
     private fun updateTiltSensorState() {
@@ -1123,6 +1225,199 @@ class MainActivity : AppCompatActivity() {
         } else if (!shouldRun && tiltRegistered) {
             stopTiltSensor()
         }
+    }
+
+
+    // ==================== DAILY STEPS & INSTANT BIKE SPEED (GPS) ====================
+
+    private fun hasActivityRecognitionPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    private fun hasLocationPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun updateStepSensorState() {
+        val sensor = stepCounterSensor ?: stepDetectorSensor
+        val shouldRun = PrefsManager.isShowFitnessBar(this) &&
+            sensor != null &&
+            hasActivityRecognitionPermission()
+        if (shouldRun && !stepSensorRegistered) {
+            try {
+                sensorManager?.registerListener(stepSensorListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+                stepSensorRegistered = true
+            } catch (_: Exception) {}
+        } else if (!shouldRun && stepSensorRegistered) {
+            stopStepSensor()
+        }
+    }
+
+    private fun stopStepSensor() {
+        if (stepSensorRegistered) {
+            try { sensorManager?.unregisterListener(stepSensorListener) } catch (_: Exception) {}
+            stepSensorRegistered = false
+        }
+    }
+
+    private fun formatStepsFr(count: Long): String {
+        val s = count.toString()
+        val sb = StringBuilder()
+        var i = 0
+        while (i < s.length) {
+            if (i > 0 && (s.length - i) % 3 == 0) sb.append(' ')
+            sb.append(s[i])
+            i++
+        }
+        return sb.toString()
+    }
+
+    private fun onStepsClicked() {
+        if (!stepSensorAvailable) {
+            Toast.makeText(this, "Aucun capteur podomètre matériel détecté sur ce téléphone", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!hasActivityRecognitionPermission() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_ACTIVITY_RECOGNITION)
+            return
+        }
+        val steps = PrefsManager.getTodaySteps(this)
+        val distKm = steps * 0.00075
+        val sensorName = if (stepCounterSensor != null) "Compteur matériel" else "Détecteur de pas"
+        val msg = "Pas aujourd'hui : ${formatStepsFr(steps)}\n" +
+            "Distance estimée : ~${String.format(Locale.FRANCE, "%.2f", distKm)} km\n" +
+            "Capteur : $sensorName\n\n" +
+            "Astuce : le décompte démarre à l'installation / au début de journée et conserve le total même en cas de redémarrage."
+        AlertDialog.Builder(this)
+            .setTitle("Podomètre du jour")
+            .setMessage(msg)
+            .setPositiveButton("OK", null)
+            .setNeutralButton("Réinitialiser") { _, _ ->
+                PrefsManager.resetTodaySteps(this)
+                todayStepsCount = 0L
+                updateFitnessBarUi()
+                Toast.makeText(this, "Compteur de pas remis à zéro", Toast.LENGTH_SHORT).show()
+            }
+            .showSafely()
+    }
+
+    private fun toggleBikeSpeedGps() {
+        if (!hasLocationPermission()) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                REQ_LOCATION_SPEED
+            )
+            return
+        }
+        if (bikeSpeedActive) {
+            stopBikeSpeedGps(clearToggle = true)
+            updateFitnessBarUi()
+            Toast.makeText(this, "Compteur vitesse vélo arrêté", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val lm = locationManager ?: run {
+            Toast.makeText(this, "GPS indisponible sur cet appareil", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val gpsEnabled = try { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
+        if (!gpsEnabled) {
+            Toast.makeText(this, "Activez la localisation / GPS pour mesurer la vitesse", Toast.LENGTH_LONG).show()
+            try { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } catch (_: Exception) {}
+            return
+        }
+        startBikeSpeedGps()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startBikeSpeedGps() {
+        val lm = locationManager ?: return
+        if (!hasLocationPermission()) return
+        try {
+            lastSpeedLocation = null
+            currentBikeSpeedKmh = null
+            bikeSpeedActive = true
+            if (!bikeSpeedRegistered) {
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 800L, 0f, bikeLocationListener, Looper.getMainLooper())
+                bikeSpeedRegistered = true
+            }
+            updateBikeSpeedKeepScreenOn()
+            updateFitnessBarUi()
+            Toast.makeText(this, "Compteur GPS actif (en extérieur pour la vitesse vélo)", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            bikeSpeedActive = false
+            bikeSpeedRegistered = false
+            updateBikeSpeedKeepScreenOn()
+            Toast.makeText(this, "Impossible de démarrer le GPS", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun stopBikeSpeedGps(clearToggle: Boolean) {
+        if (bikeSpeedRegistered) {
+            try { locationManager?.removeUpdates(bikeLocationListener) } catch (_: Exception) {}
+            bikeSpeedRegistered = false
+        }
+        if (clearToggle) {
+            bikeSpeedActive = false
+            currentBikeSpeedKmh = null
+            lastSpeedLocation = null
+        }
+        updateBikeSpeedKeepScreenOn()
+    }
+
+    private fun updateBikeSpeedKeepScreenOn() {
+        val keepOn = bikeSpeedActive && activeTab == TAB_SPRINGBOARD
+        if (keepOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    private fun showBikeSpeedInfoDialog() {
+        val curStr = currentBikeSpeedKmh?.let { String.format(Locale.FRANCE, "%.1f km/h", it) } ?: "-- km/h"
+        val maxStr = String.format(Locale.FRANCE, "%.1f km/h", maxBikeSpeedKmh)
+        val status = if (bikeSpeedActive) "Actif (écran maintenu allumé sur l'accueil)" else "En pause (appuyer pour démarrer)"
+        AlertDialog.Builder(this)
+            .setTitle("Vitesse instantanée vélo (GPS)")
+            .setMessage("État : $status\nVitesse actuelle : $curStr\nPointe max session : $maxStr")
+            .setPositiveButton("OK", null)
+            .setNeutralButton("Reset max") { _, _ ->
+                maxBikeSpeedKmh = 0f
+                Toast.makeText(this, "Vitesse max remise à zéro", Toast.LENGTH_SHORT).show()
+            }
+            .showSafely()
+    }
+
+    private fun updateFitnessBarUi() {
+        if (!::homeFitnessBar.isInitialized) return
+        if (!PrefsManager.isShowFitnessBar(this)) {
+            homeFitnessBar.visibility = View.GONE
+            return
+        }
+
+        tvStepsCount.text = when {
+            !stepSensorAvailable -> "Pas : N/D"
+            !hasActivityRecognitionPermission() -> "Pas : Autoriser"
+            else -> "Pas : ${formatStepsFr(todayStepsCount)}"
+        }
+
+        btnBikeSpeed.text = when {
+            !hasLocationPermission() -> "Vélo : GPS"
+            !bikeSpeedActive -> "Vélo : -- km/h"
+            currentBikeSpeedKmh == null -> "Vélo : GPS…"
+            else -> "Vélo : ${String.format(Locale.FRANCE, "%.1f", currentBikeSpeedKmh)} km/h"
+        }
+
+        btnBikeSpeed.setTextColor(if (bikeSpeedActive) palette.accent else palette.textPrimary)
     }
 
     private fun stopTiltSensor() {
@@ -1217,6 +1512,10 @@ class MainActivity : AppCompatActivity() {
         tvHoroscopeHeader = findViewById(R.id.tvHoroscopeHeader)
         tvHoroscopeSign = findViewById(R.id.tvHoroscopeSign)
         tvHoroscopePreview = findViewById(R.id.tvHoroscopePreview)
+        homeFitnessBar = findViewById(R.id.homeFitnessBar)
+        tvStepsCount = findViewById(R.id.tvStepsCount)
+        fitnessDivider = findViewById(R.id.fitnessDivider)
+        btnBikeSpeed = findViewById(R.id.btnBikeSpeed)
 
         tvSpringboardSection = findViewById(R.id.tvSpringboardSection)
         rvSpringboard = findViewById(R.id.rvSpringboard)
@@ -1383,6 +1682,7 @@ class MainActivity : AppCompatActivity() {
         btnSetWeatherCity = findViewById(R.id.btnSetWeatherCity)
         btnSetZodiac = findViewById(R.id.btnSetZodiac)
         btnSetShowWisdom = findViewById(R.id.btnSetShowWisdom)
+        btnSetShowFitness = findViewById(R.id.btnSetShowFitness)
         btnSetSearchEngine = findViewById(R.id.btnSetSearchEngine)
         btnSetRssFeeds = findViewById(R.id.btnSetRssFeeds)
         tvSetSystemHeader = findViewById(R.id.tvSetSystemHeader)
@@ -1427,7 +1727,14 @@ class MainActivity : AppCompatActivity() {
         ivRedDotPill = findViewById(R.id.ivRedDotPill)
 
         redDotScrim = findViewById(R.id.redDotScrim)
+        redDotCard = findViewById(R.id.redDotCard)
         redDotScrollView = findViewById(R.id.redDotScrollView)
+        redDotCard.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, dp(16).toFloat())
+            }
+        }
+        redDotCard.clipToOutline = true
         llRedDotMenu = findViewById(R.id.llRedDotMenu)
         overlayAlphabetGrid = findViewById(R.id.overlayAlphabetGrid)
         tvAlphaTitle = findViewById(R.id.tvAlphaTitle)
@@ -1612,6 +1919,7 @@ class MainActivity : AppCompatActivity() {
         updateTabStyles()
         updateReaderChromeVisibility()
         applyCutoutAwareLayout()
+        updateBikeSpeedKeepScreenOn()
         updateTiltSensorState()
     }
 
@@ -1758,6 +2066,19 @@ class MainActivity : AppCompatActivity() {
         }
         tvHoroscopeSign.setOnClickListener { showZodiacPicker() }
         tvHoroscopePreview.setOnClickListener { showFullHoroscopeDialog() }
+        tvStepsCount.setOnClickListener {
+            vibrateSoft()
+            onStepsClicked()
+        }
+        btnBikeSpeed.setOnClickListener {
+            vibrateSoft()
+            toggleBikeSpeedGps()
+        }
+        btnBikeSpeed.setOnLongClickListener {
+            vibrateSoft()
+            showBikeSpeedInfoDialog()
+            true
+        }
     }
 
     private fun updateClock() {
@@ -2274,6 +2595,8 @@ class MainActivity : AppCompatActivity() {
     private fun renderSpringboard() {
         val query = etSpringboard.text.toString()
         dailyWisdomCard.visibility = if (PrefsManager.isShowWisdom(this) && query.isBlank()) View.VISIBLE else View.GONE
+        homeFitnessBar.visibility = if (PrefsManager.isShowFitnessBar(this) && query.isBlank()) View.VISIBLE else View.GONE
+        updateFitnessBarUi()
         tvSpringboardSection.text = if (query.isBlank()) "DERNIÈRES APPLICATIONS OUVERTES" else "ACTIONS INTELLIGENTES"
 
         val useBubbles = query.isBlank() && PrefsManager.isHomeRecentBubbles(this)
@@ -2985,6 +3308,14 @@ class MainActivity : AppCompatActivity() {
         }
         if (requestCode == REQ_CALENDAR && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             refreshNextCalendarEventAsync()
+        }
+        if (requestCode == REQ_ACTIVITY_RECOGNITION && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            todayStepsCount = PrefsManager.getTodaySteps(this)
+            updateStepSensorState()
+            updateFitnessBarUi()
+        }
+        if (requestCode == REQ_LOCATION_SPEED && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            toggleBikeSpeedGps()
         }
     }
 
@@ -4397,6 +4728,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun closeGbPlayer() {
+        stopStepSensor()
+        stopBikeSpeedGps(clearToggle = true)
         stopGbLoop(saveRam = true)
         gbCore?.releaseAudio()
         gbCore = null
@@ -4656,35 +4989,34 @@ class MainActivity : AppCompatActivity() {
         hoveredMenuIdx = -1
 
         llRedDotMenu.removeAllViews()
+        llRedDotMenu.background = null
         redDotScrim.setBackgroundColor(palette.scrim)
-        styleBox(llRedDotMenu, palette.bg, true, 16f, borderOverride = accentColor)
+        styleBox(redDotCard, palette.bg, true, 16f, borderOverride = accentColor)
 
-        val lpScroll = redDotScrollView.layoutParams as FrameLayout.LayoutParams
-        lpScroll.gravity = Gravity.BOTTOM or (if (alignLeft) Gravity.START else Gravity.END)
-        lpScroll.height = FrameLayout.LayoutParams.WRAP_CONTENT
-        redDotScrollView.layoutParams = lpScroll
-        redDotScrollView.post {
-            val maxH = (resources.displayMetrics.heightPixels * 0.58f).toInt()
-            if (redDotScrollView.height > maxH) {
-                redDotScrollView.layoutParams = (redDotScrollView.layoutParams as FrameLayout.LayoutParams).apply {
-                    height = maxH
-                }
-            }
-        }
+        val lpCard = redDotCard.layoutParams as FrameLayout.LayoutParams
+        lpCard.gravity = Gravity.BOTTOM or (if (alignLeft) Gravity.START else Gravity.END)
+        lpCard.bottomMargin = dp(68) + lastImeBottomPx
+        lpCard.height = FrameLayout.LayoutParams.WRAP_CONTENT
+        redDotCard.layoutParams = lpCard
+
+        val compact = items.size >= 10
+        val padV = if (compact) dp(7) else dp(9)
+        val gapBottom = if (compact) dp(4) else dp(5)
+        val textSp = (if (compact) 13.5f else 14.5f) * palette.fontScale.coerceAtMost(1.22f)
 
         items.forEachIndexed { idx, action ->
             val btn = TextView(this).apply {
                 text = action.label
                 typeface = palette.typefaceBold
                 setTextColor(palette.textPrimary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f * palette.fontScale)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
                 letterSpacing = palette.letterSpacingExtra
-                setPadding(dp(16), dp(10), dp(16), dp(10))
+                setPadding(dp(14), padV, dp(14), padV)
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 )
-                if (idx < items.lastIndex) lp.bottomMargin = dp(5)
+                if (idx < items.lastIndex) lp.bottomMargin = gapBottom
                 layoutParams = lp
                 styleBox(this, palette.surface, !palette.flatUi || palette.isEInkMax, 10f)
                 setOnClickListener {
@@ -4695,15 +5027,44 @@ class MainActivity : AppCompatActivity() {
             floatingMenuItemViews.add(btn)
             llRedDotMenu.addView(btn)
         }
+
+        // Measure synchronously against real screen height so the card height & rounded bottom border render crisply on frame 1
+        val screenH = rootContainer.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        val maxCardH = (screenH - dp(78) - lastCutoutTopPx - dp(14) - lastImeBottomPx).coerceAtLeast(dp(220))
+        val innerWidth = (dp(255) - dp(12)).coerceAtLeast(dp(160))
+        llRedDotMenu.measure(
+            View.MeasureSpec.makeMeasureSpec(innerWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val desiredCardH = llRedDotMenu.measuredHeight + dp(12)
+        val finalCardH = if (desiredCardH > maxCardH) maxCardH else FrameLayout.LayoutParams.WRAP_CONTENT
+        redDotCard.layoutParams = (redDotCard.layoutParams as FrameLayout.LayoutParams).apply {
+            height = finalCardH
+        }
+        redDotScrollView.scrollTo(0, 0)
         redDotScrim.visibility = View.VISIBLE
     }
 
     private fun updateFloatingMenuHover(rawX: Float, rawY: Float) {
+        val scrollLoc = IntArray(2)
+        redDotScrollView.getLocationOnScreen(scrollLoc)
+        val visTop = scrollLoc[1]
+        val visBot = scrollLoc[1] + redDotScrollView.height
+
+        // Gentle auto-scroll when dragging near the top/bottom edge of a scrollable menu
+        if (redDotScrollView.canScrollVertically(1) && rawY >= visBot - dp(28) && rawY <= visBot + dp(18)) {
+            redDotScrollView.scrollBy(0, dp(10))
+        } else if (redDotScrollView.canScrollVertically(-1) && rawY <= visTop + dp(28) && rawY >= visTop - dp(18)) {
+            redDotScrollView.scrollBy(0, -dp(10))
+        }
+
         var found = -1
         val loc = IntArray(2)
         for (i in floatingMenuItemViews.indices) {
             val v = floatingMenuItemViews[i]
             v.getLocationOnScreen(loc)
+            val itemCenterY = loc[1] + v.height / 2
+            if (itemCenterY < visTop || itemCenterY > visBot) continue
             if (rawX >= loc[0] - dp(24) && rawX <= loc[0] + v.width + dp(24) &&
                 rawY >= loc[1] && rawY <= loc[1] + v.height
             ) {
@@ -4863,6 +5224,14 @@ class MainActivity : AppCompatActivity() {
         btnSetShowWisdom.setOnClickListener {
             PrefsManager.setShowWisdom(this, !PrefsManager.isShowWisdom(this))
             renderDailyWisdom()
+            renderSettingsTexts()
+        }
+        btnSetShowFitness.setOnClickListener {
+            val next = !PrefsManager.isShowFitnessBar(this)
+            PrefsManager.setShowFitnessBar(this, next)
+            if (!next) stopBikeSpeedGps(clearToggle = true)
+            updateStepSensorState()
+            renderSpringboard()
             renderSettingsTexts()
         }
         btnSetSearchEngine.setOnClickListener {
@@ -5679,6 +6048,7 @@ class MainActivity : AppCompatActivity() {
         btnSetWeatherCity.text = "Ville Météo : ${PrefsManager.getWeatherCity(this)}"
         btnSetZodiac.text = "Signe Horoscope : ${DailyContent.ZODIAC_SIGNS[PrefsManager.getZodiacIndex(this)]}"
         btnSetShowWisdom.text = "Horoscope & Citation : ${if (PrefsManager.isShowWisdom(this)) "Affichés" else "Masqués"}"
+        btnSetShowFitness.text = "Pas & Vitesse vélo (Accueil) : ${if (PrefsManager.isShowFitnessBar(this)) "Affichés" else "Masqués"}"
         btnSetSearchEngine.text = "Recherche web privée : ${PrefsManager.SEARCH_ENGINES[PrefsManager.getSearchEngine(this)]}"
         btnSetRssFeeds.text = "Flux RSS (Actualités) : ${PrefsManager.loadRssFeeds(this).size} source(s)"
 
@@ -5700,6 +6070,11 @@ class MainActivity : AppCompatActivity() {
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
             ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        stepCounterSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        stepDetectorSensor = if (stepCounterSensor == null) sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) else null
+        stepSensorAvailable = (stepCounterSensor != null || stepDetectorSensor != null)
+        locationManager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        todayStepsCount = PrefsManager.getTodaySteps(this)
         enableImmersiveFullscreen()
         applyBackgroundLayers()
         reorderBottomDock()
@@ -5747,6 +6122,20 @@ class MainActivity : AppCompatActivity() {
         styleText(tvHoroscopeHeader, 10.5f, true, palette.accent)
         styleText(tvHoroscopeSign, 11f, true, palette.textSecondary)
         styleText(tvHoroscopePreview, 12.5f, false, palette.textPrimary)
+
+        // Daily Steps & Bike Speed Bar
+        if (flat) {
+            homeFitnessBar.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(ColorUtils.setAlphaComponent(palette.surface, if (PrefsManager.isWallpaperEnabled(this@MainActivity)) 130 else 190))
+            }
+        } else {
+            styleBox(homeFitnessBar, palette.surface, true, 10f)
+        }
+        fitnessDivider.setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, if (flat) 110 else 255))
+        styleText(tvStepsCount, 12f, true, palette.textPrimary)
+        styleText(btnBikeSpeed, 12f, true, if (bikeSpeedActive) palette.accent else palette.textPrimary)
+        updateFitnessBarUi()
 
         // Springboard
         styleText(tvSpringboardSection, 11f, true, palette.textMuted)
@@ -5841,7 +6230,7 @@ class MainActivity : AppCompatActivity() {
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
             btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, btnSetHomeFavDock,
             btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac,
-            btnSetShowWisdom, btnSetSearchEngine, btnSetRssFeeds,
+            btnSetShowWisdom, btnSetShowFitness, btnSetSearchEngine, btnSetRssFeeds,
             btnSetDefaultHome, btnOpenUsagePerm, btnOpenNotifPerm, btnOpenDisplaySettings,
             btnOpenTtsSettings, btnCopyAdbEInk
         )
