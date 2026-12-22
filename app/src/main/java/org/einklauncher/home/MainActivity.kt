@@ -3031,7 +3031,7 @@ class MainActivity : AppCompatActivity() {
                     })
                 }
             }
-        } else if (raw.matches(Regex("^[+0-9][0-9\s.-]{3,}$"))) {
+        } else if (raw.matches(Regex("^[+0-9][0-9\\s.-]{3,}$"))) {
             actions.add(SpringboardAction("Appeler $raw", "Téléphone", glyph = "☎") {
                 dialNumber(raw)
                 etAppFilter.setText("")
@@ -3167,7 +3167,7 @@ class MainActivity : AppCompatActivity() {
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
                 val raw = etAppFilter.text.toString().trim()
                 if (raw.isNotEmpty()) {
-                    val isDirectContactOrPhone = raw.startsWith("@") || raw.matches(Regex("^[+0-9][0-9\s.-]{3,}$"))
+                    val isDirectContactOrPhone = raw.startsWith("@") || raw.matches(Regex("^[+0-9][0-9\\s.-]{3,}$"))
                     val norm = AlphabetHelper.normalizeForSearch(raw)
                     val matchingApp = if (isDirectContactOrPhone) null else {
                         val visApps = visibleApps()
@@ -3301,7 +3301,7 @@ class MainActivity : AppCompatActivity() {
             springboardAdapter.update(smartActions, palette, showIcons)
             tvAppsSmartHeader.text = when {
                 rawQuery.startsWith("@") -> "CONTACTS & ACTIONS"
-                rawQuery.matches(Regex("^[+0-9][0-9\s.-]{3,}$")) -> "TÉLÉPHONE & SMS"
+                rawQuery.matches(Regex("^[+0-9][0-9\\s.-]{3,}$")) -> "TÉLÉPHONE & SMS"
                 else -> "ACTIONS INTELLIGENTES"
             }
             appsSmartSection.visibility = if (smartActions.isNotEmpty()) View.VISIBLE else View.GONE
