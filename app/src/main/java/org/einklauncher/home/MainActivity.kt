@@ -1061,7 +1061,7 @@ class MainActivity : AppCompatActivity() {
         HubOverlay.renderInto(
             ctx = this,
             container = pageHub,
-            palette = palette,
+            basePalette = palette,
             allApps = visible,
             recentApps = recents,
             hasNotifAccess = hasMediaNotificationAccess(),
