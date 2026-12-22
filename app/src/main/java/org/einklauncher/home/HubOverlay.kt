@@ -645,7 +645,7 @@ object HubOverlay {
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(16), topInset + hpx(6), px(12), hpx(6))
+            setPadding(px(16), (topInset - px(2)).coerceAtLeast(0), px(12), hpx(5))
             setBackgroundColor(palette.bg)
         }
         val titleBtn = LinearLayout(ctx).apply {
@@ -1248,7 +1248,7 @@ object HubOverlay {
         }
         val drawerList = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, topInset, 0, 0)
+            setPadding(0, (topInset - px(2)).coerceAtLeast(0), 0, 0)
         }
 
         fun addDrawerRow(

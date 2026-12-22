@@ -1017,9 +1017,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildHorizontalPageSequence(): List<Int> {
         val seq = mutableListOf<Int>()
         // Centre Hub sits directly on the far left (exact Ripe / BB10 layout!)
-        if (PrefsManager.isHubSwipeEnabled(this)) {
-            seq.add(TAB_HUB)
-        }
+        seq.add(TAB_HUB)
         val order = PrefsManager.getDockOrder(this)
         for (key in order) {
             when (key) {
@@ -1124,7 +1122,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isEdgeSwipeAllowedNow(): Boolean {
-        if (!PrefsManager.isHubSwipeEnabled(this)) return false
+        // Hub swipe always enabled so Settings remains reachable
         if (redDotScrim.visibility == View.VISIBLE) return false
         if (overlayAlphabetGrid.visibility == View.VISIBLE) return false
         if (activeTab == TAB_BOOKS && (openBookParsed != null || gbPlayerContainer.visibility == View.VISIBLE)) return false
@@ -1541,8 +1539,8 @@ class MainActivity : AppCompatActivity() {
     private fun effectiveTopCameraInsetPx(): Int {
         val immersive = PrefsManager.isImmersiveFullscreen(this)
         if (!immersive) return 0
-        val cutoutBase = maxOf(lastCutoutTopPx, if (lastCutoutCenterWidthPx > 0) dp(28) else 0)
-        return if (cutoutBase > 0) cutoutBase + dp(6) else dp(18)
+        val cutoutBase = maxOf(lastCutoutTopPx, if (lastCutoutCenterWidthPx > 0) dp(24) else 0)
+        return if (cutoutBase > 0) cutoutBase else dp(8)
     }
 
     private fun applyCutoutAwareLayout() {
@@ -1551,7 +1549,7 @@ class MainActivity : AppCompatActivity() {
         val inReader = activeTab == TAB_BOOKS && ((activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && openBookParsed != null) || inGbPlayer)
 
         val uniformTop = if (immersive) {
-            if (inGbPlayer) dp(4) else effectiveTopCameraInsetPx()
+            if (inGbPlayer) dp(2) else effectiveTopCameraInsetPx()
         } else {
             0
         }
@@ -1575,9 +1573,9 @@ class MainActivity : AppCompatActivity() {
         }
         homeCutoutTopBar.setPadding(
             dp(2) + (if (immersive) lastCutoutLeftInsetPx else 0),
-            if (immersive && lastCutoutTopPx > 0) dp(2) else 0,
+            0,
             dp(4) + (if (immersive) lastCutoutRightInsetPx else 0),
-            dp(4)
+            dp(2)
         )
 
         readerCutoutSpacer.layoutParams = (readerCutoutSpacer.layoutParams as LinearLayout.LayoutParams).apply {
@@ -5729,8 +5727,8 @@ class MainActivity : AppCompatActivity() {
             renderSettingsTexts()
         }
         findViewById<TextView>(R.id.btnSetHubSwipe).setOnClickListener {
-            PrefsManager.setHubSwipeEnabled(this, !PrefsManager.isHubSwipeEnabled(this))
-            renderSettingsTexts()
+            PrefsManager.setHubSwipeEnabled(this, true)
+            showTab(TAB_HUB)
         }
         findViewById<TextView>(R.id.btnSetActiveFramesPerm).setOnClickListener {
             ActiveFrameStore.openAccessibilitySettings(this)
@@ -6650,7 +6648,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnSetRecentStyle).text =
             "Style des cartes récentes : ${RecentStrip.STYLES[PrefsManager.getRecentStyle(this).coerceIn(0, RecentStrip.STYLES.lastIndex)]}"
         findViewById<TextView>(R.id.btnSetHubSwipe).text =
-            "Swipe bords gauche/droit (Hub & pages) : ${if (PrefsManager.isHubSwipeEnabled(this)) "Activé" else "Désactivé"}"
+            "Hub & swipe bords gauche/droit : Toujours actif (ouvrir →)"
         findViewById<TextView>(R.id.btnSetActiveFramesPerm).text =
             "Aperçus d'écran réels (Accessibilité) : ${if (ActiveFrameStore.isServiceEnabled(this)) "Autorisé ✓" else "Activer"}"
         findViewById<TextView>(R.id.btnSetKeyboard).text =
