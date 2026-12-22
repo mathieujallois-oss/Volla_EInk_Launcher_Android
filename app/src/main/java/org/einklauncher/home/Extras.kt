@@ -73,7 +73,14 @@ object RecentStrip {
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         column.removeAllViews()
-        val rows = List(3) { LinearLayout(ctx) }
+        val area = column.parent.parent as android.view.View
+        if (area.height == 0) {
+            area.post { if (area.height > 0) fill(column, apps, style, bg, fg, open, close) }
+            return
+        }
+        val rowHeight = when (style) { 1 -> 46; 2 -> 72; else -> 84 }
+        // autant de rangées que la place le permet, trois au maximum
+        val rows = List((area.height / px(rowHeight + 8)).coerceIn(1, 3)) { LinearLayout(ctx) }
         rows.forEach { column.addView(it) }
 
         fun icon(app: AppItem, size: Int) = ImageView(ctx).apply {
@@ -102,7 +109,7 @@ object RecentStrip {
                 setOnLongClickListener { close(app); true }
             }
             var width = 120
-            var height = 92
+            var height = 84
             when (style) {
                 1 -> {
                     height = 46
@@ -128,11 +135,11 @@ object RecentStrip {
                         setOnClickListener { close(app) }
                     }, LinearLayout.LayoutParams(px(30), px(30)))
                     card.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(30)))
-                    card.addView(icon(app, 46))
-                    card.setPadding(0, 0, 0, px(8))
+                    card.addView(icon(app, 44))
+                    card.setPadding(0, 0, 0, px(6))
                 }
             }
-            rows[index % 3].addView(card, LinearLayout.LayoutParams(px(width), px(height)).apply {
+            rows[index % rows.size].addView(card, LinearLayout.LayoutParams(px(width), px(height)).apply {
                 setMargins(0, 0, px(8), px(8))
             })
         }

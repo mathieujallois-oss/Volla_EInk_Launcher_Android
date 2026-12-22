@@ -261,8 +261,8 @@ class MainActivity : AppCompatActivity() {
     private val tiltListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent?) {
             if (event == null || activeTab != TAB_SPRINGBOARD || scrollWatchBubbles.visibility != View.VISIBLE) return
-            val gx = (-event.values[0] / 5.5f).coerceIn(-1f, 1f)
-            val gy = ((event.values[1] - 4.5f) / 5.5f).coerceIn(-1f, 1f)
+            val gx = (-event.values[0] / 5f).coerceIn(-1f, 1f)
+            val gy = (event.values[1] / 5f).coerceIn(-1f, 1f)
             filteredTiltX += (gx - filteredTiltX) * 0.14f
             filteredTiltY += (gy - filteredTiltY) * 0.14f
             watchBubblesView.setTiltOffset(filteredTiltX, filteredTiltY)
@@ -686,7 +686,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         enableImmersiveFullscreen()
-        window.decorView.post { nextSlide(false) }
+        window.decorView.post { nextSlide(false); updateTiltSensorState() }
         try {
             ContextCompat.registerReceiver(
                 this,
@@ -2611,6 +2611,7 @@ class MainActivity : AppCompatActivity() {
         updateFitnessBarUi()
         tvSpringboardSection.text = if (query.isBlank()) "DERNIÈRES APPLICATIONS OUVERTES" else "ACTIONS INTELLIGENTES"
 
+        tvSpringboardSection.visibility = if (query.isBlank()) View.GONE else View.VISIBLE
         renderRecentStrip(query.isBlank() && !PrefsManager.isHomeRecentBubbles(this))
         val useBubbles = query.isBlank() && PrefsManager.isHomeRecentBubbles(this)
         if (useBubbles) {

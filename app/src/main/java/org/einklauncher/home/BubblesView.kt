@@ -194,8 +194,11 @@ class BubblesView @JvmOverloads constructor(
             val m = motion.getOrPut(node.view) {
                 floatArrayOf(0f, 0f, 0.4f + Math.random().toFloat() * 1.2f, 0.82f + Math.random().toFloat() * 0.08f)
             }
-            m[0] = (m[0] + normX * m[2] * d - node.view.translationX * 0.01f) * m[3]
-            m[1] = (m[1] + normY * m[2] * d - node.view.translationY * 0.01f) * m[3]
+            // gravité : presque à plat, rien ne bouge
+            val gx = if (kotlin.math.abs(normX) < 0.08f) 0f else normX
+            val gy = if (kotlin.math.abs(normY) < 0.08f) 0f else normY
+            m[0] = (m[0] + gx * (0.3f + m[2] * 0.3f) * d) * 0.9f
+            m[1] = (m[1] + gy * (0.3f + m[2] * 0.3f) * d) * 0.9f
         }
         solve(null, speed)
     }
@@ -273,7 +276,7 @@ class BubblesView @JvmOverloads constructor(
             val tx = x[i] - restX[i]
             val ty = y[i] - restY[i]
             // zone morte : les micro-mouvements sont ignorés, ce sont eux qui font trembler
-            if (kotlin.math.hypot(tx - v.translationX, ty - v.translationY) > 0.8f * d) {
+            if (kotlin.math.hypot(tx - v.translationX, ty - v.translationY) > 0.2f * d) {
                 v.translationX = tx
                 v.translationY = ty
             }
