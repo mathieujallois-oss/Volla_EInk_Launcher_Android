@@ -189,6 +189,61 @@ object EInkController {
                 secondAccent = Color.parseColor("#FCEE0A")
                 isDark = true
             }
+            PrefsManager.THEME_SIMPSONS -> {
+                bg = Color.parseColor("#DCF1FF")
+                surface = Color.parseColor("#FFF6BF")
+                border = Color.parseColor("#E8B800")
+                textPrimary = Color.parseColor("#13233A")
+                textSecondary = Color.parseColor("#2B4C7E")
+                textMuted = Color.parseColor("#4F6D94")
+                accent = Color.parseColor("#E64A8C")
+                secondAccent = Color.parseColor("#F2B705")
+                isDark = false
+            }
+            PrefsManager.THEME_OM -> {
+                bg = Color.parseColor("#F2FAFF")
+                surface = Color.parseColor("#E2F4FD")
+                border = Color.parseColor("#009FE3")
+                textPrimary = Color.parseColor("#0A2239")
+                textSecondary = Color.parseColor("#007BB5")
+                textMuted = Color.parseColor("#4A7596")
+                accent = Color.parseColor("#009FE3")
+                secondAccent = Color.parseColor("#D4AF37")
+                isDark = false
+            }
+            PrefsManager.THEME_JUNJI_ITO -> {
+                bg = Color.parseColor("#060608")
+                surface = Color.parseColor("#121216")
+                border = Color.parseColor("#45424C")
+                textPrimary = Color.parseColor("#ECE6D8")
+                textSecondary = Color.parseColor("#B5AEA1")
+                textMuted = Color.parseColor("#7E786E")
+                accent = Color.parseColor("#B8252E")
+                secondAccent = Color.parseColor("#ECE6D8")
+                isDark = true
+            }
+            PrefsManager.THEME_HELLO_KITTY -> {
+                bg = Color.parseColor("#FFF4F8")
+                surface = Color.parseColor("#FFE4EE")
+                border = Color.parseColor("#F4A4C0")
+                textPrimary = Color.parseColor("#3D1A29")
+                textSecondary = Color.parseColor("#A83B66")
+                textMuted = Color.parseColor("#B86B89")
+                accent = Color.parseColor("#E61C4D")
+                secondAccent = Color.parseColor("#F5B700")
+                isDark = false
+            }
+            PrefsManager.THEME_STRAY_KIDS -> {
+                bg = Color.parseColor("#09090B")
+                surface = Color.parseColor("#15151A")
+                border = Color.parseColor("#3B1C20")
+                textPrimary = Color.parseColor("#F7F7F7")
+                textSecondary = Color.parseColor("#C2C7D0")
+                textMuted = Color.parseColor("#8A8F99")
+                accent = Color.parseColor("#E50914")
+                secondAccent = Color.parseColor("#FFFFFF")
+                isDark = true
+            }
             else -> {
                 bg = Color.parseColor("#F7F7F5")
                 surface = Color.parseColor("#ECECE8")
@@ -233,10 +288,14 @@ object EInkController {
         val accentText = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= ColorUtils.calculateContrast(Color.BLACK, accent)) Color.WHITE else Color.BLACK
         val scrim = if (isDark) Color.parseColor("#CC05070B") else Color.parseColor("#CCF2F2EE")
         val hasWall = PrefsManager.isWallpaperEnabled(ctx)
-        val effectiveSurface = if (hasWall) {
-            ColorUtils.setAlphaComponent(surface, if (flatUi) 115 else 185)
-        } else {
-            surface
+        val hasArtBg = !hasWall && PrefsManager.isThemeAnimEnabled(ctx) && themePreset in listOf(
+            PrefsManager.THEME_SIMPSONS, PrefsManager.THEME_OM, PrefsManager.THEME_JUNJI_ITO,
+            PrefsManager.THEME_HELLO_KITTY, PrefsManager.THEME_STRAY_KIDS
+        )
+        val effectiveSurface = when {
+            hasWall -> ColorUtils.setAlphaComponent(surface, if (flatUi) 115 else 185)
+            hasArtBg -> ColorUtils.setAlphaComponent(surface, if (flatUi) 195 else 225)
+            else -> surface
         }
 
         return Palette(

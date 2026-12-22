@@ -191,6 +191,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var vWallpaperScrim: View
     private lateinit var matrixRainView: MatrixRainView
     private lateinit var cyberpunkBgView: CyberpunkBgView
+    private lateinit var themeArtBgView: ThemeArtBgView
     private var cachedWallpaperBitmap: Bitmap? = null
 
     // Pages
@@ -356,6 +357,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetZodiac: TextView
     private lateinit var btnSetShowWisdom: TextView
     private lateinit var btnSetSearchEngine: TextView
+    private lateinit var btnSetRssFeeds: TextView
     private lateinit var tvSetSystemHeader: TextView
     private lateinit var btnSetDefaultHome: TextView
     private lateinit var btnOpenUsagePerm: TextView
@@ -964,9 +966,9 @@ class MainActivity : AppCompatActivity() {
             width = spacerW
         }
         homeCutoutTopBar.setPadding(
-            if (immersive) lastCutoutLeftInsetPx else 0,
+            dp(2) + (if (immersive) lastCutoutLeftInsetPx else 0),
             if (immersive && lastCutoutTopPx > 0) dp(2) else 0,
-            if (immersive) lastCutoutRightInsetPx else 0,
+            dp(4) + (if (immersive) lastCutoutRightInsetPx else 0),
             dp(4)
         )
 
@@ -974,9 +976,9 @@ class MainActivity : AppCompatActivity() {
             width = spacerW
         }
         readerCutoutTopBar.setPadding(
-            dp(4) + (if (immersive) lastCutoutLeftInsetPx else 0),
+            dp(12) + (if (immersive) lastCutoutLeftInsetPx else 0),
             if (immersive && lastCutoutTopPx > 0) dp(2) else 0,
-            dp(4) + (if (immersive) lastCutoutRightInsetPx else 0),
+            dp(16) + (if (immersive) lastCutoutRightInsetPx else 0),
             dp(3)
         )
     }
@@ -1044,6 +1046,7 @@ class MainActivity : AppCompatActivity() {
         vWallpaperScrim = findViewById(R.id.vWallpaperScrim)
         matrixRainView = findViewById(R.id.matrixRainView)
         cyberpunkBgView = findViewById(R.id.cyberpunkBgView)
+        themeArtBgView = findViewById(R.id.themeArtBgView)
 
         pageSpringboard = findViewById(R.id.pageSpringboard)
         pageApps = findViewById(R.id.pageApps)
@@ -1204,6 +1207,7 @@ class MainActivity : AppCompatActivity() {
         btnSetZodiac = findViewById(R.id.btnSetZodiac)
         btnSetShowWisdom = findViewById(R.id.btnSetShowWisdom)
         btnSetSearchEngine = findViewById(R.id.btnSetSearchEngine)
+        btnSetRssFeeds = findViewById(R.id.btnSetRssFeeds)
         tvSetSystemHeader = findViewById(R.id.tvSetSystemHeader)
         btnSetDefaultHome = findViewById(R.id.btnSetDefaultHome)
         btnOpenUsagePerm = findViewById(R.id.btnOpenUsagePerm)
@@ -2236,7 +2240,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
         btnCollHelper.setOnClickListener {
-            if (activeCollSub == COLL_NEWS) showManageFeedsDialog()
+            if (activeCollSub == COLL_NEWS) {
+                vibrateSoft()
+                refreshRssFeeds()
+            }
         }
         btnCollAdd.setOnClickListener {
             val txt = etCollInput.text.toString().trim()
@@ -2263,8 +2270,8 @@ class MainActivity : AppCompatActivity() {
         }
         sportsContentContainer.visibility = View.GONE
         rvCollections.visibility = View.VISIBLE
-        collInputBar.visibility = View.VISIBLE
         if (activeCollSub == COLL_NOTES) {
+            collInputBar.visibility = View.VISIBLE
             etCollInput.setHint(R.string.note_hint)
             btnCollAdd.text = "Noter"
             btnCollHelper.visibility = View.GONE
@@ -2288,10 +2295,9 @@ class MainActivity : AppCompatActivity() {
             }
             collectionAdapter.update(rows, palette)
         } else {
-            etCollInput.setHint(R.string.rss_hint)
-            btnCollAdd.text = "RSS +"
+            collInputBar.visibility = View.GONE
             btnCollHelper.visibility = View.VISIBLE
-            btnCollHelper.text = "Sources (${PrefsManager.loadRssFeeds(this).size})"
+            btnCollHelper.text = "↻"
             val rows = if (rssArticles.isEmpty()) {
                 listOf(CollectionListRow.Item(
                     title = "Actualiser les actualités",
@@ -2359,19 +2365,73 @@ class MainActivity : AppCompatActivity() {
 
     private fun showManageFeedsDialog() {
         val feeds = PrefsManager.loadRssFeeds(this)
-        if (feeds.isEmpty()) {
-            Toast.makeText(this, "Aucune source RSS configurée", Toast.LENGTH_SHORT).show()
-            return
+        val entries = mutableListOf<String>()
+        entries.add("+ Ajouter une URL de flux RSS")
+        entries.add("+ Pack Actualités K-Pop (K-Gen FR & Soompi)")
+        entries.add("↻ Actualiser les actualités maintenant")
+        for (f in feeds) {
+            val host = try { java.net.URL(f).host.removePrefix("www.") } catch (_: Exception) { f }
+            entries.add("✕ $host  —  ${f.take(38)}")
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Flux RSS — Actualités (${feeds.size})")
+            .setItems(entries.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> showAddRssUrlDialog()
+                    1 -> {
+                        val added = PrefsManager.addKpopRssFeeds(this)
+                        Toast.makeText(
+                            this,
+                            if (added > 0) "$added flux K-Pop ajoutés !" else "Les flux K-Pop sont déjà actifs",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        renderSettingsTexts()
+                        refreshRssFeeds()
+                    }
+                    2 -> {
+                        refreshRssFeeds()
+                        Toast.makeText(this, "Actualisation des flux RSS…", Toast.LENGTH_SHORT).show()
+                    }
+                    else -> {
+                        val feedIdx = which - 3
+                        if (feedIdx in feeds.indices) {
+                            val removed = feeds.removeAt(feedIdx)
+                            PrefsManager.saveRssFeeds(this, feeds)
+                            renderSettingsTexts()
+                            refreshRssFeeds()
+                            Toast.makeText(this, "Flux supprimé : $removed", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            .setNeutralButton("Défaut") { _, _ ->
+                PrefsManager.saveRssFeeds(this, PrefsManager.DEFAULT_RSS_FEEDS)
+                renderSettingsTexts()
+                refreshRssFeeds()
+                Toast.makeText(this, "Flux RSS par défaut restaurés", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("OK", null)
+            .showSafely()
+    }
+
+    private fun showAddRssUrlDialog() {
+        val input = EditText(this).apply {
+            hint = "https://exemple.fr/rss.xml"
+            setSingleLine(true)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         AlertDialog.Builder(this)
-            .setTitle("Sources RSS (toucher pour supprimer)")
-            .setItems(feeds.toTypedArray()) { _, which ->
-                feeds.removeAt(which)
-                PrefsManager.saveRssFeeds(this, feeds)
-                refreshRssFeeds()
+            .setTitle("Ajouter un flux RSS")
+            .setView(input)
+            .setPositiveButton("OK") { _, _ ->
+                val url = input.text.toString().trim()
+                if (url.isNotEmpty()) {
+                    addRssFeedUrl(url)
+                    renderSettingsTexts()
+                }
             }
-            .setPositiveButton("Actualiser") { _, _ -> refreshRssFeeds() }
-            .setNegativeButton("Fermer", null)
+            .setNegativeButton("Annuler", null)
             .showSafely()
     }
 
@@ -3653,6 +3713,7 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setSearchEngine(this, next)
             renderSettingsTexts()
         }
+        btnSetRssFeeds.setOnClickListener { showManageFeedsDialog() }
 
         // System
         btnSetDefaultHome.setOnClickListener {
@@ -3777,7 +3838,17 @@ class MainActivity : AppCompatActivity() {
                 when (which) {
                     PrefsManager.THEME_MATRIX -> PrefsManager.setFontStyle(this, PrefsManager.FONT_MATRIX)
                     PrefsManager.THEME_CYBERPUNK -> PrefsManager.setFontStyle(this, PrefsManager.FONT_CYBERPUNK)
-                    PrefsManager.THEME_LIGHT, PrefsManager.THEME_DARK -> {
+                    PrefsManager.THEME_JUNJI_ITO -> PrefsManager.setFontStyle(this, PrefsManager.FONT_SERIF)
+                    PrefsManager.THEME_STRAY_KIDS -> {
+                        PrefsManager.setFontStyle(this, PrefsManager.FONT_CYBERPUNK)
+                        val added = PrefsManager.addKpopRssFeeds(this)
+                        refreshRssFeeds()
+                        if (added > 0) {
+                            Toast.makeText(this, "Thème Stray Kids activé · Actualités K-Pop ajoutées !", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    PrefsManager.THEME_LIGHT, PrefsManager.THEME_DARK,
+                    PrefsManager.THEME_SIMPSONS, PrefsManager.THEME_OM, PrefsManager.THEME_HELLO_KITTY -> {
                         val curFont = PrefsManager.getFontStyle(this)
                         if (curFont == PrefsManager.FONT_MATRIX || curFont == PrefsManager.FONT_CYBERPUNK) {
                             PrefsManager.setFontStyle(this, PrefsManager.FONT_SANS)
@@ -4116,7 +4187,7 @@ class MainActivity : AppCompatActivity() {
         btnSetCustomBgColor.text = "Couleur de fond unie : $bgStr"
         btnSetWallpaperImage.text = "Fond d'écran : $wallStatus"
         btnSetWallpaperBlur.text = "Flou du fond d'écran : $blurName"
-        btnSetThemeAnim.text = "Effets de fond (Matrix / Cyberpunk) : ${if (PrefsManager.isThemeAnimEnabled(this)) "Activés" else "Désactivés (sobre)"}"
+        btnSetThemeAnim.text = "Décors de fond des thèmes : ${if (PrefsManager.isThemeAnimEnabled(this)) "Activés" else "Désactivés (sobre)"}"
 
         val layoutName = PrefsManager.APP_LAYOUT_LABELS[PrefsManager.getAppLayoutMode(this)]
         val cols = PrefsManager.getAppGridCols(this)
@@ -4157,6 +4228,7 @@ class MainActivity : AppCompatActivity() {
         btnSetZodiac.text = "Signe Horoscope : ${DailyContent.ZODIAC_SIGNS[PrefsManager.getZodiacIndex(this)]}"
         btnSetShowWisdom.text = "Horoscope & Citation : ${if (PrefsManager.isShowWisdom(this)) "Affichés" else "Masqués"}"
         btnSetSearchEngine.text = "Recherche web privée : ${PrefsManager.SEARCH_ENGINES[PrefsManager.getSearchEngine(this)]}"
+        btnSetRssFeeds.text = "Flux RSS (Actualités) : ${PrefsManager.loadRssFeeds(this).size} source(s)"
 
         tvEInkSystemHint.text = if (EInkController.hasSystemSecureWrite(this)) {
             "Permission monochrome système active : E-Ink Blanc ou Noir bascule aussi tout Android en niveaux de gris matériel."
@@ -4308,7 +4380,7 @@ class MainActivity : AppCompatActivity() {
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
             btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, btnSetHomeFavDock,
             btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac,
-            btnSetShowWisdom, btnSetSearchEngine,
+            btnSetShowWisdom, btnSetSearchEngine, btnSetRssFeeds,
             btnSetDefaultHome, btnOpenUsagePerm, btnOpenDisplaySettings,
             btnOpenTtsSettings, btnCopyAdbEInk
         )
@@ -4377,6 +4449,20 @@ class MainActivity : AppCompatActivity() {
             View.VISIBLE
         } else {
             View.GONE
+        }
+
+        val usesArtBg = animEnabled && palette.themePreset in listOf(
+            PrefsManager.THEME_SIMPSONS,
+            PrefsManager.THEME_OM,
+            PrefsManager.THEME_JUNJI_ITO,
+            PrefsManager.THEME_HELLO_KITTY,
+            PrefsManager.THEME_STRAY_KIDS
+        )
+        if (usesArtBg) {
+            themeArtBgView.themePreset = palette.themePreset
+            themeArtBgView.visibility = View.VISIBLE
+        } else {
+            themeArtBgView.visibility = View.GONE
         }
 
         // 2. Wallpaper + Blur effect

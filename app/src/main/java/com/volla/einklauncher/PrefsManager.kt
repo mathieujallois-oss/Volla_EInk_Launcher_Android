@@ -19,13 +19,33 @@ object PrefsManager {
     const val THEME_MATRIX = 2
     const val THEME_CYBERPUNK = 3
     const val THEME_CUSTOM = 4
+    const val THEME_SIMPSONS = 5
+    const val THEME_OM = 6
+    const val THEME_JUNJI_ITO = 7
+    const val THEME_HELLO_KITTY = 8
+    const val THEME_STRAY_KIDS = 9
 
     val THEME_LABELS = arrayOf(
         "Sobre Clair",
         "Sobre Sombre",
         "Matrix (Terminal Vert)",
         "Cyberpunk (Néon)",
-        "Personnalisé"
+        "Personnalisé",
+        "Les Simpson (Springfield)",
+        "Olympique de Marseille (OM)",
+        "Junji Ito (Encre & Spirale)",
+        "Hello Kitty (Kawaii)",
+        "Stray Kids (K-Pop)"
+    )
+
+    val DEFAULT_RSS_FEEDS = listOf(
+        "https://www.francetvinfo.fr/titres.rss",
+        "https://www.lemonde.fr/rss/une.xml"
+    )
+
+    val KPOP_RSS_FEEDS = listOf(
+        "https://k-gen.fr/feed/",
+        "https://www.soompi.com/feed"
     )
 
     // Font styles
@@ -601,6 +621,19 @@ object PrefsManager {
         val arr = JSONArray()
         feeds.forEach { arr.put(it) }
         prefs(ctx).edit().putString(KEY_RSS_FEEDS, arr.toString()).apply()
+    }
+
+    fun addKpopRssFeeds(ctx: Context): Int {
+        val current = loadRssFeeds(ctx)
+        var added = 0
+        for (feed in KPOP_RSS_FEEDS.reversed()) {
+            if (!current.contains(feed)) {
+                current.add(0, feed)
+                added++
+            }
+        }
+        if (added > 0) saveRssFeeds(ctx, current)
+        return added
     }
 
     fun getSearchEngine(ctx: Context): Int = prefs(ctx).getInt(KEY_SEARCH_ENGINE, 0).coerceIn(0, SEARCH_ENGINES.lastIndex)

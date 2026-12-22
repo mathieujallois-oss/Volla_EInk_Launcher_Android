@@ -328,3 +328,261 @@ object StackBlurHelper {
         return out
     }
 }
+
+
+class ThemeArtBgView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : View(context, attrs) {
+
+    var themePreset: Int = PrefsManager.THEME_LIGHT
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val path = android.graphics.Path()
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        when (themePreset) {
+            PrefsManager.THEME_SIMPSONS -> drawSimpsonsBg(canvas, w, h)
+            PrefsManager.THEME_OM -> drawOmBg(canvas, w, h)
+            PrefsManager.THEME_JUNJI_ITO -> drawJunjiItoBg(canvas, w, h)
+            PrefsManager.THEME_HELLO_KITTY -> drawHelloKittyBg(canvas, w, h)
+            PrefsManager.THEME_STRAY_KIDS -> drawStrayKidsBg(canvas, w, h)
+        }
+    }
+
+    private fun drawSimpsonsBg(canvas: Canvas, w: Float, h: Float) {
+        fillPaint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(
+                Color.parseColor("#BEE4FF"),
+                Color.parseColor("#E3F4FF"),
+                Color.parseColor("#FFF8D6")
+            ),
+            floatArrayOf(0f, 0.62f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, fillPaint)
+        fillPaint.shader = null
+
+        fillPaint.color = Color.parseColor("#AAFFFFFF")
+        drawCloud(canvas, w * 0.22f, h * 0.19f, w * 0.14f)
+        drawCloud(canvas, w * 0.80f, h * 0.30f, w * 0.16f)
+        drawCloud(canvas, w * 0.30f, h * 0.62f, w * 0.12f)
+
+        val dcx = w * 0.84f
+        val dcy = h * 0.78f
+        val dr = w * 0.18f
+        strokePaint.color = Color.parseColor("#38F05D9B")
+        strokePaint.strokeWidth = dr * 0.44f
+        canvas.drawCircle(dcx, dcy, dr * 0.65f, strokePaint)
+        fillPaint.color = Color.parseColor("#45FED90F")
+        for (i in 0..7) {
+            val ang = i * Math.PI / 4.0
+            val sx = dcx + (dr * 0.65f * kotlin.math.cos(ang)).toFloat()
+            val sy = dcy + (dr * 0.65f * kotlin.math.sin(ang)).toFloat()
+            canvas.drawCircle(sx, sy, dr * 0.055f, fillPaint)
+        }
+    }
+
+    private fun drawCloud(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        canvas.drawCircle(cx, cy, r * 0.55f, fillPaint)
+        canvas.drawCircle(cx - r * 0.52f, cy + r * 0.12f, r * 0.42f, fillPaint)
+        canvas.drawCircle(cx + r * 0.52f, cy + r * 0.12f, r * 0.44f, fillPaint)
+        canvas.drawCircle(cx + r * 0.18f, cy - r * 0.22f, r * 0.38f, fillPaint)
+    }
+
+    private fun drawOmBg(canvas: Canvas, w: Float, h: Float) {
+        fillPaint.shader = LinearGradient(
+            0f, 0f, w, h,
+            intArrayOf(
+                Color.parseColor("#FFFFFF"),
+                Color.parseColor("#EEF8FE"),
+                Color.parseColor("#DFF3FC")
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, fillPaint)
+        fillPaint.shader = null
+
+        fillPaint.color = Color.parseColor("#18009FE3")
+        path.reset()
+        path.moveTo(0f, h * 0.58f)
+        path.lineTo(w, h * 0.36f)
+        path.lineTo(w, h * 0.46f)
+        path.lineTo(0f, h * 0.68f)
+        path.close()
+        canvas.drawPath(path, fillPaint)
+
+        fillPaint.color = Color.parseColor("#100A2239")
+        path.reset()
+        path.moveTo(0f, h * 0.72f)
+        path.lineTo(w, h * 0.50f)
+        path.lineTo(w, h * 0.54f)
+        path.lineTo(0f, h * 0.76f)
+        path.close()
+        canvas.drawPath(path, fillPaint)
+
+        fillPaint.color = Color.parseColor("#2CD4AF37")
+        drawFivePointStar(canvas, w * 0.50f, h * 0.54f, min(w, h) * 0.22f, fillPaint)
+        strokePaint.color = Color.parseColor("#24009FE3")
+        strokePaint.strokeWidth = 3f
+        canvas.drawCircle(w * 0.50f, h * 0.54f, min(w, h) * 0.28f, strokePaint)
+    }
+
+    private fun drawFivePointStar(canvas: Canvas, cx: Float, cy: Float, outerR: Float, paint: Paint) {
+        val innerR = outerR * 0.40f
+        path.reset()
+        for (i in 0 until 10) {
+            val r = if (i % 2 == 0) outerR else innerR
+            val ang = Math.toRadians((i * 36.0) - 90.0)
+            val x = cx + (r * kotlin.math.cos(ang)).toFloat()
+            val y = cy + (r * kotlin.math.sin(ang)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        canvas.drawPath(path, paint)
+    }
+
+    private fun drawJunjiItoBg(canvas: Canvas, w: Float, h: Float) {
+        canvas.drawColor(Color.parseColor("#060608"))
+
+        strokePaint.color = Color.parseColor("#1CECE6D8")
+        strokePaint.strokeWidth = 1.4f
+        val step = 18f
+        var d = 0f
+        while (d < w * 0.45f) {
+            canvas.drawLine(0f, d, d, 0f, strokePaint)
+            canvas.drawLine(w - d, h, w, h - d, strokePaint)
+            d += step
+        }
+
+        val cx = w * 0.50f
+        val cy = h * 0.54f
+        val maxR = min(w, h) * 0.46f
+        path.reset()
+        val turns = 5.5f
+        val totalSteps = 220
+        for (i in 0..totalSteps) {
+            val t = i.toFloat() / totalSteps
+            val ang = t * turns * Math.PI * 2.0
+            val r = t * maxR
+            val x = cx + (r * kotlin.math.cos(ang)).toFloat()
+            val y = cy + (r * kotlin.math.sin(ang)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        strokePaint.color = Color.parseColor("#24ECE6D8")
+        strokePaint.strokeWidth = 2.0f
+        canvas.drawPath(path, strokePaint)
+
+        fillPaint.color = Color.parseColor("#2EB8252E")
+        canvas.drawCircle(cx, cy, min(w, h) * 0.032f, fillPaint)
+    }
+
+    private fun drawHelloKittyBg(canvas: Canvas, w: Float, h: Float) {
+        fillPaint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(
+                Color.parseColor("#FFF7FA"),
+                Color.parseColor("#FFEBF2"),
+                Color.parseColor("#FFE0EB")
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, fillPaint)
+        fillPaint.shader = null
+
+        fillPaint.color = Color.parseColor("#24FF5C93")
+        val dotGap = w / 6f
+        var row = 0
+        var y = dotGap * 0.5f
+        while (y < h) {
+            val offset = if (row % 2 == 0) 0f else dotGap * 0.5f
+            var x = offset
+            while (x < w + dotGap) {
+                canvas.drawCircle(x, y, 5.5f, fillPaint)
+                x += dotGap
+            }
+            y += dotGap * 0.9f
+            row++
+        }
+
+        drawKawaiiBow(canvas, w * 0.80f, h * 0.24f, w * 0.11f, -18f)
+        drawKawaiiBow(canvas, w * 0.20f, h * 0.74f, w * 0.13f, 14f)
+        drawKawaiiBow(canvas, w * 0.76f, h * 0.80f, w * 0.09f, -10f)
+    }
+
+    private fun drawKawaiiBow(canvas: Canvas, cx: Float, cy: Float, size: Float, angleDeg: Float) {
+        canvas.save()
+        canvas.rotate(angleDeg, cx, cy)
+        fillPaint.color = Color.parseColor("#2CE61C4D")
+        canvas.drawOval(cx - size * 1.15f, cy - size * 0.58f, cx - size * 0.10f, cy + size * 0.58f, fillPaint)
+        canvas.drawOval(cx + size * 0.10f, cy - size * 0.58f, cx + size * 1.15f, cy + size * 0.58f, fillPaint)
+        fillPaint.color = Color.parseColor("#3CE61C4D")
+        canvas.drawCircle(cx, cy, size * 0.34f, fillPaint)
+        canvas.restore()
+    }
+
+    private fun drawStrayKidsBg(canvas: Canvas, w: Float, h: Float) {
+        fillPaint.shader = LinearGradient(
+            0f, 0f, w, h,
+            intArrayOf(
+                Color.parseColor("#08080A"),
+                Color.parseColor("#13090C"),
+                Color.parseColor("#09090C")
+            ),
+            floatArrayOf(0f, 0.52f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, fillPaint)
+        fillPaint.shader = null
+
+        val cx = w * 0.50f
+        val cy = h * 0.58f
+        val r = min(w, h) * 0.36f
+
+        strokePaint.color = Color.parseColor("#30E50914")
+        strokePaint.strokeWidth = 3.2f
+        canvas.drawCircle(cx, cy, r, strokePaint)
+        strokePaint.color = Color.parseColor("#24FFFFFF")
+        strokePaint.strokeWidth = 1.6f
+        canvas.drawCircle(cx, cy, r * 0.84f, strokePaint)
+
+        drawCompassNeedle(canvas, cx, cy, r * 0.96f, r * 0.16f, 0f, Color.parseColor("#34E50914"))
+        drawCompassNeedle(canvas, cx, cy, r * 0.96f, r * 0.16f, 90f, Color.parseColor("#34E50914"))
+        drawCompassNeedle(canvas, cx, cy, r * 0.62f, r * 0.10f, 45f, Color.parseColor("#26FFFFFF"))
+        drawCompassNeedle(canvas, cx, cy, r * 0.62f, r * 0.10f, 135f, Color.parseColor("#26FFFFFF"))
+
+        fillPaint.color = Color.parseColor("#44E50914")
+        canvas.drawCircle(cx, cy, r * 0.11f, fillPaint)
+    }
+
+    private fun drawCompassNeedle(canvas: Canvas, cx: Float, cy: Float, halfLen: Float, halfW: Float, deg: Float, col: Int) {
+        canvas.save()
+        canvas.rotate(deg, cx, cy)
+        fillPaint.color = col
+        path.reset()
+        path.moveTo(cx, cy - halfLen)
+        path.lineTo(cx + halfW, cy)
+        path.lineTo(cx, cy + halfLen)
+        path.lineTo(cx - halfW, cy)
+        path.close()
+        canvas.drawPath(path, fillPaint)
+        canvas.restore()
+    }
+}
