@@ -1941,6 +1941,22 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:textSize="14sp" />
 
                     <TextView
+                        android:id="@+id/btnSetHubSwipe"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnSetKeyboard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
                         android:id="@+id/btnSetBubbleSpeed"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

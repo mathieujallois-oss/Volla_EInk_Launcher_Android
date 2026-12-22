@@ -954,7 +954,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var hubSwipeStartX = 0f
+    private var hubSwipeStartY = 0f
+    private var hubSwipeTracking = false
+
+    private fun openRipeHub() {
+        val recents = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)
+        HubOverlay.show(
+            ctx = this,
+            palette = palette,
+            recentApps = recents,
+            hasNotifAccess = hasMediaNotificationAccess(),
+            onOpenApp = { app -> AppRepository.launchApp(this, app) }
+        )
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // Ripe-inspired Hub swipe (left edge -> right)
+        if (PrefsManager.isHubSwipeEnabled(this) && !HubOverlay.isShowing() && activeTab == TAB_SPRINGBOARD) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    hubSwipeStartX = ev.rawX
+                    hubSwipeStartY = ev.rawY
+                    hubSwipeTracking = ev.rawX <= dp(42) && canStartHoldNavAt(ev.rawX, ev.rawY)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (hubSwipeTracking) {
+                        val dx = ev.rawX - hubSwipeStartX
+                        val dy = kotlin.math.abs(ev.rawY - hubSwipeStartY)
+                        if (dx > dp(68) && dx > dy * 1.6f) {
+                            hubSwipeTracking = false
+                            clearHoldNavState(hideImmediately = true)
+                            vibrateSoft()
+                            openRipeHub()
+                            return true
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> hubSwipeTracking = false
+            }
+        }
         if (!PrefsManager.isHoldPageNavEnabled(this)) {
             if (::tvHoldNavToast.isInitialized && tvHoldNavToast.visibility == View.VISIBLE) {
                 tvHoldNavToast.visibility = View.GONE
@@ -1033,19 +1072,15 @@ class MainActivity : AppCompatActivity() {
         val order = PrefsManager.getDockOrder(this)
         for (key in order) {
             when (key) {
-                "home" -> {
-                    cycle.add(TAB_SPRINGBOARD to "Accueil")
-                    cycle.add(TAB_CONTACTS to "Contacts")
-                }
+                "home" -> cycle.add(TAB_SPRINGBOARD to "Accueil")
                 "apps" -> cycle.add(TAB_APPS to "Applications")
                 "collections" -> cycle.add(TAB_COLLECTIONS to "Actualités · Sport · Notes")
-                "books" -> cycle.add(TAB_BOOKS to "Livres · Jeux")
+                "books" -> cycle.add(TAB_BOOKS to "Livres · Jeux · Tarot")
                 "settings" -> cycle.add(TAB_SETTINGS to "Paramètres")
             }
         }
         if (cycle.isEmpty()) {
             cycle.add(TAB_SPRINGBOARD to "Accueil")
-            cycle.add(TAB_CONTACTS to "Contacts")
         }
         return cycle
     }
@@ -5237,6 +5272,11 @@ class MainActivity : AppCompatActivity() {
             renderSpringboard()
             renderSettingsTexts()
         }
+        findViewById<TextView>(R.id.btnSetHubSwipe).setOnClickListener {
+            PrefsManager.setHubSwipeEnabled(this, !PrefsManager.isHubSwipeEnabled(this))
+            renderSettingsTexts()
+        }
+        findViewById<TextView>(R.id.btnSetKeyboard).setOnClickListener { showKeyboardOptionsDialog() }
         findViewById<TextView>(R.id.btnSetBubbleSpeed).setOnClickListener {
             PrefsManager.setBubbleSpeed(this, (PrefsManager.getBubbleSpeed(this) + 1) % PrefsManager.BUBBLE_SPEEDS.size)
             renderSettingsTexts()
@@ -6002,6 +6042,50 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
+    private fun showKeyboardOptionsDialog() {
+        val items = arrayOf(
+            "Activer le clavier dans Android (Paramètres)",
+            "Choisir le clavier actif (Sélecteur)",
+            "Disposition : ${PrefsManager.IME_LAYOUT_LABELS[PrefsManager.getImeLayout(this)]}",
+            "Hauteur des touches : ${PrefsManager.IME_HEIGHT_LABELS[PrefsManager.getImeHeight(this)]}",
+            "Ligne de chiffres : ${if (PrefsManager.isImeNumRow(this)) "Affichée" else "Masquée"}",
+            "Vibrations des touches : ${if (PrefsManager.isImeVibrate(this)) "Activées" else "Désactivées"}"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Clavier intégré (adapté au thème)")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> try { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } catch (_: Exception) {}
+                    1 -> try {
+                        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                        imm?.showInputMethodPicker()
+                    } catch (_: Exception) {}
+                    2 -> {
+                        PrefsManager.setImeLayout(this, (PrefsManager.getImeLayout(this) + 1) % PrefsManager.IME_LAYOUT_LABELS.size)
+                        renderSettingsTexts()
+                        showKeyboardOptionsDialog()
+                    }
+                    3 -> {
+                        PrefsManager.setImeHeight(this, (PrefsManager.getImeHeight(this) + 1) % PrefsManager.IME_HEIGHT_LABELS.size)
+                        renderSettingsTexts()
+                        showKeyboardOptionsDialog()
+                    }
+                    4 -> {
+                        PrefsManager.setImeNumRow(this, !PrefsManager.isImeNumRow(this))
+                        renderSettingsTexts()
+                        showKeyboardOptionsDialog()
+                    }
+                    5 -> {
+                        PrefsManager.setImeVibrate(this, !PrefsManager.isImeVibrate(this))
+                        renderSettingsTexts()
+                        showKeyboardOptionsDialog()
+                    }
+                }
+            }
+            .setNegativeButton("Fermer", null)
+            .showSafely()
+    }
+
     private fun renderSettingsTexts() {
         val themeName = PrefsManager.THEME_LABELS[PrefsManager.getThemePreset(this).coerceIn(0, PrefsManager.THEME_LABELS.lastIndex)]
         val einkName = when (PrefsManager.getEInkMode(this)) {
@@ -6074,7 +6158,11 @@ class MainActivity : AppCompatActivity() {
         btnOpenNotifPerm.text = "Vignette & Play/Pause média : ${if (hasMediaNotificationAccess()) "Autorisé ✓" else "Autoriser (Accès notifications)"}"
         btnSetRecentBubbles.text = "Applis récentes (Accueil) : ${if (PrefsManager.isHomeRecentBubbles(this)) "Bulles" else "Cartes horizontales"}"
         findViewById<TextView>(R.id.btnSetRecentStyle).text =
-            "Style des cartes récentes : ${RecentStrip.STYLES[PrefsManager.getRecentStyle(this)]}"
+            "Style des cartes récentes : ${RecentStrip.STYLES[PrefsManager.getRecentStyle(this).coerceIn(0, RecentStrip.STYLES.lastIndex)]}"
+        findViewById<TextView>(R.id.btnSetHubSwipe).text =
+            "Hub au swipe (bord gauche) : ${if (PrefsManager.isHubSwipeEnabled(this)) "Activé" else "Désactivé"}"
+        findViewById<TextView>(R.id.btnSetKeyboard).text =
+            "Clavier intégré (thème adaptatif) : ${PrefsManager.IME_LAYOUT_LABELS[PrefsManager.getImeLayout(this)]} · ${PrefsManager.IME_HEIGHT_LABELS[PrefsManager.getImeHeight(this)]}"
         findViewById<TextView>(R.id.btnSetBubbleSpeed).text =
             "Vitesse des bulles : ${PrefsManager.BUBBLE_SPEEDS[PrefsManager.getBubbleSpeed(this)].first}"
         findViewById<TextView>(R.id.btnSetBubbleSize).text =

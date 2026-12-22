@@ -1007,4 +1007,29 @@ object PrefsManager {
             null
         }
     }
+
+    // Hub Swipe & Integrated Keyboard (v6.2)
+    private const val KEY_HUB_SWIPE = "hub_swipe_enabled"
+    private const val KEY_IME_LAYOUT = "ime_layout_mode"
+    private const val KEY_IME_HEIGHT = "ime_height_mode"
+    private const val KEY_IME_NUM_ROW = "ime_num_row"
+    private const val KEY_IME_VIBRATE = "ime_vibrate"
+
+    val IME_LAYOUT_LABELS = arrayOf("AZERTY (FR)", "QWERTY (EN)")
+    val IME_HEIGHT_LABELS = arrayOf("Compact", "Normal", "Grand")
+
+    fun isHubSwipeEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_HUB_SWIPE, true)
+    fun setHubSwipeEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_HUB_SWIPE, v).apply()
+
+    fun getImeLayout(ctx: Context): Int = prefs(ctx).getInt(KEY_IME_LAYOUT, 0).coerceIn(0, 1)
+    fun setImeLayout(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_IME_LAYOUT, v).apply()
+
+    fun getImeHeight(ctx: Context): Int = prefs(ctx).getInt(KEY_IME_HEIGHT, 1).coerceIn(0, 2)
+    fun setImeHeight(ctx: Context, v: Int) = prefs(ctx).edit().putInt(KEY_IME_HEIGHT, v).apply()
+
+    fun isImeNumRow(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_IME_NUM_ROW, true)
+    fun setImeNumRow(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_IME_NUM_ROW, v).apply()
+
+    fun isImeVibrate(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_IME_VIBRATE, true)
+    fun setImeVibrate(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_IME_VIBRATE, v).apply()
 }

@@ -65,7 +65,7 @@ object RecentCards {
 }
 
 object RecentStrip {
-    val STYLES = listOf("Icônes et texte", "Texte seul", "Icônes seules")
+    val STYLES = listOf("Icônes et texte", "Texte seul", "Icônes seules", "Active Frames (aperçu)")
 
     fun fill(column: LinearLayout, apps: List<AppItem>, style: Int, bg: Int, fg: Int,
              open: (AppItem) -> Unit, close: (AppItem) -> Unit) {
@@ -78,7 +78,7 @@ object RecentStrip {
             area.post { if (area.height > 0) fill(column, apps, style, bg, fg, open, close) }
             return
         }
-        val rowHeight = when (style) { 1 -> 46; 2 -> 72; else -> 84 }
+        val rowHeight = when (style) { 1 -> 46; 2 -> 72; 3 -> 118; else -> 84 }
         // autant de rangées que la place le permet, trois au maximum
         val rows = List((area.height / px(rowHeight + 8)).coerceIn(1, 3)) { LinearLayout(ctx) }
         rows.forEach { column.addView(it) }
@@ -120,6 +120,71 @@ object RecentStrip {
                     width = 72
                     height = 72
                     card.addView(icon(app, 46))
+                }
+                3 -> {
+                    // Active Frame (BB10 / Ripe inspired live preview frame)
+                    width = 142
+                    height = 118
+                    card.gravity = Gravity.TOP
+                    val header = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(px(8), px(4), px(2), px(4))
+                        background = GradientDrawable().apply {
+                            setColor((fg and 0x00FFFFFF) or 0x16000000)
+                            cornerRadii = floatArrayOf(14 * d, 14 * d, 14 * d, 14 * d, 0f, 0f, 0f, 0f)
+                        }
+                    }
+                    header.addView(icon(app, 18), LinearLayout.LayoutParams(px(18), px(18)).apply { marginEnd = px(6) })
+                    header.addView(label(app, 11.5f), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    header.addView(TextView(ctx).apply {
+                        text = "×"
+                        setTextColor(fg)
+                        textSize = 15f
+                        gravity = Gravity.CENTER
+                        setOnClickListener { close(app) }
+                    }, LinearLayout.LayoutParams(px(24), px(24)))
+                    card.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(28)))
+
+                    val live = MediaNotificationListener.latestForPackage(app.packageName)
+                    val body = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(px(8), px(6), px(8), px(6))
+                    }
+                    if (live != null) {
+                        body.gravity = Gravity.TOP or Gravity.START
+                        if (live.title.isNotBlank()) {
+                            body.addView(TextView(ctx).apply {
+                                text = live.title
+                                setTextColor(fg)
+                                textSize = 11.5f
+                                setTypeface(null, android.graphics.Typeface.BOLD)
+                                maxLines = 1
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                            })
+                        }
+                        if (live.text.isNotBlank()) {
+                            body.addView(TextView(ctx).apply {
+                                text = live.text
+                                setTextColor((fg and 0x00FFFFFF) or 0xCC000000.toInt())
+                                textSize = 10.5f
+                                maxLines = 3
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                                setPadding(0, px(2), 0, 0)
+                            })
+                        }
+                    } else {
+                        body.addView(icon(app, 42))
+                        body.addView(TextView(ctx).apply {
+                            text = "Actif"
+                            setTextColor((fg and 0x00FFFFFF) or 0x88000000.toInt())
+                            textSize = 10f
+                            gravity = Gravity.CENTER
+                            setPadding(0, px(4), 0, 0)
+                        })
+                    }
+                    card.addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
                 }
                 else -> {
                     val header = LinearLayout(ctx).apply {
