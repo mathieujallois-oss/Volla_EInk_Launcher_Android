@@ -24,6 +24,57 @@ object CalendarRepository {
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED
 
+    fun loadUpcomingEvents(context: Context, limit: Int = 12): List<UpcomingCalendarEvent> {
+        if (!hasPermission(context)) return emptyList()
+        val now = System.currentTimeMillis()
+        val endWindow = now + 1000L * 60L * 60L * 24L * 14L
+
+        val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()
+        ContentUris.appendId(builder, now)
+        ContentUris.appendId(builder, endWindow)
+
+        val projection = arrayOf(
+            CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY
+        )
+
+        val list = mutableListOf<UpcomingCalendarEvent>()
+        val seen = HashSet<String>()
+        try {
+            context.contentResolver.query(
+                builder.build(),
+                projection,
+                null,
+                null,
+                "${CalendarContract.Instances.BEGIN} ASC"
+            )?.use { cursor ->
+                val idxId = cursor.getColumnIndex(CalendarContract.Instances.EVENT_ID)
+                val idxTitle = cursor.getColumnIndex(CalendarContract.Instances.TITLE)
+                val idxBegin = cursor.getColumnIndex(CalendarContract.Instances.BEGIN)
+                val idxEnd = cursor.getColumnIndex(CalendarContract.Instances.END)
+                val idxAllDay = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY)
+
+                while (cursor.moveToNext()) {
+                    val title = if (idxTitle >= 0) cursor.getString(idxTitle)?.trim() ?: "" else ""
+                    if (title.isEmpty()) continue
+                    val begin = if (idxBegin >= 0) cursor.getLong(idxBegin) else 0L
+                    val end = if (idxEnd >= 0) cursor.getLong(idxEnd) else begin
+                    val allDay = if (idxAllDay >= 0) cursor.getInt(idxAllDay) == 1 else false
+                    if (end < now && !allDay) continue
+                    val dedupKey = "$title|$begin|$allDay"
+                    if (!seen.add(dedupKey)) continue
+                    val eventId = if (idxId >= 0) cursor.getLong(idxId) else 0L
+                    list.add(UpcomingCalendarEvent(eventId, title, begin, allDay))
+                    if (list.size >= limit) break
+                }
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
     fun loadNextEvent(context: Context): UpcomingCalendarEvent? {
         if (!hasPermission(context)) return null
         val now = System.currentTimeMillis()

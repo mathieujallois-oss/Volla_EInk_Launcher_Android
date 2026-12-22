@@ -2229,9 +2229,14 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:visibility="gone" />
                 </LinearLayout>
             </LinearLayout>
+                    <!-- ==================== PAGE 6: HUB DYNAMIQUE (RIPE / BB10) ==================== -->
+            <FrameLayout
+                android:id="@+id/pageHub"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
         </FrameLayout>
 
-        <!-- Bottom Dock Divider -->
         <View
             android:id="@+id/bottomDivider"
             android:layout_width="match_parent"
