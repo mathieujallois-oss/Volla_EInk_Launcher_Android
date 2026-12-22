@@ -90,7 +90,6 @@ class MainActivity : AppCompatActivity() {
         private const val TAB_BOOKS = 3
         private const val TAB_SETTINGS = 4
         private const val TAB_CONTACTS = 5
-        private const val TAB_SPORTS = 6
 
         private const val APP_FILTER_ALL = 0
         private const val APP_FILTER_FREQ = 1
@@ -99,6 +98,7 @@ class MainActivity : AppCompatActivity() {
 
         private const val COLL_NOTES = 0
         private const val COLL_NEWS = 1
+        private const val COLL_SPORTS = 2
 
         private const val REQ_CONTACTS = 1001
         private const val REQ_CALENDAR = 1002
@@ -200,7 +200,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pageBooks: View
     private lateinit var pageSettings: ScrollView
     private lateinit var pageContacts: View
-    private lateinit var pageSports: View
 
     // Springboard Views
     private lateinit var tvClock: TextView
@@ -255,6 +254,8 @@ class MainActivity : AppCompatActivity() {
     // Collections Views (Notes & News)
     private lateinit var subNotes: TextView
     private lateinit var subNews: TextView
+    private lateinit var subSport: TextView
+    private lateinit var sportsContentContainer: View
     private lateinit var btnCollHelper: TextView
     private lateinit var rvCollections: RecyclerView
     private lateinit var collInputBar: View
@@ -318,6 +319,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetTextSize: TextView
     private lateinit var btnSetFlatUi: TextView
     private lateinit var btnSetDockStyle: TextView
+    private lateinit var btnSetDockOrder: TextView
+    private lateinit var btnSetHoldPageNav: TextView
     private lateinit var btnSetImmersiveFullscreen: TextView
     private lateinit var btnSetCustomAccent: TextView
     private lateinit var btnSetCustomTextColor: TextView
@@ -383,10 +386,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ivTabBooks: ImageView
     private lateinit var tvTabBooks: TextView
     private lateinit var indTabBooks: View
-    private lateinit var tabSports: FrameLayout
-    private lateinit var ivTabSports: ImageView
-    private lateinit var tvTabSports: TextView
-    private lateinit var indTabSports: View
     private lateinit var btnEInkSwitch: FrameLayout
     private lateinit var ivEInkSwitch: ImageView
     private lateinit var tvEInkSwitch: TextView
@@ -413,6 +412,32 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvAlphaTitle: TextView
     private lateinit var btnCloseAlpha: TextView
     private lateinit var gridAlphaTiles: GridLayout
+    private lateinit var tvHoldNavToast: TextView
+
+    // Continuous hold-finger-on-screen page cycling state
+    private var holdNavPending = false
+    private var holdNavActive = false
+    private var holdNavDownX = 0f
+    private var holdNavDownY = 0f
+    private val holdNavRunnable = object : Runnable {
+        override fun run() {
+            if (!holdNavPending && !holdNavActive) return
+            if (!holdNavActive) {
+                holdNavActive = true
+                holdNavPending = false
+                // Cancel child view touch/long-click cleanly
+                val now = SystemClock.uptimeMillis()
+                val cancelEv = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, holdNavDownX, holdNavDownY, 0)
+                super@MainActivity.dispatchTouchEvent(cancelEv)
+                cancelEv.recycle()
+            }
+            advanceToNextPageByHold()
+            mainHandler.postDelayed(this, 750L)
+        }
+    }
+    private val hideHoldToastRunnable = Runnable {
+        tvHoldNavToast.visibility = View.GONE
+    }
 
     private val pickEpubLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importEpubFromUri(uri)
@@ -441,7 +466,7 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             updateClock()
             flushReadingSessionDelta()
-            if (activeTab == TAB_SPORTS && System.currentTimeMillis() - lastSportsFetchMs >= 60_000L) {
+            if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS && System.currentTimeMillis() - lastSportsFetchMs >= 60_000L) {
                 refreshSportsAsync(notifyUser = false)
             }
             mainHandler.postDelayed(this, 15_000L)
@@ -490,6 +515,10 @@ class MainActivity : AppCompatActivity() {
             readingSessionStartMs = System.currentTimeMillis()
         }
         updateClock()
+        mainHandler.removeCallbacks(holdNavRunnable)
+        mainHandler.removeCallbacks(hideHoldToastRunnable)
+        holdNavPending = false
+        holdNavActive = false
         mainHandler.removeCallbacks(clockRunnable)
         mainHandler.post(clockRunnable)
         if (matrixRainView.visibility == View.VISIBLE && PrefsManager.isThemeAnimEnabled(this)) {
@@ -671,18 +700,18 @@ class MainActivity : AppCompatActivity() {
                     current.remove(key)
                 }
             }
-            .setPositiveButton("Enregistrer") { _, _ ->
+            .setPositiveButton("OK") { _, _ ->
                 PrefsManager.setHomeFavDockApps(this, current.toList())
                 renderSpringboard()
                 renderSettingsTexts()
             }
-            .setNeutralButton(if (PrefsManager.isShowHomeFavDock(this)) "Masquer le dock" else "Afficher le dock") { _, _ ->
+            .setNeutralButton(if (PrefsManager.isShowHomeFavDock(this)) "Masquer" else "Afficher") { _, _ ->
                 PrefsManager.setShowHomeFavDock(this, !PrefsManager.isShowHomeFavDock(this))
                 renderSpringboard()
                 renderSettingsTexts()
             }
             .setNegativeButton("Annuler", null)
-            .show()
+            .showSafely()
     }
 
     override fun onPause() {
@@ -691,6 +720,10 @@ class MainActivity : AppCompatActivity() {
         readingSessionStartMs = 0L
         stopTiltSensor()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
+        mainHandler.removeCallbacks(holdNavRunnable)
+        mainHandler.removeCallbacks(hideHoldToastRunnable)
+        holdNavPending = false
+        holdNavActive = false
         mainHandler.removeCallbacks(clockRunnable)
         matrixRainView.setActive(false)
         saveOpenBookProgress()
@@ -707,6 +740,143 @@ class MainActivity : AppCompatActivity() {
         tts = null
         ioExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    // ==================== CONTINUOUS HOLD-FINGER PAGE NAVIGATION ====================
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!PrefsManager.isHoldPageNavEnabled(this)) {
+            return super.dispatchTouchEvent(ev)
+        }
+        val x = ev.rawX
+        val y = ev.rawY
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                mainHandler.removeCallbacks(holdNavRunnable)
+                holdNavPending = false
+                holdNavActive = false
+                if (canStartHoldNavAt(x, y)) {
+                    holdNavDownX = x
+                    holdNavDownY = y
+                    holdNavPending = true
+                    mainHandler.postDelayed(holdNavRunnable, 380L)
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (holdNavActive) {
+                    return true
+                }
+                if (holdNavPending) {
+                    val dist = kotlin.math.hypot((x - holdNavDownX).toDouble(), (y - holdNavDownY).toDouble())
+                    if (dist > dp(14)) {
+                        holdNavPending = false
+                        mainHandler.removeCallbacks(holdNavRunnable)
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                mainHandler.removeCallbacks(holdNavRunnable)
+                holdNavPending = false
+                if (holdNavActive) {
+                    holdNavActive = false
+                    mainHandler.removeCallbacks(hideHoldToastRunnable)
+                    mainHandler.postDelayed(hideHoldToastRunnable, 300L)
+                    return true
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun canStartHoldNavAt(rawX: Float, rawY: Float): Boolean {
+        // Never interrupt overlays, open EPUB reading, dock, fast-scroll, bubbles, or text inputs
+        if (redDotScrim.visibility == View.VISIBLE) return false
+        if (overlayAlphabetGrid.visibility == View.VISIBLE) return false
+        if (activeTab == TAB_BOOKS && openBookParsed != null) return false
+
+        val excludedViews = listOf<View>(
+            bottomDockBar,
+            fastScrollApps,
+            springboardBox,
+            appSearchBox,
+            collInputBar,
+            contactSearchBox,
+            homeFavDockContainer,
+            watchBubblesView
+        )
+        val loc = IntArray(2)
+        for (v in excludedViews) {
+            if (v.visibility != View.VISIBLE || !v.isShown) continue
+            v.getLocationOnScreen(loc)
+            if (rawX >= loc[0] && rawX <= loc[0] + v.width &&
+                rawY >= loc[1] && rawY <= loc[1] + v.height
+            ) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun buildHoldPageCycle(): List<Pair<Int, String>> {
+        val cycle = mutableListOf<Pair<Int, String>>()
+        val order = PrefsManager.getDockOrder(this)
+        for (key in order) {
+            when (key) {
+                "home" -> {
+                    cycle.add(TAB_SPRINGBOARD to "Accueil")
+                    cycle.add(TAB_CONTACTS to "Contacts")
+                }
+                "apps" -> cycle.add(TAB_APPS to "Applications")
+                "collections" -> cycle.add(TAB_COLLECTIONS to "Actualités · Sport · Notes")
+                "books" -> cycle.add(TAB_BOOKS to "Livres EPUB")
+                "settings" -> cycle.add(TAB_SETTINGS to "Paramètres")
+            }
+        }
+        if (cycle.isEmpty()) {
+            cycle.add(TAB_SPRINGBOARD to "Accueil")
+            cycle.add(TAB_CONTACTS to "Contacts")
+        }
+        return cycle
+    }
+
+    private fun advanceToNextPageByHold() {
+        val cycle = buildHoldPageCycle()
+        val curIdx = cycle.indexOfFirst { it.first == activeTab }
+        val next = cycle[(curIdx + 1) % cycle.size]
+        vibrateSoft()
+        showTab(next.first)
+        mainHandler.removeCallbacks(hideHoldToastRunnable)
+        tvHoldNavToast.text = "→ ${next.second}"
+        tvHoldNavToast.visibility = View.VISIBLE
+    }
+
+    // ==================== SAFE DIALOG HELPER (NEVER CLIPS BOTTOM BUTTONS) ====================
+
+    private fun AlertDialog.Builder.showSafely(): AlertDialog {
+        val dialog = this.create()
+        dialog.show()
+        val dm = resources.displayMetrics
+        val dialogW = (dm.widthPixels * 0.92f).toInt()
+        val maxDialogH = (dm.heightPixels * 0.76f).toInt()
+        val maxListH = (dm.heightPixels * 0.44f).toInt()
+
+        dialog.window?.let { w ->
+            w.setLayout(dialogW, WindowManager.LayoutParams.WRAP_CONTENT)
+            w.decorView.post {
+                val lv = dialog.listView
+                if (lv != null && lv.height > maxListH) {
+                    val lp = lv.layoutParams
+                    lp.height = maxListH
+                    lv.layoutParams = lp
+                }
+                w.decorView.post {
+                    if (w.decorView.height > maxDialogH) {
+                        w.setLayout(dialogW, maxDialogH)
+                    }
+                }
+            }
+        }
+        return dialog
     }
 
     // ==================== VOLUME KEYS FOR EPUB READING ====================
@@ -881,7 +1051,6 @@ class MainActivity : AppCompatActivity() {
         pageBooks = findViewById(R.id.pageBooks)
         pageSettings = findViewById(R.id.pageSettings)
         pageContacts = findViewById(R.id.pageContacts)
-        pageSports = findViewById(R.id.pageSports)
 
         tvClock = findViewById(R.id.tvClock)
         tvDate = findViewById(R.id.tvDate)
@@ -936,6 +1105,8 @@ class MainActivity : AppCompatActivity() {
 
         subNotes = findViewById(R.id.subNotes)
         subNews = findViewById(R.id.subNews)
+        subSport = findViewById(R.id.subSport)
+        sportsContentContainer = findViewById(R.id.sportsContentContainer)
         btnCollHelper = findViewById(R.id.btnCollHelper)
         rvCollections = findViewById(R.id.rvCollections)
         collInputBar = findViewById(R.id.collInputBar)
@@ -996,6 +1167,8 @@ class MainActivity : AppCompatActivity() {
         btnSetTextSize = findViewById(R.id.btnSetTextSize)
         btnSetFlatUi = findViewById(R.id.btnSetFlatUi)
         btnSetDockStyle = findViewById(R.id.btnSetDockStyle)
+        btnSetDockOrder = findViewById(R.id.btnSetDockOrder)
+        btnSetHoldPageNav = findViewById(R.id.btnSetHoldPageNav)
         btnSetImmersiveFullscreen = findViewById(R.id.btnSetImmersiveFullscreen)
         btnSetCustomAccent = findViewById(R.id.btnSetCustomAccent)
         btnSetCustomTextColor = findViewById(R.id.btnSetCustomTextColor)
@@ -1060,10 +1233,6 @@ class MainActivity : AppCompatActivity() {
         ivTabBooks = findViewById(R.id.ivTabBooks)
         tvTabBooks = findViewById(R.id.tvTabBooks)
         indTabBooks = findViewById(R.id.indTabBooks)
-        tabSports = findViewById(R.id.tabSports)
-        ivTabSports = findViewById(R.id.ivTabSports)
-        tvTabSports = findViewById(R.id.tvTabSports)
-        indTabSports = findViewById(R.id.indTabSports)
         btnEInkSwitch = findViewById(R.id.btnEInkSwitch)
         ivEInkSwitch = findViewById(R.id.ivEInkSwitch)
         tvEInkSwitch = findViewById(R.id.tvEInkSwitch)
@@ -1082,6 +1251,7 @@ class MainActivity : AppCompatActivity() {
         tvAlphaTitle = findViewById(R.id.tvAlphaTitle)
         btnCloseAlpha = findViewById(R.id.btnCloseAlpha)
         gridAlphaTiles = findViewById(R.id.gridAlphaTiles)
+        tvHoldNavToast = findViewById(R.id.tvHoldNavToast)
     }
 
     // ==================== DATA LOADING ====================
@@ -1108,7 +1278,7 @@ class MainActivity : AppCompatActivity() {
                 renderCollections()
                 if (activeTab == TAB_CONTACTS) renderContactsList()
                 renderBooksTab()
-        if (activeTab == TAB_SPORTS) renderSportsTab()
+        if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
                 updateMusicShortcutLabel()
             }
         }
@@ -1127,7 +1297,6 @@ class MainActivity : AppCompatActivity() {
         tabApps.setOnClickListener { showTab(TAB_APPS) }
         tabCollections.setOnClickListener { showTab(TAB_COLLECTIONS) }
         tabBooks.setOnClickListener { showTab(TAB_BOOKS) }
-        tabSports.setOnClickListener { showTab(TAB_SPORTS) }
         tabSettings.setOnClickListener { showTab(TAB_SETTINGS) }
 
         btnEInkSwitch.setOnClickListener {
@@ -1196,11 +1365,21 @@ class MainActivity : AppCompatActivity() {
         val showSecond = PrefsManager.isSecondDotEnabled(this)
         btnSecondDot.visibility = if (showSecond) View.VISIBLE else View.GONE
 
+        val viewByKey = mapOf<String, View>(
+            "home" to tabSpringboard,
+            "apps" to tabApps,
+            "collections" to tabCollections,
+            "books" to tabBooks,
+            "eink" to btnEInkSwitch,
+            "settings" to tabSettings
+        )
+        val centerViews = PrefsManager.getDockOrder(this).mapNotNull { viewByKey[it] }
+
         bottomDockBar.removeAllViews()
         val ordered = if (redOnLeft) {
-            listOf(btnRedDot, tabSpringboard, tabApps, tabCollections, tabBooks, tabSports, btnEInkSwitch, tabSettings, btnSecondDot)
+            listOf<View>(btnRedDot) + centerViews + listOf<View>(btnSecondDot)
         } else {
-            listOf(btnSecondDot, tabSpringboard, tabApps, tabCollections, tabBooks, tabSports, btnEInkSwitch, tabSettings, btnRedDot)
+            listOf<View>(btnSecondDot) + centerViews + listOf<View>(btnRedDot)
         }
         ordered.forEach { bottomDockBar.addView(it) }
     }
@@ -1219,7 +1398,6 @@ class MainActivity : AppCompatActivity() {
         pageBooks.visibility = if (tab == TAB_BOOKS) View.VISIBLE else View.GONE
         pageSettings.visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
         pageContacts.visibility = if (tab == TAB_CONTACTS) View.VISIBLE else View.GONE
-        pageSports.visibility = if (tab == TAB_SPORTS) View.VISIBLE else View.GONE
 
         if (tab != TAB_BOOKS) {
             flushReadingSessionDelta()
@@ -1234,14 +1412,11 @@ class MainActivity : AppCompatActivity() {
             TAB_COLLECTIONS -> {
                 renderCollections()
                 if (activeCollSub == COLL_NEWS && rssArticles.isEmpty()) refreshRssFeeds()
-            }
-            TAB_BOOKS -> renderBooksTab()
-            TAB_SPORTS -> {
-                renderSportsTab()
-                if (sportMatches.isEmpty() || System.currentTimeMillis() - lastSportsFetchMs > 90_000L) {
+                if (activeCollSub == COLL_SPORTS && (sportMatches.isEmpty() || System.currentTimeMillis() - lastSportsFetchMs > 90_000L)) {
                     refreshSportsAsync(notifyUser = false)
                 }
             }
+            TAB_BOOKS -> renderBooksTab()
             TAB_SETTINGS -> renderSettingsTexts()
             TAB_CONTACTS -> openContactsListInternal()
         }
@@ -1258,7 +1433,6 @@ class MainActivity : AppCompatActivity() {
             Triple(TAB_APPS, ivTabApps, tvTabApps to indTabApps),
             Triple(TAB_COLLECTIONS, ivTabCollections, tvTabCollections to indTabCollections),
             Triple(TAB_BOOKS, ivTabBooks, tvTabBooks to indTabBooks),
-            Triple(TAB_SPORTS, ivTabSports, tvTabSports to indTabSports),
             Triple(TAB_SETTINGS, ivTabSettings, tvTabSettings to indTabSettings)
         )
         for ((idx, iv, pair) in dockTabs) {
@@ -1536,9 +1710,9 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Météo — $city")
             .setMessage(msg)
             .setPositiveButton("Actualiser") { _, _ -> refreshWeatherAsync(true) }
-            .setNeutralButton("Changer de ville") { _, _ -> showChangeCityDialog() }
+            .setNeutralButton("Ville") { _, _ -> showChangeCityDialog() }
             .setNegativeButton("Fermer", null)
-            .show()
+            .showSafely()
     }
 
     private fun showChangeCityDialog() {
@@ -1575,7 +1749,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("Annuler", null)
-            .show()
+            .showSafely()
     }
 
     private fun renderDailyWisdom() {
@@ -1599,7 +1773,7 @@ class MainActivity : AppCompatActivity() {
                 renderSettingsTexts()
                 d.dismiss()
             }
-            .show()
+            .showSafely()
     }
 
     private fun showFullHoroscopeDialog() {
@@ -1609,8 +1783,8 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Horoscope — ${h.signLabel}")
             .setMessage(msg)
             .setPositiveButton("OK", null)
-            .setNeutralButton("Changer de signe") { _, _ -> showZodiacPicker() }
-            .show()
+            .setNeutralButton("Signe") { _, _ -> showZodiacPicker() }
+            .showSafely()
     }
 
     // ==================== SPRINGBOARD ====================
@@ -1994,7 +2168,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            .show()
+            .showSafely()
     }
 
     private fun openAppsAlphabetJump() {
@@ -2053,6 +2227,14 @@ class MainActivity : AppCompatActivity() {
             renderCollections()
             if (rssArticles.isEmpty()) refreshRssFeeds()
         }
+        subSport.setOnClickListener {
+            vibrateSoft()
+            activeCollSub = COLL_SPORTS
+            renderCollections()
+            if (sportMatches.isEmpty() || System.currentTimeMillis() - lastSportsFetchMs > 90_000L) {
+                refreshSportsAsync(notifyUser = false)
+            }
+        }
         btnCollHelper.setOnClickListener {
             if (activeCollSub == COLL_NEWS) showManageFeedsDialog()
         }
@@ -2071,6 +2253,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderCollections() {
         updateCollectionSubTabs()
+        if (activeCollSub == COLL_SPORTS) {
+            rvCollections.visibility = View.GONE
+            collInputBar.visibility = View.GONE
+            btnCollHelper.visibility = View.GONE
+            sportsContentContainer.visibility = View.VISIBLE
+            renderSportsTab()
+            return
+        }
+        sportsContentContainer.visibility = View.GONE
+        rvCollections.visibility = View.VISIBLE
+        collInputBar.visibility = View.VISIBLE
         if (activeCollSub == COLL_NOTES) {
             etCollInput.setHint(R.string.note_hint)
             btnCollAdd.text = "Noter"
@@ -2122,7 +2315,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateCollectionSubTabs() {
-        val items = listOf(subNotes to COLL_NOTES, subNews to COLL_NEWS)
+        val items = listOf(subNews to COLL_NEWS, subSport to COLL_SPORTS, subNotes to COLL_NOTES)
         for ((tv, idx) in items) {
             val active = activeCollSub == idx
             styleBox(tv, if (active) palette.accent else palette.surface, !active && !palette.flatUi, 14f)
@@ -2179,7 +2372,7 @@ class MainActivity : AppCompatActivity() {
             }
             .setPositiveButton("Actualiser") { _, _ -> refreshRssFeeds() }
             .setNegativeButton("Fermer", null)
-            .show()
+            .showSafely()
     }
 
     // ==================== DEDICATED CONTACTS PAGE (OPENED FROM RED DOT) ====================
@@ -2387,7 +2580,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "Statistiques réinitialisées", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("Annuler", null)
-                .show()
+                .showSafely()
             true
         }
     }
@@ -2452,7 +2645,7 @@ class MainActivity : AppCompatActivity() {
                     books.add(0, meta)
                     PrefsManager.saveBooks(this, books)
                     renderBooksTab()
-        if (activeTab == TAB_SPORTS) renderSportsTab()
+        if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
                     openBookInReader(meta, parsed)
                 }
             } catch (e: Exception) {
@@ -2544,7 +2737,7 @@ class MainActivity : AppCompatActivity() {
         updateReaderChromeVisibility()
         applyCutoutAwareLayout()
         renderBooksTab()
-        if (activeTab == TAB_SPORTS) renderSportsTab()
+        if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
     }
 
     private fun deleteBook(meta: EpubBookMeta) {
@@ -2556,10 +2749,10 @@ class MainActivity : AppCompatActivity() {
                 books.removeAll { it.id == meta.id }
                 PrefsManager.saveBooks(this, books)
                 renderBooksTab()
-        if (activeTab == TAB_SPORTS) renderSportsTab()
+        if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
             }
             .setNegativeButton("Annuler", null)
-            .show()
+            .showSafely()
     }
 
     private fun currentChapterParagraphs(): List<String> {
@@ -2698,7 +2891,7 @@ class MainActivity : AppCompatActivity() {
                         .setTitle("Police de lecture")
                         .setSingleChoiceItems(PrefsManager.EPUB_FONT_LABELS, PrefsManager.getEpubFont(this)) { d, w ->
                             PrefsManager.setEpubFont(this, w); d.dismiss(); renderReaderChapter()
-                        }.show()
+                        }.showSafely()
                     1 -> {
                         val sizeLabels = PrefsManager.EPUB_SIZE_OPTIONS.map { "${it.toInt()} pt" }.toTypedArray()
                         val curIdx = PrefsManager.EPUB_SIZE_OPTIONS.indexOfFirst { kotlin.math.abs(it - PrefsManager.getEpubSizeSp(this)) < 0.5f }.coerceAtLeast(0)
@@ -2706,13 +2899,13 @@ class MainActivity : AppCompatActivity() {
                             .setTitle("Taille du texte")
                             .setSingleChoiceItems(sizeLabels, curIdx) { d, w ->
                                 PrefsManager.setEpubSizeSp(this, PrefsManager.EPUB_SIZE_OPTIONS[w]); d.dismiss(); renderReaderChapter()
-                            }.show()
+                            }.showSafely()
                     }
                     2 -> AlertDialog.Builder(this)
                         .setTitle("Interligne")
                         .setSingleChoiceItems(PrefsManager.EPUB_LINE_SPACING_LABELS, PrefsManager.getEpubLineSpacingIdx(this)) { d, w ->
                             PrefsManager.setEpubLineSpacingIdx(this, w); d.dismiss(); renderReaderChapter()
-                        }.show()
+                        }.showSafely()
                     3 -> {
                         PrefsManager.setEpubJustified(this, !PrefsManager.isEpubJustified(this))
                         renderReaderChapter()
@@ -2725,21 +2918,21 @@ class MainActivity : AppCompatActivity() {
                         .setTitle("Style de paragraphes")
                         .setSingleChoiceItems(PrefsManager.EPUB_PARA_LABELS, PrefsManager.getEpubParaMode(this)) { d, w ->
                             PrefsManager.setEpubParaMode(this, w); d.dismiss(); renderReaderChapter()
-                        }.show()
+                        }.showSafely()
                     6 -> AlertDialog.Builder(this)
                         .setTitle("Marges latérales")
                         .setSingleChoiceItems(PrefsManager.EPUB_MARGIN_LABELS, PrefsManager.getEpubMarginIdx(this)) { d, w ->
                             PrefsManager.setEpubMarginIdx(this, w); d.dismiss(); renderReaderChapter()
-                        }.show()
+                        }.showSafely()
                     7 -> AlertDialog.Builder(this)
                         .setTitle("Thème de lecture")
                         .setSingleChoiceItems(PrefsManager.EPUB_THEME_LABELS, PrefsManager.getEpubTheme(this)) { d, w ->
                             PrefsManager.setEpubTheme(this, w); d.dismiss(); renderReaderChapter()
-                        }.show()
+                        }.showSafely()
                 }
             }
             .setPositiveButton("Fermer", null)
-            .show()
+            .showSafely()
     }
 
     private fun applyReaderSurfaceStyle(cfg: ReaderLayoutConfig) {
@@ -2969,7 +3162,7 @@ class MainActivity : AppCompatActivity() {
                 renderReaderChapter()
                 d.dismiss()
             }
-            .show()
+            .showSafely()
     }
 
     private fun ensureTtsInitialized(onReady: () -> Unit) {
@@ -3101,7 +3294,7 @@ class MainActivity : AppCompatActivity() {
                 d.dismiss()
                 if (ttsPlaying) speakCurrentParagraph()
             }
-            .show()
+            .showSafely()
     }
 
     // ==================== SPORTS TAB (LIVE FOOTBALL SCORES) ====================
@@ -3173,7 +3366,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshSportsAsync(notifyUser: Boolean) {
         if (sportsLoading) return
         sportsLoading = true
-        if (activeTab == TAB_SPORTS) renderSportsTab()
+        if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
         val league = PrefsManager.getSportLeague(this)
         ioExecutor.execute {
             val fetched = SportsRepository.fetchMatches(league)
@@ -3183,7 +3376,7 @@ class MainActivity : AppCompatActivity() {
                 lastSportsFetchMs = System.currentTimeMillis()
                 sportMatches = fetched
                 tvSportsUpdated.text = "MàJ $timeStr"
-                if (activeTab == TAB_SPORTS) renderSportsTab()
+                if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
                 if (notifyUser) {
                     Toast.makeText(this, "${fetched.size} match(s) chargé(s)", Toast.LENGTH_SHORT).show()
                 }
@@ -3211,7 +3404,7 @@ class MainActivity : AppCompatActivity() {
             etCollInput.requestFocus()
         })
         items.add(QuickMenuAction("Livres EPUB") { showTab(TAB_BOOKS) })
-        items.add(QuickMenuAction("Scores Foot") { showTab(TAB_SPORTS) })
+        items.add(QuickMenuAction("Scores Foot") { activeCollSub = COLL_SPORTS; showTab(TAB_COLLECTIONS) })
         items.add(QuickMenuAction("E-Ink Blanc") { setEInkMode(PrefsManager.EINK_WHITE) })
         items.add(QuickMenuAction("E-Ink Noir") { setEInkMode(PrefsManager.EINK_BLACK) })
         items.add(QuickMenuAction("Mode Standard") { setEInkMode(PrefsManager.EINK_OFF) })
@@ -3252,7 +3445,16 @@ class MainActivity : AppCompatActivity() {
 
         val lpScroll = redDotScrollView.layoutParams as FrameLayout.LayoutParams
         lpScroll.gravity = Gravity.BOTTOM or (if (alignLeft) Gravity.START else Gravity.END)
+        lpScroll.height = FrameLayout.LayoutParams.WRAP_CONTENT
         redDotScrollView.layoutParams = lpScroll
+        redDotScrollView.post {
+            val maxH = (resources.displayMetrics.heightPixels * 0.58f).toInt()
+            if (redDotScrollView.height > maxH) {
+                redDotScrollView.layoutParams = (redDotScrollView.layoutParams as FrameLayout.LayoutParams).apply {
+                    height = maxH
+                }
+            }
+        }
 
         items.forEachIndexed { idx, action ->
             val btn = TextView(this).apply {
@@ -3330,6 +3532,17 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setDockUseIcons(this, !PrefsManager.isDockUseIcons(this))
             applyThemeToUi()
         }
+        btnSetDockOrder.setOnClickListener { showDockOrderDialog() }
+        btnSetHoldPageNav.setOnClickListener {
+            val next = !PrefsManager.isHoldPageNavEnabled(this)
+            PrefsManager.setHoldPageNavEnabled(this, next)
+            renderSettingsTexts()
+            Toast.makeText(
+                this,
+                if (next) "Maintenez le doigt sur une page pour passer au menu suivant" else "Navigation au maintien désactivée",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
         btnSetImmersiveFullscreen.setOnClickListener {
             val next = !PrefsManager.isImmersiveFullscreen(this)
             PrefsManager.setImmersiveFullscreen(this, next)
@@ -3383,7 +3596,7 @@ class MainActivity : AppCompatActivity() {
                     renderSettingsTexts()
                     d.dismiss()
                 }
-                .show()
+                .showSafely()
         }
         btnSetGridSize.setOnClickListener { showGridSizePicker() }
         btnSetShowIcons.setOnClickListener {
@@ -3457,6 +3670,99 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showDockOrderDialog() {
+        val currentOrder = PrefsManager.getDockOrder(this).toMutableList()
+        val listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        val scroll = ScrollView(this).apply { addView(listContainer) }
+
+        lateinit var rebuildRows: () -> Unit
+        rebuildRows = {
+            listContainer.removeAllViews()
+            currentOrder.forEachIndexed { idx, key ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(8), dp(6), dp(8))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) }
+                    styleBox(this, palette.surface, true, 10f)
+                }
+                val label = TextView(this).apply {
+                    text = "${idx + 1}.  ${PrefsManager.dockItemLabel(key)}"
+                    typeface = palette.typefaceBold
+                    setTextColor(palette.textPrimary)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val btnLeft = TextView(this).apply {
+                    text = "◀"
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setTextColor(if (idx > 0) palette.accent else palette.textMuted)
+                    alpha = if (idx > 0) 1f else 0.35f
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(36)).apply { marginEnd = dp(4) }
+                    styleBox(this, palette.bg, true, 8f)
+                    isEnabled = idx > 0
+                    setOnClickListener {
+                        if (idx > 0) {
+                            vibrateSoft()
+                            val tmp = currentOrder[idx - 1]
+                            currentOrder[idx - 1] = currentOrder[idx]
+                            currentOrder[idx] = tmp
+                            PrefsManager.setDockOrder(this@MainActivity, currentOrder)
+                            reorderBottomDock()
+                            renderSettingsTexts()
+                            rebuildRows()
+                        }
+                    }
+                }
+                val btnRight = TextView(this).apply {
+                    text = "▶"
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setTextColor(if (idx < currentOrder.lastIndex) palette.accent else palette.textMuted)
+                    alpha = if (idx < currentOrder.lastIndex) 1f else 0.35f
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(36))
+                    styleBox(this, palette.bg, true, 8f)
+                    isEnabled = idx < currentOrder.lastIndex
+                    setOnClickListener {
+                        if (idx < currentOrder.lastIndex) {
+                            vibrateSoft()
+                            val tmp = currentOrder[idx + 1]
+                            currentOrder[idx + 1] = currentOrder[idx]
+                            currentOrder[idx] = tmp
+                            PrefsManager.setDockOrder(this@MainActivity, currentOrder)
+                            reorderBottomDock()
+                            renderSettingsTexts()
+                            rebuildRows()
+                        }
+                    }
+                }
+                row.addView(label)
+                row.addView(btnLeft)
+                row.addView(btnRight)
+                listContainer.addView(row)
+            }
+        }
+        rebuildRows()
+
+        AlertDialog.Builder(this)
+            .setTitle("Ordre des icônes du menu (gauche → droite)")
+            .setView(scroll)
+            .setNeutralButton("Défaut") { _, _ ->
+                PrefsManager.setDockOrder(this, PrefsManager.DEFAULT_DOCK_ORDER)
+                reorderBottomDock()
+                renderSettingsTexts()
+            }
+            .setPositiveButton("OK", null)
+            .showSafely()
+    }
+
     private fun showThemePresetPicker() {
         AlertDialog.Builder(this)
             .setTitle("Thème visuel")
@@ -3482,7 +3788,7 @@ class MainActivity : AppCompatActivity() {
                 applyThemeToUi()
                 d.dismiss()
             }
-            .show()
+            .showSafely()
     }
 
     private fun showFontPicker() {
@@ -3493,7 +3799,7 @@ class MainActivity : AppCompatActivity() {
                 applyThemeToUi()
                 d.dismiss()
             }
-            .show()
+            .showSafely()
     }
 
     private fun showTextSizePicker() {
@@ -3504,7 +3810,7 @@ class MainActivity : AppCompatActivity() {
                 applyThemeToUi()
                 d.dismiss()
             }
-            .show()
+            .showSafely()
     }
 
     private fun showColorPickerDialog(title: String, currentColor: Int, onPick: (Int) -> Unit) {
@@ -3546,12 +3852,12 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         .setNegativeButton("Annuler", null)
-                        .show()
+                        .showSafely()
                 } else {
                     onPick(value)
                 }
             }
-            .show()
+            .showSafely()
     }
 
     private fun wallpaperFile(): File = File(filesDir, "launcher_wallpaper.jpg")
@@ -3581,7 +3887,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            .show()
+            .showSafely()
     }
 
     private fun importWallpaperFromUri(uri: Uri) {
@@ -3634,7 +3940,7 @@ class MainActivity : AppCompatActivity() {
                 renderSettingsTexts()
                 d.dismiss()
             }
-            .show()
+            .showSafely()
     }
 
     private fun showIconPackPicker() {
@@ -3658,7 +3964,7 @@ class MainActivity : AppCompatActivity() {
                 renderSettingsTexts()
             }
             .setNegativeButton("Fermer", null)
-            .show()
+            .showSafely()
     }
 
     private fun showHiddenAppsManager() {
@@ -3673,20 +3979,20 @@ class MainActivity : AppCompatActivity() {
                 val key = allApps[which].uniqueKey()
                 if (isChecked) hidden.add(key) else hidden.remove(key)
             }
-            .setPositiveButton("Enregistrer") { _, _ ->
+            .setPositiveButton("OK") { _, _ ->
                 PrefsManager.setHiddenApps(this, hidden)
                 renderAppsList()
                 renderSpringboard()
                 renderSettingsTexts()
             }
-            .setNeutralButton("Tout réafficher") { _, _ ->
+            .setNeutralButton("Tout voir") { _, _ ->
                 PrefsManager.setHiddenApps(this, emptySet())
                 renderAppsList()
                 renderSpringboard()
                 renderSettingsTexts()
             }
             .setNegativeButton("Annuler", null)
-            .show()
+            .showSafely()
     }
 
     private fun showSecondDotAppsPicker() {
@@ -3701,13 +4007,13 @@ class MainActivity : AppCompatActivity() {
                 val key = allApps[which].uniqueKey()
                 if (isChecked) selected.add(key) else selected.remove(key)
             }
-            .setPositiveButton("Enregistrer") { _, _ ->
+            .setPositiveButton("OK") { _, _ ->
                 PrefsManager.setSecondDotApps(this, selected)
                 renderAppsList()
                 renderSettingsTexts()
             }
             .setNegativeButton("Annuler", null)
-            .show()
+            .showSafely()
     }
 
     private fun showBubbleColorPicker() {
@@ -3728,7 +4034,7 @@ class MainActivity : AppCompatActivity() {
                     renderSettingsTexts()
                 }
             }
-            .show()
+            .showSafely()
     }
 
         private fun showMusicAppPicker() {
@@ -3749,7 +4055,7 @@ class MainActivity : AppCompatActivity() {
                 renderSettingsTexts()
                 d.dismiss()
             }
-            .show()
+            .showSafely()
     }
 
     private fun cycleEInkMode() {
@@ -3765,7 +4071,7 @@ class MainActivity : AppCompatActivity() {
                 setEInkMode(which)
                 d.dismiss()
             }
-            .show()
+            .showSafely()
     }
 
     private fun setEInkMode(mode: Int) {
@@ -3801,6 +4107,9 @@ class MainActivity : AppCompatActivity() {
         btnSetTextSize.text = "Taille du texte : $sizeName"
         btnSetFlatUi.text = "Style d'interface : ${if (PrefsManager.isFlatUi(this)) "Uniforme (sans contours)" else "Cartes encadrées"}"
         btnSetDockStyle.text = "Menu du bas : ${if (PrefsManager.isDockUseIcons(this)) "Icônes minimalistes (monochrome)" else "Texte"}"
+        val orderPreview = PrefsManager.getDockOrder(this).joinToString(" · ") { PrefsManager.dockItemLabel(it).substringBefore(" ") }
+        btnSetDockOrder.text = "Ordre des icônes : $orderPreview"
+        btnSetHoldPageNav.text = "Navigation au maintien du doigt : ${if (PrefsManager.isHoldPageNavEnabled(this)) "Activée" else "Désactivée"}"
         btnSetImmersiveFullscreen.text = "Plein écran immersif : ${if (PrefsManager.isImmersiveFullscreen(this)) "Activé (barres masquées)" else "Désactivé (barres affichées)"}"
         btnSetCustomAccent.text = "Couleur d'accentuation : $accentStr"
         btnSetCustomTextColor.text = "Couleur du texte : $textStr"
@@ -3919,6 +4228,10 @@ class MainActivity : AppCompatActivity() {
         styleEditText(etSpringboard)
         styleText(btnClearSpringboard, 15f, true, palette.textSecondary)
 
+        styleBox(tvHoldNavToast, palette.accent, false, 18f)
+        tvHoldNavToast.setTextColor(palette.accentText)
+        tvHoldNavToast.typeface = palette.typefaceBold
+
         styleBox(tvFastScrollPopup, palette.accent, false, 16f)
         tvFastScrollPopup.setTextColor(palette.accentText)
         tvFastScrollPopup.typeface = palette.typefaceBold
@@ -3988,7 +4301,7 @@ class MainActivity : AppCompatActivity() {
         settingHeaders.forEach { styleText(it, 11f, true, palette.accent) }
 
         val settingBtns = listOf(
-            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetImmersiveFullscreen,
+            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetDockOrder, btnSetHoldPageNav, btnSetImmersiveFullscreen,
             btnSetCustomAccent, btnSetCustomTextColor, btnSetCustomBgColor,
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
@@ -4039,7 +4352,7 @@ class MainActivity : AppCompatActivity() {
         renderCollections()
         if (activeTab == TAB_CONTACTS) renderContactsList()
         renderBooksTab()
-        if (activeTab == TAB_SPORTS) renderSportsTab()
+        if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
     }
 
     private fun applyBackgroundLayers() {

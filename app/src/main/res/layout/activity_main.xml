@@ -570,7 +570,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- ==================== PAGE 2: ACTUALITÉS & NOTES ==================== -->
+            <!-- ==================== PAGE 2: ACTUALITÉS, SPORT & NOTES ==================== -->
             <LinearLayout
                 android:id="@+id/pageCollections"
                 android:layout_width="match_parent"
@@ -581,15 +581,106 @@
                 android:paddingBottom="8dp"
                 android:visibility="gone">
 
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rvCollections"
+                <!-- Content Container: Actualités/Notes list OR Sport Live Scores -->
+                <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:clipToPadding="false"
-                    android:paddingBottom="6dp" />
+                    android:layout_weight="1">
 
-                <!-- Sub-tabs moved to bottom (Actualités first!) -->
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvCollections"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:clipToPadding="false"
+                        android:paddingBottom="6dp" />
+
+                    <!-- Sport Live Football Scores (Embedded next to Actualités!) -->
+                    <LinearLayout
+                        android:id="@+id/sportsContentContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvSportsHeader"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:letterSpacing="0.06"
+                                android:text="SCORES FOOT — LIGUE 1"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvSportsUpdated"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text=""
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvSportsEmpty"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:padding="24dp"
+                            android:text="Chargement des scores…"
+                            android:textSize="14sp"
+                            android:visibility="gone" />
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rvSports"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1"
+                            android:clipToPadding="false"
+                            android:paddingBottom="6dp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <HorizontalScrollView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:scrollbars="none">
+
+                                <LinearLayout
+                                    android:id="@+id/llSportLeagues"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal" />
+                            </HorizontalScrollView>
+
+                            <TextView
+                                android:id="@+id/btnRefreshSports"
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:layout_marginStart="6dp"
+                                android:gravity="center"
+                                android:paddingHorizontal="10dp"
+                                android:text="↻"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </FrameLayout>
+
+                <!-- Sub-tabs at bottom: Actualités | Sport | Notes -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -601,17 +692,27 @@
                         android:id="@+id/subNews"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:paddingHorizontal="12dp"
+                        android:layout_marginEnd="6dp"
+                        android:paddingHorizontal="11dp"
                         android:paddingVertical="7dp"
                         android:text="Actualités"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/subSport"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:paddingHorizontal="11dp"
+                        android:paddingVertical="7dp"
+                        android:text="Sport"
                         android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/subNotes"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:paddingHorizontal="12dp"
+                        android:paddingHorizontal="11dp"
                         android:paddingVertical="7dp"
                         android:text="Notes"
                         android:textSize="13sp" />
@@ -1075,94 +1176,6 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                 </LinearLayout>
             </FrameLayout>
 
-            <!-- ==================== PAGE 6: SPORTS (SCORES FOOT EN DIRECT) ==================== -->
-            <LinearLayout
-                android:id="@+id/pageSports"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:paddingHorizontal="14dp"
-                android:paddingTop="12dp"
-                android:paddingBottom="8dp"
-                android:visibility="gone">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/tvSportsHeader"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:letterSpacing="0.06"
-                        android:text="SCORES FOOT — LIGUE 1"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvSportsUpdated"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text=""
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tvSportsEmpty"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:padding="24dp"
-                    android:text="Chargement des scores…"
-                    android:textSize="14sp"
-                    android:visibility="gone" />
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rvSports"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:clipToPadding="false"
-                    android:paddingBottom="6dp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <HorizontalScrollView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:scrollbars="none">
-
-                        <LinearLayout
-                            android:id="@+id/llSportLeagues"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal" />
-                    </HorizontalScrollView>
-
-                    <TextView
-                        android:id="@+id/btnRefreshSports"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:layout_marginStart="6dp"
-                        android:gravity="center"
-                        android:paddingHorizontal="10dp"
-                        android:text="↻"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-
             <!-- ==================== PAGE 4: PARAMÈTRES ==================== -->
             <ScrollView
                 android:id="@+id/pageSettings"
@@ -1231,6 +1244,22 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
 
                     <TextView
                         android:id="@+id/btnSetDockStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnSetDockOrder"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnSetHoldPageNav"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
@@ -1789,37 +1818,6 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
             </FrameLayout>
 
             <FrameLayout
-                android:id="@+id/tabSports"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1">
-
-                <ImageView
-                    android:id="@+id/ivTabSports"
-                    android:layout_width="21dp"
-                    android:layout_height="21dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_dock_sport" />
-
-                <TextView
-                    android:id="@+id/tvTabSports"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:text="Foot"
-                    android:textSize="11.5sp"
-                    android:visibility="gone" />
-
-                <View
-                    android:id="@+id/indTabSports"
-                    android:layout_width="18dp"
-                    android:layout_height="2.5dp"
-                    android:layout_gravity="bottom|center_horizontal"
-                    android:layout_marginBottom="5dp"
-                    android:visibility="gone" />
-            </FrameLayout>
-
-            <FrameLayout
                 android:id="@+id/btnEInkSwitch"
                 android:layout_width="wrap_content"
                 android:layout_height="36dp"
@@ -1978,4 +1976,18 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                 android:columnCount="4" />
         </LinearLayout>
     </FrameLayout>
+
+    <!-- Floating Indicator Pill for Hold-to-Cycle Page Navigation -->
+    <TextView
+        android:id="@+id/tvHoldNavToast"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="12dp"
+        android:text="→ Contacts"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </FrameLayout>

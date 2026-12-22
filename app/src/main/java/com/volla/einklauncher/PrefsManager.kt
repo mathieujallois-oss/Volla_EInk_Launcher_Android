@@ -130,6 +130,8 @@ object PrefsManager {
     private const val KEY_TEXT_SIZE = "text_size_idx"
     private const val KEY_FLAT_UI = "flat_ui_borderless"
     private const val KEY_DOCK_USE_ICONS = "dock_use_icons"
+    private const val KEY_DOCK_ORDER = "dock_items_order"
+    private const val KEY_HOLD_PAGE_NAV = "hold_finger_page_nav"
     private const val KEY_IMMERSIVE_FULLSCREEN = "immersive_fullscreen"
     private const val KEY_RECENT_BUBBLES = "home_recent_bubbles"
     private const val KEY_HOME_FAV_DOCK = "home_fav_dock_apps"
@@ -211,6 +213,39 @@ object PrefsManager {
 
     fun isDockUseIcons(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_DOCK_USE_ICONS, true)
     fun setDockUseIcons(ctx: Context, useIcons: Boolean) = prefs(ctx).edit().putBoolean(KEY_DOCK_USE_ICONS, useIcons).apply()
+
+    val DEFAULT_DOCK_ORDER = listOf("home", "apps", "collections", "books", "eink", "settings")
+
+    fun dockItemLabel(key: String): String = when (key) {
+        "home" -> "Accueil"
+        "apps" -> "Applications"
+        "collections" -> "Actualités / Sport / Notes"
+        "books" -> "Livres (EPUB)"
+        "eink" -> "Mode E-Ink"
+        "settings" -> "Paramètres"
+        else -> key
+    }
+
+    fun getDockOrder(ctx: Context): List<String> {
+        val raw = prefs(ctx).getString(KEY_DOCK_ORDER, null) ?: return DEFAULT_DOCK_ORDER
+        val parsed = raw.split(",").map { it.trim() }.filter { it in DEFAULT_DOCK_ORDER }.distinct()
+        val result = parsed.toMutableList()
+        for (def in DEFAULT_DOCK_ORDER) {
+            if (def !in result) result.add(def)
+        }
+        return result
+    }
+
+    fun setDockOrder(ctx: Context, order: List<String>) {
+        val valid = order.filter { it in DEFAULT_DOCK_ORDER }.distinct().toMutableList()
+        for (def in DEFAULT_DOCK_ORDER) {
+            if (def !in valid) valid.add(def)
+        }
+        prefs(ctx).edit().putString(KEY_DOCK_ORDER, valid.joinToString(",")).apply()
+    }
+
+    fun isHoldPageNavEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_HOLD_PAGE_NAV, true)
+    fun setHoldPageNavEnabled(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_HOLD_PAGE_NAV, enabled).apply()
 
     fun isImmersiveFullscreen(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_IMMERSIVE_FULLSCREEN, true)
     fun setImmersiveFullscreen(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_IMMERSIVE_FULLSCREEN, enabled).apply()
