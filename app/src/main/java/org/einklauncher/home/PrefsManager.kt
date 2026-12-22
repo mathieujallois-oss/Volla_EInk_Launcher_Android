@@ -34,7 +34,7 @@ object PrefsManager {
         "Personnalisé",
         "Les Simpson (Springfield)",
         "Olympique de Marseille (OM)",
-        "Junji Ito (Encre & Spirale)",
+        "Encre & Spirale",
         "Hello Kitty (Kawaii)",
         "Stray Kids (K-Pop)",
         "Intelligent (Couleurs du fond d'écran)"

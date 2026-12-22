@@ -894,7 +894,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
                         android:letterSpacing="0.06"
-                        android:text="BIBLIOTHÈQUE EPUB &amp; AUDIO GOOGLE"
+                        android:text="BIBLIOTHÈQUE EPUB &amp; AUDIO"
                         android:textSize="11sp"
                         android:textStyle="bold" />
 
@@ -934,7 +934,7 @@
                         android:gravity="center"
                         android:padding="24dp"
                         android:text="Aucun livre EPUB importé.
-Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les lire (pages ou scroll, boutons volume) ou écouter avec la voix Google."
+Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les lire (pages ou scroll, boutons volume) ou écouter avec la synthèse vocale."
                         android:textSize="14sp"
                         android:visibility="gone" />
 
@@ -983,12 +983,11 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                             android:paddingVertical="7dp"
                             android:text="Jeux"
                             android:textSize="13sp" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp" android:paddingHorizontal="12dp" android:paddingVertical="7dp"
+                            android:tag="extra" android:onClick="openTarot" android:textSize="13sp" android:text="Tarot" />
                     </LinearLayout>
                 </LinearLayout>
-
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:padding="12dp" android:gravity="center" android:tag="extra"
-                    android:onClick="openTarot" android:text="✦ Tirage de tarot" />
 
                 <!-- Game Boy / GBC ROM Library -->
                 <LinearLayout
@@ -1100,12 +1099,11 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                             android:paddingVertical="7dp"
                             android:text="Jeux"
                             android:textSize="13sp" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp" android:paddingHorizontal="12dp" android:paddingVertical="7dp"
+                            android:tag="extra" android:onClick="openTarot" android:textSize="13sp" android:text="Tarot" />
                     </LinearLayout>
                 </LinearLayout>
-
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:padding="12dp" android:gravity="center" android:tag="extra"
-                    android:onClick="openTarot" android:text="✦ Tirage de tarot" />
 
                 <!-- Game Boy / GBC Fullscreen Emulator Player -->
                 <LinearLayout
@@ -2018,7 +2016,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="10dp"
                         android:letterSpacing="0.06"
-                        android:text="SYSTÈME, VOIX GOOGLE &amp; AUTORISATIONS"
+                        android:text="SYSTÈME, VOIX &amp; AUTORISATIONS"
                         android:textSize="11sp"
                         android:textStyle="bold" />
 
@@ -2064,7 +2062,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
                         android:padding="13dp"
-                        android:text="Réglages Synthèse vocale Google (TTS)"
+                        android:text="Réglages Synthèse vocale (TTS)"
                         android:textSize="14sp" />
 
                     <TextView

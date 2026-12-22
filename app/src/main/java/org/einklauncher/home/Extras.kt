@@ -15,26 +15,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.io.File
 
-object Tarot {
-    private val CARDS = listOf(
-        "Le Mat : départ, liberté", "Le Bateleur : début, habileté", "La Papesse : intuition, secret",
-        "L'Impératrice : créativité, élan", "L'Empereur : stabilité, autorité", "Le Pape : conseil, transmission",
-        "L'Amoureux : choix du cœur", "Le Chariot : victoire, mouvement", "La Justice : équilibre, décision",
-        "L'Hermite : recul, patience", "La Roue de Fortune : changement", "La Force : courage, maîtrise",
-        "Le Pendu : pause, autre regard", "L'Arcane sans nom : fin et renouveau", "Tempérance : mesure, apaisement",
-        "Le Diable : désirs, attaches", "La Maison Dieu : bouleversement", "L'Étoile : espoir, confiance",
-        "La Lune : doutes, rêves", "Le Soleil : joie, clarté", "Le Jugement : réveil, appel",
-        "Le Monde : accomplissement")
-
-    fun show(ctx: Context) {
-        val draw = CARDS.shuffled().take(3)
-        AlertDialog.Builder(ctx).setTitle("Tirage à trois cartes")
-            .setMessage("Passé\n${draw[0]}\n\nPrésent\n${draw[1]}\n\nAvenir\n${draw[2]}")
-            .setPositiveButton("Nouveau tirage") { _, _ -> show(ctx) }
-            .setNegativeButton("Fermer", null).show()
-    }
-}
-
 object RecentCards {
     fun show(ctx: Context, apps: List<AppItem>, open: (AppItem) -> Unit) {
         val d = ctx.resources.displayMetrics.density

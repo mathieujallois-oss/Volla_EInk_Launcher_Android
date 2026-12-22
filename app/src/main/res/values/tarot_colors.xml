@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink_void">#060608</color>
+    <color name="ink_surface">#0F0F13</color>
+    <color name="ink_card">#16161B</color>
+    <color name="ink_border">#2B2A30</color>
+    <color name="ink_border_bright">#59565E</color>
+    <color name="paper_ivory">#ECE6D8</color>
+    <color name="paper_dim">#B8B1A3</color>
+    <color name="paper_muted">#736E65</color>
+    <color name="crimson_ink">#9E262E</color>
+</resources>

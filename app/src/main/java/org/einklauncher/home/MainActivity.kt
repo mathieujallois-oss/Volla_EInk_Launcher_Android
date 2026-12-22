@@ -4151,7 +4151,7 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { emptyList() }
 
         if (voices.isEmpty()) {
-            Toast.makeText(this, "Aucune voix française détectée dans Google TTS", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Aucune voix française détectée dans le moteur vocal", Toast.LENGTH_SHORT).show()
             return
         }
         val labels = voices.mapIndexed { idx, v ->
@@ -4162,7 +4162,7 @@ class MainActivity : AppCompatActivity() {
         val curIdx = voices.indexOfFirst { it.name == curName }.coerceAtLeast(0)
 
         AlertDialog.Builder(this)
-            .setTitle("Voix Google Français")
+            .setTitle("Voix françaises")
             .setSingleChoiceItems(labels, curIdx) { d, which ->
                 val chosen = voices[which]
                 engine.voice = chosen
@@ -6075,7 +6075,8 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== THEME & BACKGROUND RENDERING ====================
 
-    fun openTarot(v: View) = Tarot.show(this)
+    fun openTarot(v: View) =
+        startActivity(Intent(this, org.einklauncher.home.tarot.MainActivity::class.java))
 
     private fun showRecentCards() =
         RecentCards.show(this, AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)) {
@@ -6143,7 +6144,7 @@ class MainActivity : AppCompatActivity() {
     private fun fitDockLabels() {
         fun walk(v: android.view.View) {
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            if (v is TextView && v.tag == "extra") v.setTextColor(palette.accent)
+            if (v is TextView && v.tag == "extra") { v.setTextColor(palette.textPrimary); styleBox(v, palette.surface, !palette.flatUi, 10f) }
             if (v is TextView && v.id != android.view.View.NO_ID &&
                 resources.getResourceEntryName(v.id).startsWith("tvTab")) {
                 v.maxLines = 1

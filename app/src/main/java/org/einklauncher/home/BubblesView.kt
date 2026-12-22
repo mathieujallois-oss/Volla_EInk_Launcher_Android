@@ -188,37 +188,46 @@ class BubblesView @JvmOverloads constructor(
     fun setTiltOffset(normX: Float, normY: Float) {
         if (activeTouchedNode != null) return
         val d = resources.displayMetrics.density
-        val views = bubbleNodes.map { it.view }
-        for (v in views) {
-            val m = motion.getOrPut(v) { FloatArray(2) }
-            m[0] = (m[0] + normX * 0.9f * d - v.translationX * 0.012f) * 0.91f
-            m[1] = (m[1] + normY * 0.9f * d - v.translationY * 0.012f) * 0.91f
-            val x = v.translationX + m[0]
-            val y = v.translationY + m[1]
-            val max = 44f * d
-            if (x < -max || x > max) m[0] = -m[0] * 0.6f
-            if (y < -max || y > max) m[1] = -m[1] * 0.6f
-            v.translationX = x.coerceIn(-max, max)
-            v.translationY = y.coerceIn(-max, max)
+        for (node in bubbleNodes) {
+            val v = node.view
+            // vitesse x, vitesse y, poids et freinage propres à chaque bulle
+            val m = motion.getOrPut(v) {
+                floatArrayOf(0f, 0f, 0.4f + Math.random().toFloat() * 1.2f, 0.86f + Math.random().toFloat() * 0.09f)
+            }
+            val drift = (Math.random().toFloat() - 0.5f) * 0.7f * d
+            m[0] = (m[0] + normX * m[2] * d + drift - v.translationX * 0.012f) * m[3]
+            m[1] = (m[1] + normY * m[2] * d - drift - v.translationY * 0.012f) * m[3]
+            v.translationX += m[0]
+            v.translationY += m[1]
         }
+        for (node in bubbleNodes) collide(node.view)
+    }
+
+    /** Écarte les bulles que celle-ci touche, puis leurs voisines de proche en proche. */
+    private fun collide(first: View) {
+        val queue = ArrayDeque<View>()
+        val done = HashSet<View>()
+        queue.add(first)
+        done.add(first)
         val a = IntArray(2)
         val b = IntArray(2)
-        for (i in views.indices) for (j in i + 1 until views.size) {
-            val p = views[i]
-            val q = views[j]
+        while (queue.isNotEmpty()) {
+            val p = queue.removeFirst()
             p.getLocationOnScreen(a)
-            q.getLocationOnScreen(b)
-            val dx = b[0] + q.width / 2f - a[0] - p.width / 2f
-            val dy = b[1] + q.height / 2f - a[1] - p.height / 2f
-            val dist = kotlin.math.hypot(dx, dy)
-            val overlap = (p.width + q.width) / 2f - dist
-            if (overlap > 0f && dist > 0f) {
-                val px = dx / dist * overlap / 2f
-                val py = dy / dist * overlap / 2f
-                p.translationX -= px
-                p.translationY -= py
-                q.translationX += px
-                q.translationY += py
+            for (node in bubbleNodes) {
+                val q = node.view
+                if (q in done) continue
+                q.getLocationOnScreen(b)
+                val dx = b[0] + q.width / 2f - a[0] - p.width / 2f
+                val dy = b[1] + q.height / 2f - a[1] - p.height / 2f
+                val dist = kotlin.math.hypot(dx, dy)
+                val overlap = (p.width + q.width) / 2f - dist
+                if (overlap > 0f && dist > 0f) {
+                    q.translationX += dx / dist * overlap
+                    q.translationY += dy / dist * overlap
+                    done.add(q)
+                    queue.add(q)
+                }
             }
         }
     }
@@ -423,7 +432,7 @@ class BubblesView @JvmOverloads constructor(
                         .scaleY(1.14f)
                         .setDuration(130)
                         .start()
-                    nudgeNeighborsAway(v, 5.5f * density)
+                    v.tag = floatArrayOf(v.translationX, v.translationY, 0f)
                     handler.postDelayed(longPressRunnable, 620L)
                     true
                 }
@@ -433,11 +442,12 @@ class BubblesView @JvmOverloads constructor(
                     if (hypot(dx.toDouble(), dy.toDouble()) > 10f * density) {
                         handler.removeCallbacks(longPressRunnable)
                     }
-                    if (!longPressed) {
-                        val clampedX = (dx * 0.38f).coerceIn(-maxDrag, maxDrag)
-                        val clampedY = (dy * 0.38f).coerceIn(-maxDrag, maxDrag)
-                        v.translationX = clampedX
-                        v.translationY = clampedY
+                    val start = v.tag as FloatArray
+                    if (hypot(dx.toDouble(), dy.toDouble()) > 10f * density) start[2] = 1f
+                    if (!longPressed && start[2] == 1f) {
+                        v.translationX = start[0] + dx
+                        v.translationY = start[1] + dy
+                        collide(v)
                     }
                     true
                 }
@@ -445,8 +455,12 @@ class BubblesView @JvmOverloads constructor(
                     handler.removeCallbacks(longPressRunnable)
                     parent?.requestDisallowInterceptTouchEvent(false)
                     val inside = isFingerInsideBubble(v, event.rawX, event.rawY, 26f * density)
-                    resetAllBubbles(animate = true)
-                    if (!longPressed && inside) {
+                    val dragged = (v.tag as FloatArray)[2] == 1f
+                    if (dragged) {
+                        activeTouchedNode = null
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(130).start()
+                    } else resetAllBubbles(animate = true)
+                    if (!longPressed && !dragged && inside) {
                         onClick(app)
                     }
                     true
