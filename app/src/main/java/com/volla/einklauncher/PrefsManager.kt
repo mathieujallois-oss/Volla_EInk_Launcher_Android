@@ -54,6 +54,18 @@ object PrefsManager {
         "Grille paginée (Pages)"
     )
 
+    const val BUBBLE_COLOR_MONO = 0
+    const val BUBBLE_COLOR_ACCENT = 1
+    const val BUBBLE_COLOR_CUSTOM = 2
+    const val BUBBLE_COLOR_APP = 3
+
+    val BUBBLE_COLOR_LABELS = arrayOf(
+        "Monochrome sobre",
+        "Teinte accent du thème",
+        "Couleur unie personnalisée",
+        "Couleurs d'origine des applis"
+    )
+
     val TEXT_SIZE_LABELS = arrayOf(
         "Compacte (90%)",
         "Normale (100%)",
@@ -78,6 +90,16 @@ object PrefsManager {
     private const val KEY_FLAT_UI = "flat_ui_borderless"
     private const val KEY_DOCK_USE_ICONS = "dock_use_icons"
     private const val KEY_IMMERSIVE_FULLSCREEN = "immersive_fullscreen"
+    private const val KEY_RECENT_BUBBLES = "home_recent_bubbles"
+    private const val KEY_BUBBLE_COLOR_MODE = "home_bubble_color_mode"
+    private const val KEY_BUBBLE_CUSTOM_COLOR = "home_bubble_custom_color"
+    private const val KEY_SPORT_LEAGUE = "sport_selected_league"
+    private const val KEY_READ_SEC_TOTAL = "read_sec_total"
+    private const val KEY_READ_SEC_TODAY = "read_sec_today"
+    private const val KEY_READ_TODAY_DATE = "read_today_date"
+    private const val KEY_READ_PAGES_TOTAL = "read_pages_total"
+    private const val KEY_READ_STREAK = "read_streak_days"
+    private const val KEY_READ_LAST_DAY = "read_last_day"
     private const val KEY_CUSTOM_ACCENT = "custom_accent_color"
     private const val KEY_CUSTOM_TEXT = "custom_text_color"
     private const val KEY_CUSTOM_BG = "custom_bg_color"
@@ -141,6 +163,83 @@ object PrefsManager {
 
     fun isImmersiveFullscreen(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_IMMERSIVE_FULLSCREEN, true)
     fun setImmersiveFullscreen(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_IMMERSIVE_FULLSCREEN, enabled).apply()
+
+    fun isHomeRecentBubbles(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_RECENT_BUBBLES, true)
+    fun setHomeRecentBubbles(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_RECENT_BUBBLES, enabled).apply()
+
+    fun getBubbleColorMode(ctx: Context): Int = prefs(ctx).getInt(KEY_BUBBLE_COLOR_MODE, BUBBLE_COLOR_MONO).coerceIn(0, BUBBLE_COLOR_LABELS.lastIndex)
+    fun setBubbleColorMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_BUBBLE_COLOR_MODE, mode.coerceIn(0, BUBBLE_COLOR_LABELS.lastIndex)).apply()
+
+    fun getBubbleCustomColor(ctx: Context): Int = prefs(ctx).getInt(KEY_BUBBLE_CUSTOM_COLOR, 0)
+    fun setBubbleCustomColor(ctx: Context, color: Int) = prefs(ctx).edit().putInt(KEY_BUBBLE_CUSTOM_COLOR, color).apply()
+
+    fun getSportLeague(ctx: Context): String = prefs(ctx).getString(KEY_SPORT_LEAGUE, "fra.1") ?: "fra.1"
+    fun setSportLeague(ctx: Context, code: String) = prefs(ctx).edit().putString(KEY_SPORT_LEAGUE, code).apply()
+
+    private fun todayKey(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    private fun yesterdayKey(): String {
+        val cal = java.util.Calendar.getInstance()
+        cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
+    }
+
+    fun addReadingSeconds(ctx: Context, deltaSec: Long) {
+        if (deltaSec <= 0L) return
+        val p = prefs(ctx)
+        val today = todayKey()
+        val storedDay = p.getString(KEY_READ_TODAY_DATE, "") ?: ""
+        val prevToday = if (storedDay == today) p.getLong(KEY_READ_SEC_TODAY, 0L) else 0L
+        val total = p.getLong(KEY_READ_SEC_TOTAL, 0L) + deltaSec
+
+        val lastDay = p.getString(KEY_READ_LAST_DAY, "") ?: ""
+        var streak = p.getInt(KEY_READ_STREAK, 0)
+        if (lastDay != today) {
+            streak = if (lastDay == yesterdayKey()) streak + 1 else 1
+        }
+
+        p.edit()
+            .putLong(KEY_READ_SEC_TOTAL, total)
+            .putLong(KEY_READ_SEC_TODAY, prevToday + deltaSec)
+            .putString(KEY_READ_TODAY_DATE, today)
+            .putString(KEY_READ_LAST_DAY, today)
+            .putInt(KEY_READ_STREAK, streak)
+            .apply()
+    }
+
+    fun incrementReadingPages(ctx: Context) {
+        val p = prefs(ctx)
+        val today = todayKey()
+        val lastDay = p.getString(KEY_READ_LAST_DAY, "") ?: ""
+        var streak = p.getInt(KEY_READ_STREAK, 0)
+        if (lastDay != today) {
+            streak = if (lastDay == yesterdayKey()) streak + 1 else 1
+        }
+        p.edit()
+            .putInt(KEY_READ_PAGES_TOTAL, p.getInt(KEY_READ_PAGES_TOTAL, 0) + 1)
+            .putString(KEY_READ_LAST_DAY, today)
+            .putInt(KEY_READ_STREAK, streak)
+            .apply()
+    }
+
+    fun getReadingTotalSeconds(ctx: Context): Long = prefs(ctx).getLong(KEY_READ_SEC_TOTAL, 0L)
+    fun getReadingTodaySeconds(ctx: Context): Long {
+        val p = prefs(ctx)
+        return if (p.getString(KEY_READ_TODAY_DATE, "") == todayKey()) p.getLong(KEY_READ_SEC_TODAY, 0L) else 0L
+    }
+    fun getReadingPagesTotal(ctx: Context): Int = prefs(ctx).getInt(KEY_READ_PAGES_TOTAL, 0)
+    fun getReadingStreak(ctx: Context): Int = prefs(ctx).getInt(KEY_READ_STREAK, 0)
+
+    fun resetReadingStats(ctx: Context) {
+        prefs(ctx).edit()
+            .remove(KEY_READ_SEC_TOTAL)
+            .remove(KEY_READ_SEC_TODAY)
+            .remove(KEY_READ_TODAY_DATE)
+            .remove(KEY_READ_PAGES_TOTAL)
+            .remove(KEY_READ_STREAK)
+            .remove(KEY_READ_LAST_DAY)
+            .apply()
+    }
 
     fun getCustomAccentColor(ctx: Context): Int = prefs(ctx).getInt(KEY_CUSTOM_ACCENT, 0)
     fun setCustomAccentColor(ctx: Context, color: Int) = prefs(ctx).edit().putInt(KEY_CUSTOM_ACCENT, color).apply()

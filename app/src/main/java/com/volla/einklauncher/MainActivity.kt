@@ -4,7 +4,9 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.IntentFilter
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -17,6 +19,7 @@ import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -52,6 +55,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.widget.ImageViewCompat
 import androidx.core.view.ViewCompat
@@ -80,6 +84,7 @@ class MainActivity : AppCompatActivity() {
         private const val TAB_BOOKS = 3
         private const val TAB_SETTINGS = 4
         private const val TAB_CONTACTS = 5
+        private const val TAB_SPORTS = 6
 
         private const val APP_FILTER_ALL = 0
         private const val APP_FILTER_FREQ = 1
@@ -103,7 +108,7 @@ class MainActivity : AppCompatActivity() {
     private var activeTab = TAB_SPRINGBOARD
     private var previousTabBeforeContacts = TAB_SPRINGBOARD
     private var activeAppFilterMode = APP_FILTER_ALL
-    private var activeCollSub = COLL_NOTES
+    private var activeCollSub = COLL_NEWS
 
     // Data
     private var allApps: List<AppItem> = emptyList()
@@ -113,6 +118,12 @@ class MainActivity : AppCompatActivity() {
     private var books: MutableList<EpubBookMeta> = mutableListOf()
     private var weatherSnapshot: WeatherSnapshot? = null
     private var quoteDayOffset = 0
+    private var batteryPct = -1
+    private var batteryCharging = false
+    private var readingSessionStartMs = 0L
+    private var sportMatches: List<SportMatch> = emptyList()
+    private var sportsLoading = false
+    private var lastSportsFetchMs = 0L
 
     // EPUB & TTS State
     private var openBookMeta: EpubBookMeta? = null
@@ -133,6 +144,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var contactsAdapter: CollectionAdapter
     private lateinit var bookLibraryAdapter: CollectionAdapter
     private lateinit var epubParagraphAdapter: EpubParagraphAdapter
+    private lateinit var sportMatchAdapter: SportMatchAdapter
 
     private lateinit var appsLinearLM: LinearLayoutManager
     private lateinit var contactsLM: LinearLayoutManager
@@ -156,10 +168,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pageBooks: View
     private lateinit var pageSettings: ScrollView
     private lateinit var pageContacts: View
+    private lateinit var pageSports: View
 
     // Springboard Views
     private lateinit var tvClock: TextView
     private lateinit var tvDate: TextView
+    private lateinit var tvBatteryHome: TextView
     private lateinit var weatherBox: View
     private lateinit var tvWeatherIcon: TextView
     private lateinit var tvWeatherTemp: TextView
@@ -178,6 +192,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvHoroscopePreview: TextView
     private lateinit var tvSpringboardSection: TextView
     private lateinit var rvSpringboard: RecyclerView
+    private lateinit var scrollWatchBubbles: ScrollView
+    private lateinit var watchBubblesView: AppleWatchBubblesView
     private lateinit var springboardBox: View
     private lateinit var etSpringboard: EditText
     private lateinit var btnClearSpringboard: TextView
@@ -190,6 +206,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnAppLayoutToggle: TextView
     private lateinit var btnAppAlphaJump: TextView
     private lateinit var rvApps: RecyclerView
+    private lateinit var fastScrollApps: FastScrollAlphabetView
+    private lateinit var tvFastScrollPopup: TextView
     private lateinit var appsPagedContainer: View
     private lateinit var vpAppsPages: ViewPager2
     private lateinit var tvAppsPageIndicator: TextView
@@ -218,12 +236,16 @@ class MainActivity : AppCompatActivity() {
     // Books Views
     private lateinit var bookLibraryContainer: View
     private lateinit var tvBooksHeader: TextView
+    private lateinit var readingStatsCard: View
+    private lateinit var tvReadingStatsTitle: TextView
+    private lateinit var tvReadingStatsBody: TextView
     private lateinit var tvBooksEmpty: TextView
     private lateinit var rvBookLibrary: RecyclerView
     private lateinit var btnImportEpub: TextView
     private lateinit var bookReaderContainer: View
     private lateinit var btnBackToLibrary: TextView
     private lateinit var tvReaderTitle: TextView
+    private lateinit var tvReaderClock: TextView
     private lateinit var btnReaderModeToggle: TextView
     private lateinit var btnReaderChapters: TextView
     private lateinit var readerDivider: View
@@ -268,6 +290,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetSecondDotApps: TextView
     private lateinit var btnSetMusicShortcut: TextView
     private lateinit var btnSetMusicApp: TextView
+    private lateinit var btnSetRecentBubbles: TextView
+    private lateinit var btnSetBubbleColor: TextView
+
+    private lateinit var tvSportsHeader: TextView
+    private lateinit var tvSportsUpdated: TextView
+    private lateinit var tvSportsEmpty: TextView
+    private lateinit var rvSports: RecyclerView
+    private lateinit var llSportLeagues: LinearLayout
+    private lateinit var btnRefreshSports: TextView
     private lateinit var tvSetReadingHeader: TextView
     private lateinit var btnSetEpubMode: TextView
     private lateinit var btnSetEpubVolumeKeys: TextView
@@ -303,6 +334,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ivTabBooks: ImageView
     private lateinit var tvTabBooks: TextView
     private lateinit var indTabBooks: View
+    private lateinit var tabSports: FrameLayout
+    private lateinit var ivTabSports: ImageView
+    private lateinit var tvTabSports: TextView
+    private lateinit var indTabSports: View
     private lateinit var btnEInkSwitch: FrameLayout
     private lateinit var ivEInkSwitch: ImageView
     private lateinit var tvEInkSwitch: TextView
@@ -336,9 +371,28 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) importWallpaperFromUri(uri)
     }
 
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent == null) return
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            if (level >= 0 && scale > 0) {
+                batteryPct = (level * 100) / scale
+                batteryCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL
+                updateBatteryDisplay()
+            }
+        }
+    }
+
     private val clockRunnable = object : Runnable {
         override fun run() {
             updateClock()
+            flushReadingSessionDelta()
+            if (activeTab == TAB_SPORTS && System.currentTimeMillis() - lastSportsFetchMs >= 60_000L) {
+                refreshSportsAsync(notifyUser = false)
+            }
             mainHandler.postDelayed(this, 15_000L)
         }
     }
@@ -356,6 +410,7 @@ class MainActivity : AppCompatActivity() {
         setupCollections()
         setupContactsPage()
         setupBooksAndTts()
+        setupSports()
         setupSettings()
         setupAlphabetOverlay()
         setupBackHandler()
@@ -369,6 +424,17 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         enableImmersiveFullscreen()
+        try {
+            ContextCompat.registerReceiver(
+                this,
+                batteryReceiver,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        } catch (_: Exception) {}
+        if (openBookMeta != null && activeTab == TAB_BOOKS) {
+            readingSessionStartMs = System.currentTimeMillis()
+        }
         updateClock()
         mainHandler.removeCallbacks(clockRunnable)
         mainHandler.post(clockRunnable)
@@ -380,6 +446,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        flushReadingSessionDelta()
+        readingSessionStartMs = 0L
+        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
         mainHandler.removeCallbacks(clockRunnable)
         matrixRainView.setActive(false)
         saveOpenBookProgress()
@@ -487,9 +556,11 @@ class MainActivity : AppCompatActivity() {
         pageBooks = findViewById(R.id.pageBooks)
         pageSettings = findViewById(R.id.pageSettings)
         pageContacts = findViewById(R.id.pageContacts)
+        pageSports = findViewById(R.id.pageSports)
 
         tvClock = findViewById(R.id.tvClock)
         tvDate = findViewById(R.id.tvDate)
+        tvBatteryHome = findViewById(R.id.tvBatteryHome)
         weatherBox = findViewById(R.id.weatherBox)
         tvWeatherIcon = findViewById(R.id.tvWeatherIcon)
         tvWeatherTemp = findViewById(R.id.tvWeatherTemp)
@@ -511,6 +582,8 @@ class MainActivity : AppCompatActivity() {
 
         tvSpringboardSection = findViewById(R.id.tvSpringboardSection)
         rvSpringboard = findViewById(R.id.rvSpringboard)
+        scrollWatchBubbles = findViewById(R.id.scrollWatchBubbles)
+        watchBubblesView = findViewById(R.id.watchBubblesView)
         springboardBox = findViewById(R.id.springboardBox)
         etSpringboard = findViewById(R.id.etSpringboard)
         btnClearSpringboard = findViewById(R.id.btnClearSpringboard)
@@ -522,6 +595,8 @@ class MainActivity : AppCompatActivity() {
         btnAppLayoutToggle = findViewById(R.id.btnAppLayoutToggle)
         btnAppAlphaJump = findViewById(R.id.btnAppAlphaJump)
         rvApps = findViewById(R.id.rvApps)
+        fastScrollApps = findViewById(R.id.fastScrollApps)
+        tvFastScrollPopup = findViewById(R.id.tvFastScrollPopup)
         appsPagedContainer = findViewById(R.id.appsPagedContainer)
         vpAppsPages = findViewById(R.id.vpAppsPages)
         tvAppsPageIndicator = findViewById(R.id.tvAppsPageIndicator)
@@ -547,12 +622,16 @@ class MainActivity : AppCompatActivity() {
 
         bookLibraryContainer = findViewById(R.id.bookLibraryContainer)
         tvBooksHeader = findViewById(R.id.tvBooksHeader)
+        readingStatsCard = findViewById(R.id.readingStatsCard)
+        tvReadingStatsTitle = findViewById(R.id.tvReadingStatsTitle)
+        tvReadingStatsBody = findViewById(R.id.tvReadingStatsBody)
         tvBooksEmpty = findViewById(R.id.tvBooksEmpty)
         rvBookLibrary = findViewById(R.id.rvBookLibrary)
         btnImportEpub = findViewById(R.id.btnImportEpub)
         bookReaderContainer = findViewById(R.id.bookReaderContainer)
         btnBackToLibrary = findViewById(R.id.btnBackToLibrary)
         tvReaderTitle = findViewById(R.id.tvReaderTitle)
+        tvReaderClock = findViewById(R.id.tvReaderClock)
         btnReaderModeToggle = findViewById(R.id.btnReaderModeToggle)
         btnReaderChapters = findViewById(R.id.btnReaderChapters)
         readerDivider = findViewById(R.id.readerDivider)
@@ -596,6 +675,15 @@ class MainActivity : AppCompatActivity() {
         btnSetSecondDotApps = findViewById(R.id.btnSetSecondDotApps)
         btnSetMusicShortcut = findViewById(R.id.btnSetMusicShortcut)
         btnSetMusicApp = findViewById(R.id.btnSetMusicApp)
+        btnSetRecentBubbles = findViewById(R.id.btnSetRecentBubbles)
+        btnSetBubbleColor = findViewById(R.id.btnSetBubbleColor)
+
+        tvSportsHeader = findViewById(R.id.tvSportsHeader)
+        tvSportsUpdated = findViewById(R.id.tvSportsUpdated)
+        tvSportsEmpty = findViewById(R.id.tvSportsEmpty)
+        rvSports = findViewById(R.id.rvSports)
+        llSportLeagues = findViewById(R.id.llSportLeagues)
+        btnRefreshSports = findViewById(R.id.btnRefreshSports)
         tvSetReadingHeader = findViewById(R.id.tvSetReadingHeader)
         btnSetEpubMode = findViewById(R.id.btnSetEpubMode)
         btnSetEpubVolumeKeys = findViewById(R.id.btnSetEpubVolumeKeys)
@@ -630,6 +718,10 @@ class MainActivity : AppCompatActivity() {
         ivTabBooks = findViewById(R.id.ivTabBooks)
         tvTabBooks = findViewById(R.id.tvTabBooks)
         indTabBooks = findViewById(R.id.indTabBooks)
+        tabSports = findViewById(R.id.tabSports)
+        ivTabSports = findViewById(R.id.ivTabSports)
+        tvTabSports = findViewById(R.id.tvTabSports)
+        indTabSports = findViewById(R.id.indTabSports)
         btnEInkSwitch = findViewById(R.id.btnEInkSwitch)
         ivEInkSwitch = findViewById(R.id.ivEInkSwitch)
         tvEInkSwitch = findViewById(R.id.tvEInkSwitch)
@@ -671,6 +763,7 @@ class MainActivity : AppCompatActivity() {
                 renderCollections()
                 if (activeTab == TAB_CONTACTS) renderContactsList()
                 renderBooksTab()
+        if (activeTab == TAB_SPORTS) renderSportsTab()
                 updateMusicShortcutLabel()
             }
         }
@@ -689,6 +782,7 @@ class MainActivity : AppCompatActivity() {
         tabApps.setOnClickListener { showTab(TAB_APPS) }
         tabCollections.setOnClickListener { showTab(TAB_COLLECTIONS) }
         tabBooks.setOnClickListener { showTab(TAB_BOOKS) }
+        tabSports.setOnClickListener { showTab(TAB_SPORTS) }
         tabSettings.setOnClickListener { showTab(TAB_SETTINGS) }
 
         btnEInkSwitch.setOnClickListener {
@@ -759,9 +853,9 @@ class MainActivity : AppCompatActivity() {
 
         bottomDockBar.removeAllViews()
         val ordered = if (redOnLeft) {
-            listOf(btnRedDot, tabSpringboard, tabApps, tabCollections, tabBooks, btnEInkSwitch, tabSettings, btnSecondDot)
+            listOf(btnRedDot, tabSpringboard, tabApps, tabCollections, tabBooks, tabSports, btnEInkSwitch, tabSettings, btnSecondDot)
         } else {
-            listOf(btnSecondDot, tabSpringboard, tabApps, tabCollections, tabBooks, btnEInkSwitch, tabSettings, btnRedDot)
+            listOf(btnSecondDot, tabSpringboard, tabApps, tabCollections, tabBooks, tabSports, btnEInkSwitch, tabSettings, btnRedDot)
         }
         ordered.forEach { bottomDockBar.addView(it) }
     }
@@ -780,6 +874,14 @@ class MainActivity : AppCompatActivity() {
         pageBooks.visibility = if (tab == TAB_BOOKS) View.VISIBLE else View.GONE
         pageSettings.visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
         pageContacts.visibility = if (tab == TAB_CONTACTS) View.VISIBLE else View.GONE
+        pageSports.visibility = if (tab == TAB_SPORTS) View.VISIBLE else View.GONE
+
+        if (tab != TAB_BOOKS) {
+            flushReadingSessionDelta()
+            readingSessionStartMs = 0L
+        } else if (openBookMeta != null && readingSessionStartMs == 0L) {
+            readingSessionStartMs = System.currentTimeMillis()
+        }
 
         when (tab) {
             TAB_SPRINGBOARD -> renderSpringboard()
@@ -789,6 +891,12 @@ class MainActivity : AppCompatActivity() {
                 if (activeCollSub == COLL_NEWS && rssArticles.isEmpty()) refreshRssFeeds()
             }
             TAB_BOOKS -> renderBooksTab()
+            TAB_SPORTS -> {
+                renderSportsTab()
+                if (sportMatches.isEmpty() || System.currentTimeMillis() - lastSportsFetchMs > 90_000L) {
+                    refreshSportsAsync(notifyUser = false)
+                }
+            }
             TAB_SETTINGS -> renderSettingsTexts()
             TAB_CONTACTS -> openContactsListInternal()
         }
@@ -802,6 +910,7 @@ class MainActivity : AppCompatActivity() {
             Triple(TAB_APPS, ivTabApps, tvTabApps to indTabApps),
             Triple(TAB_COLLECTIONS, ivTabCollections, tvTabCollections to indTabCollections),
             Triple(TAB_BOOKS, ivTabBooks, tvTabBooks to indTabBooks),
+            Triple(TAB_SPORTS, ivTabSports, tvTabSports to indTabSports),
             Triple(TAB_SETTINGS, ivTabSettings, tvTabSettings to indTabSettings)
         )
         for ((idx, iv, pair) in dockTabs) {
@@ -911,9 +1020,24 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateClock() {
         val now = Date()
-        tvClock.text = SimpleDateFormat("HH:mm", Locale.FRANCE).format(now)
+        val timeStr = SimpleDateFormat("HH:mm", Locale.FRANCE).format(now)
+        tvClock.text = timeStr
         val rawDate = SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(now)
         tvDate.text = rawDate.replaceFirstChar { it.uppercase(Locale.FRANCE) }
+        updateBatteryDisplay(timeStr)
+    }
+
+    private fun updateBatteryDisplay(timeOverride: String? = null) {
+        val timeStr = timeOverride ?: SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
+        if (batteryPct >= 0) {
+            val bolt = if (batteryCharging) "⚡" else ""
+            tvBatteryHome.text = "· $bolt$batteryPct%"
+            tvBatteryHome.visibility = View.VISIBLE
+            tvReaderClock.text = "$timeStr · $bolt$batteryPct%"
+        } else {
+            tvBatteryHome.visibility = View.GONE
+            tvReaderClock.text = timeStr
+        }
     }
 
     private fun updateMusicShortcutLabel() {
@@ -1126,10 +1250,29 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderSpringboard() {
         val query = etSpringboard.text.toString()
-        val actions = buildSpringboardActions(query)
         dailyWisdomCard.visibility = if (PrefsManager.isShowWisdom(this) && query.isBlank()) View.VISIBLE else View.GONE
         tvSpringboardSection.text = if (query.isBlank()) "DERNIÈRES APPLICATIONS OUVERTES" else "ACTIONS INTELLIGENTES"
-        springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
+
+        val useBubbles = query.isBlank() && PrefsManager.isHomeRecentBubbles(this)
+        if (useBubbles) {
+            rvSpringboard.visibility = View.GONE
+            scrollWatchBubbles.visibility = View.VISIBLE
+            val recentApps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)
+            watchBubblesView.render(
+                apps = recentApps,
+                palette = palette,
+                showIcons = PrefsManager.isShowAppIcons(this),
+                colorMode = PrefsManager.getBubbleColorMode(this),
+                customBubbleColor = PrefsManager.getBubbleCustomColor(this),
+                onClick = { app -> AppRepository.launchApp(this, app) },
+                onLongClick = { app -> showAppLongPressMenu(app) }
+            )
+        } else {
+            scrollWatchBubbles.visibility = View.GONE
+            rvSpringboard.visibility = View.VISIBLE
+            val actions = buildSpringboardActions(query)
+            springboardAdapter.update(actions, palette, PrefsManager.isShowAppIcons(this))
+        }
     }
 
     private fun buildSpringboardActions(rawInput: String): List<SpringboardAction> {
@@ -1266,6 +1409,19 @@ class MainActivity : AppCompatActivity() {
 
         btnAppAlphaJump.setOnClickListener { openAppsAlphabetJump() }
 
+        fastScrollApps.onLetterSelected = { letter ->
+            vibrateSoft()
+            jumpAppsToLetter(letter)
+        }
+        fastScrollApps.onScrubStateChanged = { scrubbing, letter ->
+            if (scrubbing && letter != null) {
+                tvFastScrollPopup.text = letter
+                tvFastScrollPopup.visibility = View.VISIBLE
+            } else {
+                tvFastScrollPopup.visibility = View.GONE
+            }
+        }
+
         etAppFilter.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -1323,7 +1479,16 @@ class MainActivity : AppCompatActivity() {
             if (rvApps.layoutManager !is GridLayoutManager || (rvApps.layoutManager as GridLayoutManager).spanCount != cols) {
                 rvApps.layoutManager = GridLayoutManager(this, cols)
             }
-            val gridRows = filtered.map { AppListRow.AppEntry(it) }
+            val gridRows = mutableListOf<AppListRow>()
+            var lastLetter = ""
+            filtered.forEachIndexed { idx, app ->
+                val l = AlphabetHelper.bucketLetter(app.label)
+                if (l != lastLetter) {
+                    lastLetter = l
+                    appHeaderPositions[l] = idx
+                }
+                gridRows.add(AppListRow.AppEntry(app))
+            }
             appListAdapter.update(gridRows, palette, pinnedRed, pinnedSecond, showIcons, true)
         } else {
             rvApps.visibility = View.VISIBLE
@@ -1350,6 +1515,13 @@ class MainActivity : AppCompatActivity() {
             }
             appListAdapter.update(listRows, palette, pinnedRed, pinnedSecond, showIcons, false)
         }
+        val availableForRail = if (layoutMode == PrefsManager.APP_LAYOUT_GRID_PAGED) {
+            filtered.map { AlphabetHelper.bucketLetter(it.label) }.toSet()
+        } else {
+            appHeaderPositions.keys
+        }
+        fastScrollApps.visibility = if (activeAppFilterMode == APP_FILTER_FREQ) View.GONE else View.VISIBLE
+        fastScrollApps.applyStyle(palette, availableForRail)
     }
 
     private fun updateAppsPageIndicator(currentPage: Int, totalPages: Int) {
@@ -1426,8 +1598,41 @@ class MainActivity : AppCompatActivity() {
 
     private fun openAppsAlphabetJump() {
         showAlphabetJumpGrid("APPLICATIONS — ALLER À LA LETTRE", appHeaderPositions.keys) { letter ->
-            val pos = appHeaderPositions[letter] ?: return@showAlphabetJumpGrid
-            appsLinearLM.scrollToPositionWithOffset(pos, 0)
+            jumpAppsToLetter(letter)
+        }
+    }
+
+    private fun jumpAppsToLetter(letter: String) {
+        val layoutMode = PrefsManager.getAppLayoutMode(this)
+        if (layoutMode == PrefsManager.APP_LAYOUT_GRID_PAGED) {
+            val query = AlphabetHelper.normalizeForSearch(etAppFilter.text.toString())
+            val vis = visibleApps().let { list ->
+                when (activeAppFilterMode) {
+                    APP_FILTER_PERSONAL -> list.filter { !it.isWorkProfile }
+                    APP_FILTER_WORK -> list.filter { it.isWorkProfile }
+                    else -> list
+                }
+            }.let { list ->
+                if (query.isEmpty()) list else list.filter { AlphabetHelper.normalizeForSearch(it.label).contains(query) }
+            }
+            val idx = vis.indexOfFirst { AlphabetHelper.bucketLetter(it.label) >= letter }
+            if (idx >= 0) {
+                val perPage = (PrefsManager.getAppGridCols(this) * PrefsManager.getAppGridRows(this)).coerceAtLeast(1)
+                vpAppsPages.setCurrentItem(idx / perPage, false)
+            }
+            return
+        }
+
+        val targetPos = appHeaderPositions[letter]
+            ?: appHeaderPositions.entries.firstOrNull { it.key >= letter }?.value
+            ?: appHeaderPositions.values.lastOrNull()
+        if (targetPos != null) {
+            val lm = rvApps.layoutManager
+            if (lm is LinearLayoutManager) {
+                lm.scrollToPositionWithOffset(targetPos, 0)
+            } else {
+                rvApps.scrollToPosition(targetPos)
+            }
         }
     }
 
@@ -1744,6 +1949,47 @@ class MainActivity : AppCompatActivity() {
         btnTtsVoice.setOnClickListener {
             ensureTtsInitialized { showVoicePickerDialog() }
         }
+        readingStatsCard.setOnLongClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Réinitialiser les statistiques de lecture ?")
+                .setMessage("Le temps lu, les pages tournées et la série seront remis à zéro.")
+                .setPositiveButton("Réinitialiser") { _, _ ->
+                    PrefsManager.resetReadingStats(this)
+                    renderReadingStatsCard()
+                    Toast.makeText(this, "Statistiques réinitialisées", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Annuler", null)
+                .show()
+            true
+        }
+    }
+
+    private fun flushReadingSessionDelta() {
+        if (readingSessionStartMs > 0L && openBookMeta != null && (activeTab == TAB_BOOKS || ttsPlaying)) {
+            val now = System.currentTimeMillis()
+            val elapsedSec = (now - readingSessionStartMs) / 1000L
+            if (elapsedSec in 1L..3600L) {
+                PrefsManager.addReadingSeconds(this, elapsedSec)
+            }
+            readingSessionStartMs = now
+        }
+    }
+
+    private fun formatDurationFr(totalSec: Long): String {
+        val mins = (totalSec / 60L).toInt()
+        return when {
+            mins < 60 -> "$mins min"
+            else -> "${mins / 60}h ${String.format(Locale.FRANCE, "%02d", mins % 60)}"
+        }
+    }
+
+    private fun renderReadingStatsCard() {
+        val todayStr = formatDurationFr(PrefsManager.getReadingTodaySeconds(this))
+        val totalStr = formatDurationFr(PrefsManager.getReadingTotalSeconds(this))
+        val pages = PrefsManager.getReadingPagesTotal(this)
+        val streak = PrefsManager.getReadingStreak(this)
+        val bookCount = books.size
+        tvReadingStatsBody.text = "Aujourd'hui : $todayStr · Total : $totalStr\n$pages pages lues · Série : $streak j · $bookCount livre(s)"
     }
 
     private fun epubStorageDir(): File {
@@ -1778,6 +2024,7 @@ class MainActivity : AppCompatActivity() {
                     books.add(0, meta)
                     PrefsManager.saveBooks(this, books)
                     renderBooksTab()
+        if (activeTab == TAB_SPORTS) renderSportsTab()
                     openBookInReader(meta, parsed)
                 }
             } catch (e: Exception) {
@@ -1802,12 +2049,14 @@ class MainActivity : AppCompatActivity() {
         bookReaderContainer.visibility = if (isOpen) View.VISIBLE else View.GONE
 
         if (!isOpen) {
+            renderReadingStatsCard()
             tvBooksEmpty.visibility = if (books.isEmpty()) View.VISIBLE else View.GONE
             rvBookLibrary.visibility = if (books.isEmpty()) View.GONE else View.VISIBLE
             val rows = books.map { b ->
                 val subParts = mutableListOf<String>()
                 if (b.author.isNotBlank()) subParts.add(b.author)
-                subParts.add("Chap. ${b.lastChapter + 1}/${b.chapterCount}")
+                val pct = if (b.chapterCount > 0) (((b.lastChapter + 1) * 100) / b.chapterCount).coerceIn(0, 100) else 0
+                subParts.add("Chap. ${b.lastChapter + 1}/${b.chapterCount} ($pct%)")
                 CollectionListRow.Item(
                     title = b.title,
                     subtitle = subParts.joinToString(" · "),
@@ -1845,18 +2094,23 @@ class MainActivity : AppCompatActivity() {
         openBookParsed = parsed
         currentChapterIdx = meta.lastChapter.coerceIn(0, (parsed.chapters.size - 1).coerceAtLeast(0))
         currentParagraphIdx = meta.lastParagraph.coerceAtLeast(0)
+        readingSessionStartMs = System.currentTimeMillis()
         bookLibraryContainer.visibility = View.GONE
         bookReaderContainer.visibility = View.VISIBLE
+        updateBatteryDisplay()
         renderReaderChapter()
     }
 
     private fun closeBookReader() {
+        flushReadingSessionDelta()
+        readingSessionStartMs = 0L
         stopTtsPlayback()
         saveOpenBookProgress()
         openBookMeta = null
         openBookParsed = null
         currentPages = emptyList()
         renderBooksTab()
+        if (activeTab == TAB_SPORTS) renderSportsTab()
     }
 
     private fun deleteBook(meta: EpubBookMeta) {
@@ -1868,6 +2122,7 @@ class MainActivity : AppCompatActivity() {
                 books.removeAll { it.id == meta.id }
                 PrefsManager.saveBooks(this, books)
                 renderBooksTab()
+        if (activeTab == TAB_SPORTS) renderSportsTab()
             }
             .setNegativeButton("Annuler", null)
             .show()
@@ -1957,10 +2212,12 @@ class MainActivity : AppCompatActivity() {
         val paged = PrefsManager.isEpubPageMode(this)
         if (paged) {
             if (currentPageIdx < currentPages.lastIndex) {
+                PrefsManager.incrementReadingPages(this)
                 currentPageIdx++
                 currentParagraphIdx = currentPages[currentPageIdx].firstParagraphIndex
                 renderCurrentPageSlice()
             } else if (currentChapterIdx < parsed.chapters.lastIndex) {
+                PrefsManager.incrementReadingPages(this)
                 currentChapterIdx++
                 currentParagraphIdx = 0
                 renderReaderChapter()
@@ -1972,6 +2229,7 @@ class MainActivity : AppCompatActivity() {
             if (rvReaderParagraphs.canScrollVertically(1)) {
                 rvReaderParagraphs.scrollBy(0, (rvReaderParagraphs.height * 0.82f).toInt().coerceAtLeast(200))
             } else if (currentChapterIdx < parsed.chapters.lastIndex) {
+                PrefsManager.incrementReadingPages(this)
                 currentChapterIdx++
                 currentParagraphIdx = 0
                 renderReaderChapter()
@@ -2170,6 +2428,93 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    // ==================== SPORTS TAB (LIVE FOOTBALL SCORES) ====================
+
+    private fun setupSports() {
+        sportMatchAdapter = SportMatchAdapter(palette) { match ->
+            if (match.link.isNotBlank()) {
+                openUrl(match.link)
+            }
+        }
+        rvSports.layoutManager = LinearLayoutManager(this)
+        rvSports.adapter = sportMatchAdapter
+
+        btnRefreshSports.setOnClickListener {
+            vibrateSoft()
+            refreshSportsAsync(notifyUser = true)
+        }
+        renderSportLeagueChips()
+    }
+
+    private fun renderSportLeagueChips() {
+        llSportLeagues.removeAllViews()
+        val selectedCode = PrefsManager.getSportLeague(this)
+        for (lg in SportsRepository.LEAGUES) {
+            val active = lg.code == selectedCode
+            val chip = TextView(this).apply {
+                text = lg.label
+                typeface = if (active) palette.typefaceBold else palette.typeface
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * palette.fontScale.coerceAtMost(1.15f))
+                setTextColor(if (active) palette.accentText else palette.textPrimary)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(6) }
+                styleBox(this, if (active) palette.accent else palette.surface, !active && !palette.flatUi, 14f)
+                setOnClickListener {
+                    vibrateSoft()
+                    PrefsManager.setSportLeague(this@MainActivity, lg.code)
+                    renderSportLeagueChips()
+                    refreshSportsAsync(notifyUser = false)
+                }
+            }
+            llSportLeagues.addView(chip)
+        }
+    }
+
+    private fun renderSportsTab() {
+        val code = PrefsManager.getSportLeague(this)
+        val lgName = SportsRepository.LEAGUES.firstOrNull { it.code == code }?.label ?: "Football"
+        tvSportsHeader.text = "SCORES FOOT — ${lgName.uppercase(Locale.FRANCE)}"
+        renderSportLeagueChips()
+
+        if (sportsLoading && sportMatches.isEmpty()) {
+            tvSportsEmpty.text = "Chargement des scores $lgName…"
+            tvSportsEmpty.visibility = View.VISIBLE
+            rvSports.visibility = View.GONE
+        } else if (sportMatches.isEmpty()) {
+            tvSportsEmpty.text = "Aucun match prévu ou en cours pour $lgName aujourd'hui.\nChangez de compétition ci-dessous ou appuyez sur ↻."
+            tvSportsEmpty.visibility = View.VISIBLE
+            rvSports.visibility = View.GONE
+        } else {
+            tvSportsEmpty.visibility = View.GONE
+            rvSports.visibility = View.VISIBLE
+            sportMatchAdapter.update(sportMatches, palette)
+        }
+    }
+
+    private fun refreshSportsAsync(notifyUser: Boolean) {
+        if (sportsLoading) return
+        sportsLoading = true
+        if (activeTab == TAB_SPORTS) renderSportsTab()
+        val league = PrefsManager.getSportLeague(this)
+        ioExecutor.execute {
+            val fetched = SportsRepository.fetchMatches(league)
+            val timeStr = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
+            mainHandler.post {
+                sportsLoading = false
+                lastSportsFetchMs = System.currentTimeMillis()
+                sportMatches = fetched
+                tvSportsUpdated.text = "MàJ $timeStr"
+                if (activeTab == TAB_SPORTS) renderSportsTab()
+                if (notifyUser) {
+                    Toast.makeText(this, "${fetched.size} match(s) chargé(s)", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     // ==================== RED DOT MENU (WITH CONTACTS!) & 2ND BUTTON MENU ====================
 
     private fun openRedDotMenu() {
@@ -2190,6 +2535,7 @@ class MainActivity : AppCompatActivity() {
             etCollInput.requestFocus()
         })
         items.add(QuickMenuAction("Livres EPUB") { showTab(TAB_BOOKS) })
+        items.add(QuickMenuAction("Scores Foot") { showTab(TAB_SPORTS) })
         items.add(QuickMenuAction("E-Ink Blanc") { setEInkMode(PrefsManager.EINK_WHITE) })
         items.add(QuickMenuAction("E-Ink Noir") { setEInkMode(PrefsManager.EINK_BLACK) })
         items.add(QuickMenuAction("Mode Standard") { setEInkMode(PrefsManager.EINK_OFF) })
@@ -2387,6 +2733,12 @@ class MainActivity : AppCompatActivity() {
             renderSettingsTexts()
         }
         btnSetMusicApp.setOnClickListener { showMusicAppPicker() }
+        btnSetRecentBubbles.setOnClickListener {
+            PrefsManager.setHomeRecentBubbles(this, !PrefsManager.isHomeRecentBubbles(this))
+            renderSpringboard()
+            renderSettingsTexts()
+        }
+        btnSetBubbleColor.setOnClickListener { showBubbleColorPicker() }
 
         // Reading, Weather, Home
         btnSetEpubMode.setOnClickListener {
@@ -2679,7 +3031,28 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showMusicAppPicker() {
+    private fun showBubbleColorPicker() {
+        val current = PrefsManager.getBubbleColorMode(this)
+        AlertDialog.Builder(this)
+            .setTitle("Couleur des bulles récentes (Accueil)")
+            .setSingleChoiceItems(PrefsManager.BUBBLE_COLOR_LABELS, current) { d, which ->
+                PrefsManager.setBubbleColorMode(this, which)
+                d.dismiss()
+                if (which == PrefsManager.BUBBLE_COLOR_CUSTOM) {
+                    showColorPickerDialog("Couleur des bulles", PrefsManager.getBubbleCustomColor(this)) { c ->
+                        PrefsManager.setBubbleCustomColor(this, c)
+                        renderSpringboard()
+                        renderSettingsTexts()
+                    }
+                } else {
+                    renderSpringboard()
+                    renderSettingsTexts()
+                }
+            }
+            .show()
+    }
+
+        private fun showMusicAppPicker() {
         val labels = mutableListOf("Détection automatique (Android)")
         val pkgs = mutableListOf("")
         for (a in allApps) {
@@ -2781,6 +3154,11 @@ class MainActivity : AppCompatActivity() {
         btnSetSecondDotApps.text = "Raccourcis du 2e bouton (◆) : $secondCount appli(s)"
         btnSetMusicShortcut.text = "Raccourci Musique (Accueil) : ${if (PrefsManager.isShowMusicShortcut(this)) "Affiché" else "Masqué"}"
         btnSetMusicApp.text = "Lecteur de musique : $musicLabel"
+        btnSetRecentBubbles.text = "Applis récentes (Accueil) : ${if (PrefsManager.isHomeRecentBubbles(this)) "Bulles (Apple Watch)" else "Liste classique"}"
+        val bubbleModeIdx = PrefsManager.getBubbleColorMode(this)
+        val bubbleModeName = PrefsManager.BUBBLE_COLOR_LABELS[bubbleModeIdx]
+        val bubbleColorExtra = if (bubbleModeIdx == PrefsManager.BUBBLE_COLOR_CUSTOM) " (${formatColorLabel(PrefsManager.getBubbleCustomColor(this))})" else ""
+        btnSetBubbleColor.text = "Couleur des bulles : $bubbleModeName$bubbleColorExtra"
 
         btnSetEpubMode.text = "Lecture EPUB : ${if (PrefsManager.isEpubPageMode(this)) "Par pages (sans scroll)" else "Défilement continu (Scroll)"}"
         btnSetEpubVolumeKeys.text = "EPUB — Tourner les pages (Volume +/-) : ${if (PrefsManager.isEpubVolumeTurn(this)) "Activé" else "Désactivé"}"
@@ -2813,6 +3191,7 @@ class MainActivity : AppCompatActivity() {
         // Header & Weather (NO border around weather!)
         styleText(tvClock, 46f, true, palette.textPrimary)
         styleText(tvDate, 14f, false, palette.textSecondary)
+        styleText(tvBatteryHome, 13f, true, palette.accent)
         weatherBox.background = null
         styleText(tvWeatherIcon, 22f, false, palette.accent)
         styleText(tvWeatherTemp, 22f, true, palette.textPrimary)
@@ -2852,6 +3231,16 @@ class MainActivity : AppCompatActivity() {
         styleEditText(etSpringboard)
         styleText(btnClearSpringboard, 15f, true, palette.textSecondary)
 
+        styleBox(tvFastScrollPopup, palette.accent, false, 16f)
+        tvFastScrollPopup.setTextColor(palette.accentText)
+        tvFastScrollPopup.typeface = palette.typefaceBold
+
+        styleText(tvSportsHeader, 11f, true, palette.accent)
+        styleText(tvSportsUpdated, 11f, false, palette.textMuted)
+        styleText(tvSportsEmpty, 14f, false, palette.textSecondary)
+        styleBox(btnRefreshSports, palette.surface, !flat, 10f)
+        styleText(btnRefreshSports, 15f, true, palette.accent)
+
         // Apps search
         styleBox(appSearchBox, palette.surface, !flat, 12f)
         styleEditText(etAppFilter)
@@ -2875,13 +3264,17 @@ class MainActivity : AppCompatActivity() {
 
         // Books & Reader
         styleText(tvBooksHeader, 11f, true, palette.textMuted)
+        styleBox(readingStatsCard, palette.surface, !flat || palette.isEInkMax, 10f)
+        styleText(tvReadingStatsTitle, 10f, true, palette.accent)
+        styleText(tvReadingStatsBody, 12.5f, false, palette.textPrimary)
         styleText(tvBooksEmpty, 14f, false, palette.textSecondary)
         styleBox(btnImportEpub, palette.accent, false, 12f)
         styleText(btnImportEpub, 14f, true, palette.accentText)
 
         styleBox(btnBackToLibrary, palette.surface, !flat, 10f)
         styleText(btnBackToLibrary, 13f, true, palette.textPrimary)
-        styleText(tvReaderTitle, 14f, true, palette.textPrimary)
+        styleText(tvReaderTitle, 13.5f, true, palette.textPrimary)
+        styleText(tvReaderClock, 11f, false, palette.textSecondary)
         styleBox(btnReaderModeToggle, palette.surface, !flat, 10f)
         styleText(btnReaderModeToggle, 12f, true, palette.accent)
         styleBox(btnReaderChapters, palette.surface, !flat, 10f)
@@ -2912,7 +3305,7 @@ class MainActivity : AppCompatActivity() {
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
-            btnSetMusicShortcut, btnSetMusicApp,
+            btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor,
             btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac,
             btnSetShowWisdom, btnSetSearchEngine,
             btnSetDefaultHome, btnOpenUsagePerm, btnOpenDisplaySettings,
@@ -2946,6 +3339,7 @@ class MainActivity : AppCompatActivity() {
         renderCollections()
         if (activeTab == TAB_CONTACTS) renderContactsList()
         renderBooksTab()
+        if (activeTab == TAB_SPORTS) renderSportsTab()
     }
 
     private fun applyBackgroundLayers() {
