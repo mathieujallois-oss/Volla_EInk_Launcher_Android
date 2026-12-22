@@ -3392,7 +3392,7 @@ class MainActivity : AppCompatActivity() {
             styleBox(tv, if (active) palette.accent else palette.surface, !active && !palette.flatUi, 14f)
             tv.setTextColor(if (active) palette.accentText else palette.textPrimary)
             tv.typeface = if (active) palette.typefaceBold else palette.typeface
-            tv.textSize = 12f
+            tv.textSize = 12.5f
             tv.setSingleLine(true)
             tv.setPadding(dp(9), dp(6), dp(9), dp(6))
         }
