@@ -2723,8 +2723,52 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     android:visibility="gone" />
             </FrameLayout>
 
+
+            <LinearLayout
+                android:id="@+id/dockCenterActions"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="8dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:id="@+id/btnDockHome"
+                    android:layout_width="52dp"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="14dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:id="@+id/ivDockHome"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_dock_home" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:id="@+id/btnDockSearch"
+                    android:layout_width="52dp"
+                    android:layout_height="38dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/tvDockSearch"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:text="🔍"
+                        android:textSize="18sp" />
+                </FrameLayout>
+            </LinearLayout>
+
             <LinearLayout
                 android:id="@+id/universalSearchBox"
+                android:visibility="gone"
                 android:layout_width="0dp"
                 android:layout_height="40dp"
                 android:layout_weight="1"
@@ -2739,7 +2783,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:background="@android:color/transparent"
-                    android:hint="Rechercher appli, @contact, note, URL..."
+                    android:hint="Rechercher appli, @contact, URL..."
                     android:imeOptions="actionSearch"
                     android:inputType="text"
                     android:maxLines="1"

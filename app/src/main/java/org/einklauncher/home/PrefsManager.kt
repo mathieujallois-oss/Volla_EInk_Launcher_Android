@@ -25,6 +25,7 @@ object PrefsManager {
     const val THEME_HELLO_KITTY = 8
     const val THEME_STRAY_KIDS = 9
     const val THEME_ADAPTIVE = 10
+    const val THEME_RETHING = 11
 
     val THEME_LABELS = arrayOf(
         "Blanc",
@@ -37,7 +38,8 @@ object PrefsManager {
         "Encre & Spirale",
         "Hello Kitty (Kawaii)",
         "Stray Kids (K-Pop)",
-        "Intelligent (Couleurs du fond d'écran)"
+        "Intelligent (Couleurs du fond d'écran)",
+        "ReThing (Nothing Style)"
     )
 
     // K-Pop dynamic idol photo slideshow options
@@ -311,7 +313,7 @@ object PrefsManager {
     fun setEInkMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_EINK_MODE, mode).apply()
 
     fun getThemePreset(ctx: Context): Int =
-        prefs(ctx).getInt(KEY_THEME_PRESET, THEME_LIGHT).let { if (it in 0..3) it else 1 }
+        prefs(ctx).getInt(KEY_THEME_PRESET, THEME_LIGHT).let { if (it in 0..3 || it == THEME_RETHING) it else 1 }
     fun setThemePreset(ctx: Context, preset: Int) = prefs(ctx).edit().putInt(KEY_THEME_PRESET, preset).apply()
 
     fun getFontStyle(ctx: Context): Int = prefs(ctx).getInt(KEY_FONT_STYLE, FONT_SANS)

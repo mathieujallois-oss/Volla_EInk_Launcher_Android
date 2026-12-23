@@ -156,6 +156,17 @@ object EInkController {
         var isDark: Boolean
 
         when (themePreset) {
+            PrefsManager.THEME_RETHING -> {
+                bg = Color.parseColor("#0B0B0D")
+                surface = Color.parseColor("#16161A")
+                border = Color.parseColor("#2E2E34")
+                textPrimary = Color.parseColor("#F5F5F7")
+                textSecondary = Color.parseColor("#A8A8B2")
+                textMuted = Color.parseColor("#6E6E78")
+                accent = Color.parseColor("#D71921")
+                secondAccent = Color.parseColor("#F5F5F7")
+                isDark = true
+            }
             PrefsManager.THEME_DARK -> {
                 bg = Color.parseColor("#0F1115")
                 surface = Color.parseColor("#181B22")

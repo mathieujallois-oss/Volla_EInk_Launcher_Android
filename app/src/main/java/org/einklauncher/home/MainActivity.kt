@@ -551,7 +551,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnAfBubbleSize: TextView
     private lateinit var afCardsHost: FrameLayout
     private lateinit var afBubblesView: BubblesView
+    private lateinit var dockCenterActions: LinearLayout
+    private lateinit var btnDockHome: FrameLayout
+    private lateinit var ivDockHome: ImageView
+    private lateinit var btnDockSearch: FrameLayout
+    private lateinit var tvDockSearch: TextView
     private lateinit var universalSearchBox: LinearLayout
+    private var universalSearchOpen = false
     private lateinit var etUniversalSearch: EditText
     private lateinit var btnClearUniversalSearch: TextView
     private var afShowBubbles = false
@@ -1240,14 +1246,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateDockCenterMode() {
-        if (!::universalSearchBox.isInitialized || !::btnDockBackHome.isInitialized) return
+        if (!::universalSearchBox.isInitialized || !::btnDockBackHome.isInitialized || !::dockCenterActions.isInitialized) return
         val inSubPage = activeTab == TAB_COLLECTIONS || activeTab == TAB_BOOKS || activeTab == TAB_SETTINGS || activeTab == TAB_CONTACTS
-        universalSearchBox.visibility = if (inSubPage) View.GONE else View.VISIBLE
-        btnDockBackHome.visibility = if (inSubPage) View.VISIBLE else View.GONE
         if (inSubPage) {
+            universalSearchOpen = false
+            dockCenterActions.visibility = View.GONE
+            universalSearchBox.visibility = View.GONE
+            btnDockBackHome.visibility = View.VISIBLE
             styleBox(btnDockBackHome, palette.accent, false, 20f)
             btnDockBackHome.setTextColor(palette.accentText)
             btnDockBackHome.typeface = palette.typefaceBold
+        } else if (universalSearchOpen) {
+            dockCenterActions.visibility = View.GONE
+            btnDockBackHome.visibility = View.GONE
+            universalSearchBox.visibility = View.VISIBLE
+            btnClearUniversalSearch.visibility = View.VISIBLE
+            styleBox(universalSearchBox, palette.surface, !palette.flatUi, 20f)
+            etUniversalSearch.setTextColor(palette.textPrimary)
+            etUniversalSearch.setHintTextColor(palette.textMuted)
+            btnClearUniversalSearch.setTextColor(palette.textSecondary)
+        } else {
+            universalSearchBox.visibility = View.GONE
+            btnDockBackHome.visibility = View.GONE
+            dockCenterActions.visibility = View.VISIBLE
+            styleBox(btnDockHome, palette.surface, !palette.flatUi, 18f)
+            styleBox(btnDockSearch, palette.surface, !palette.flatUi, 18f)
+            ivDockHome.setColorFilter(if (activeTab == TAB_SPRINGBOARD) palette.accent else palette.textPrimary)
+            tvDockSearch.setTextColor(palette.textPrimary)
         }
     }
 
@@ -2436,7 +2461,29 @@ class MainActivity : AppCompatActivity() {
         btnAfBubbleSize = findViewById(R.id.btnAfBubbleSize)
         afCardsHost = findViewById(R.id.afCardsHost)
         afBubblesView = findViewById(R.id.afBubblesView)
+        dockCenterActions = findViewById(R.id.dockCenterActions)
+        btnDockHome = findViewById(R.id.btnDockHome)
+        ivDockHome = findViewById(R.id.ivDockHome)
+        btnDockSearch = findViewById(R.id.btnDockSearch)
+        tvDockSearch = findViewById(R.id.tvDockSearch)
         universalSearchBox = findViewById(R.id.universalSearchBox)
+
+        btnDockHome.setOnClickListener {
+            vibrateSoft()
+            universalSearchOpen = false
+            etUniversalSearch.setText("")
+            if (::etAppFilter.isInitialized) etAppFilter.setText("")
+            showTab(TAB_SPRINGBOARD)
+            updateDockCenterMode()
+        }
+        btnDockSearch.setOnClickListener {
+            vibrateSoft()
+            universalSearchOpen = true
+            updateDockCenterMode()
+            etUniversalSearch.requestFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            imm?.showSoftInput(etUniversalSearch, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
         etUniversalSearch = findViewById(R.id.etUniversalSearch)
         btnClearUniversalSearch = findViewById(R.id.btnClearUniversalSearch)
         btnAddAppFolder = findViewById(R.id.btnAddAppFolder)
@@ -2639,7 +2686,7 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val q = s?.toString().orEmpty()
-                btnClearUniversalSearch.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
+                btnClearUniversalSearch.visibility = View.VISIBLE
                 if (q.isNotEmpty() && activeTab != TAB_APPS) {
                     showTab(TAB_APPS)
                 }
@@ -2653,6 +2700,11 @@ class MainActivity : AppCompatActivity() {
         btnClearUniversalSearch.setOnClickListener {
             etUniversalSearch.setText("")
             if (::etAppFilter.isInitialized) etAppFilter.setText("")
+            universalSearchOpen = false
+            etUniversalSearch.clearFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            imm?.hideSoftInputFromWindow(etUniversalSearch.windowToken, 0)
+            updateDockCenterMode()
         }
         btnSecondDot = findViewById(R.id.btnSecondDot)
         tvSecondDotGlyph = findViewById(R.id.tvSecondDotGlyph)
@@ -2833,6 +2885,7 @@ class MainActivity : AppCompatActivity() {
         etUniversalSearch.setHintTextColor(palette.textMuted)
         btnClearUniversalSearch.setTextColor(palette.textSecondary)
         bottomDockBar.addView(btnSecondDot)
+        bottomDockBar.addView(dockCenterActions)
         bottomDockBar.addView(universalSearchBox)
         bottomDockBar.addView(btnDockBackHome)
         bottomDockBar.addView(btnRedDot)
@@ -3687,11 +3740,7 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
-        // Quick Note & Calendar
-        actions.add(SpringboardAction("Créer une note", raw, glyph = "✎") {
-            addQuickNote(raw)
-            etAppFilter.setText("")
-        })
+        // Calendar action
 
         actions.add(SpringboardAction("Créer un événement Agenda", raw, glyph = "📅") {
             try {
@@ -6557,9 +6606,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showThemePresetPicker() {
+        val presetIds = intArrayOf(
+            PrefsManager.THEME_LIGHT,
+            PrefsManager.THEME_DARK,
+            PrefsManager.THEME_MATRIX,
+            PrefsManager.THEME_CYBERPUNK,
+            PrefsManager.THEME_RETHING
+        )
+        val labels = presetIds.map { PrefsManager.THEME_LABELS[it] }.toTypedArray()
+        val curIdx = presetIds.indexOf(PrefsManager.getThemePreset(this)).coerceAtLeast(0)
         AlertDialog.Builder(this)
             .setTitle("Thème visuel")
-            .setSingleChoiceItems(PrefsManager.THEME_LABELS.copyOfRange(0, 4), PrefsManager.getThemePreset(this)) { d, which ->
+            .setSingleChoiceItems(labels, curIdx) { d, idx ->
+                val which = presetIds[idx]
                 val previousTheme = PrefsManager.getThemePreset(this)
                 val hadCustomWallpaperActive = PrefsManager.isWallpaperEnabled(this) && wallpaperFile().exists()
                 var customToastShown = false
