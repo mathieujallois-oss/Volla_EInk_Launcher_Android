@@ -1178,9 +1178,6 @@ class MainActivity : AppCompatActivity() {
 
     fun openActiveFramesPage3() {
         vibrateSoft()
-        if (Overview.isShowing()) {
-            Overview.dismiss()
-        }
         PrefsManager.setHomeRecentMode(this, PrefsManager.HOME_RECENT_ACTIVE_FRAMES)
         showTab(TAB_SPRINGBOARD)
         if (::homeActiveFramesContainer.isInitialized) {
