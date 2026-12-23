@@ -835,6 +835,7 @@ class MainActivity : AppCompatActivity() {
             renderHubPage(animateDir = 0)
         }
         applyEdgeGestureExclusion()
+        refreshAdaptiveColorsFromWallpaper()
         maybeAutoRotateKpopPhoto(isResumeTrigger = true)
         todayStepsCount = PrefsManager.getTodaySteps(this)
         updateStepSensorState()
@@ -1407,18 +1408,45 @@ class MainActivity : AppCompatActivity() {
         showTab(TAB_ACTIVE_FRAMES)
     }
 
+    private fun showActiveFramesPermissionHelp() {
+        val enabled = ActiveFrameStore.isServiceEnabled(this)
+        AlertDialog.Builder(this)
+            .setTitle("Aperçus des applications en cours")
+            .setMessage(
+                if (enabled) {
+                    "Le service « Active Frames (aperçus d'écran) » est actif. " +
+                    "Android ne permet pas de photographier les autres applications en arrière-plan : " +
+                    "l'aperçu de chaque application est capturé pendant que vous l'utilisez, " +
+                    "puis affiché ici quand vous revenez à l'accueil. Ouvrez une application quelques secondes, puis revenez sur cette page."
+                } else {
+                    "Dans les réglages d'accessibilité qui vont s'ouvrir, activez le service " +
+                    "« Active Frames (aperçus d'écran) » (pas le clavier). " +
+                    "Si Android bloque l'activation (« paramètres restreints »), allez dans " +
+                    "Paramètres > Applications > E-Ink Launcher > ⋮ > Autoriser les paramètres restreints, " +
+                    "puis revenez activer le service. Ensuite, ouvrez une application quelques secondes : " +
+                    "son aperçu réel apparaîtra sur cette page."
+                }
+            )
+            .setPositiveButton("Ouvrir les réglages") { _, _ ->
+                ActiveFrameStore.openAccessibilitySettings(this)
+            }
+            .setNegativeButton("Fermer", null)
+            .showSafely()
+    }
+
     private fun renderActiveFramesPage3() {
         if (!::pageActiveFrames.isInitialized) return
         val canPreview = ActiveFrameStore.isServiceEnabled(this)
-        tvActiveFramesPageTitle.visibility = if (canPreview && ActiveFrameService.captures > 0) View.GONE else View.VISIBLE
-        if (!canPreview || ActiveFrameService.captures == 0) {
+        val hasPreview = ActiveFrameService.captures > 0 || ActiveFrameStore.hasAnyCapture(this)
+        tvActiveFramesPageTitle.visibility = if (canPreview && hasPreview) View.GONE else View.VISIBLE
+        if (!canPreview || !hasPreview) {
             tvActiveFramesPageTitle.text = when {
                 !canPreview -> "Activer les aperçus ›"
                 !ActiveFrameService.connected -> "Service arrêté : désactivez puis réactivez ›"
                 ActiveFrameService.lastError != 0 -> "Capture refusée (code ${ActiveFrameService.lastError}) ›"
-                else -> "Aucune capture pour l'instant ›"
+                else -> "Ouvrez une application : son aperçu apparaîtra ici"
             }
-            tvActiveFramesPageTitle.setOnClickListener { ActiveFrameStore.openAccessibilitySettings(this) }
+            tvActiveFramesPageTitle.setOnClickListener { showActiveFramesPermissionHelp() }
             styleText(tvActiveFramesPageTitle, TypeScale.CONTROL, true, palette.accent)
         }
         val activeCols = PrefsManager.getActiveFramesCols(this)
@@ -6679,7 +6707,7 @@ class MainActivity : AppCompatActivity() {
             showTab(TAB_HUB)
         }
         findViewById<TextView>(R.id.btnSetActiveFramesPerm).setOnClickListener {
-            ActiveFrameStore.openAccessibilitySettings(this)
+            showActiveFramesPermissionHelp()
         }
         findViewById<TextView>(R.id.btnSetKeyboard).setOnClickListener { showKeyboardOptionsDialog() }
         findViewById<TextView>(R.id.btnSetBubbleSpeed).setOnClickListener {
@@ -6897,7 +6925,7 @@ class MainActivity : AppCompatActivity() {
                         }
                         if (added > 0) {
                             customToastShown = true
-                            Toast.makeText(this, "Thème Stray Kids activé · Photos K-Pop & Actualités ajoutées !", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Thème Stray Kids activé · Actualités ajoutées !", Toast.LENGTH_LONG).show()
                         }
                     }
                     PrefsManager.THEME_ADAPTIVE -> {
@@ -7097,9 +7125,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 mainHandler.post {
                     applyThemeToUi()
-                    if (PrefsManager.getThemePreset(this) == PrefsManager.THEME_ADAPTIVE) {
-                        Toast.makeText(this, "Couleurs de l'interface adaptées au fond d'écran !", Toast.LENGTH_SHORT).show()
-                    }
+                    Toast.makeText(this, "Couleurs de l'interface adaptées au fond d'écran !", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 mainHandler.post {
@@ -7659,7 +7685,27 @@ class MainActivity : AppCompatActivity() {
     private fun nextSlide(force: Boolean) {
         if (Slideshow.next(this, wallpaperFile(), force)) {
             PrefsManager.setWallpaperEnabled(this, true)
+            cachedWallpaperBitmap = null
             applyThemeToUi()
+            // Nouvelle image du diaporama = nouvelles couleurs d'interface.
+            refreshAdaptiveColorsFromWallpaper(force = true)
+        }
+    }
+
+    /** Ré-extrait la palette depuis le fond actuel si elle est périmée. */
+    private fun refreshAdaptiveColorsFromWallpaper(force: Boolean = false) {
+        val file = wallpaperFile()
+        if (!PrefsManager.isWallpaperEnabled(this) || !file.exists()) return
+        if (!force && PrefsManager.getAdaptiveColorsAt(this) >= file.lastModified()) return
+        ioExecutor.execute {
+            val bmp = try {
+                BitmapFactory.decodeFile(file.absolutePath)
+            } catch (_: Exception) { null }
+            if (bmp != null) {
+                cachedWallpaperBitmap = bmp
+                WallpaperPaletteExtractor.extractAndSave(this, bmp)
+                mainHandler.post { applyThemeToUi() }
+            }
         }
     }
 
@@ -7669,7 +7715,11 @@ class MainActivity : AppCompatActivity() {
                 when (i) {
                     0 -> pickSlides.launch(arrayOf("image/*"))
                     1 -> nextSlide(true)
-                    else -> Slideshow.clear(this)
+                    else -> {
+                        Slideshow.clear(this)
+                        PrefsManager.setWallpaperEnabled(this, false)
+                        applyThemeToUi()
+                    }
                 }
             }.show()
     }
@@ -7990,11 +8040,9 @@ class MainActivity : AppCompatActivity() {
             if (bmp != null) {
                 ivWallpaper.visibility = View.VISIBLE
                 vWallpaperScrim.visibility = View.VISIBLE
-                val scrimColor = if (palette.themePreset == PrefsManager.THEME_ADAPTIVE) {
-                    ColorUtils.setAlphaComponent(palette.bg, if (palette.isDark) 150 else 135)
-                } else {
-                    if (palette.isDark) Color.parseColor("#88000000") else Color.parseColor("#88FFFFFF")
-                }
+                // Voile teinté par la couleur dominante du fond, pour garder
+                // le texte lisible tout en gardant l'ambiance de l'image.
+                val scrimColor = ColorUtils.setAlphaComponent(palette.bg, if (palette.isDark) 150 else 135)
                 vWallpaperScrim.setBackgroundColor(scrimColor)
                 applyBitmapToWallpaperView(bmp, PrefsManager.getWallpaperBlurLevel(this), animateFade = false)
             } else {

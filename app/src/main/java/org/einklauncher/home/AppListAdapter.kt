@@ -43,7 +43,6 @@ class AppListAdapter(
         val icon: ImageView = v.findViewById(R.id.ivAppIcon)
         val name: TextView = v.findViewById(R.id.tvAppName)
         val tag: TextView = v.findViewById(R.id.tvAppTag)
-        val btnOptions: TextView = v.findViewById(R.id.btnAppOptions)
     }
 
     class AppGridVH(v: View) : RecyclerView.ViewHolder(v) {
@@ -160,8 +159,7 @@ class AppListAdapter(
             h.tag.visibility = View.GONE
         }
 
-        h.btnOptions.setTextColor(palette.textMuted)
-        h.btnOptions.setOnClickListener { onLongClick(app) }
+        // Pas de bouton ⋮ : l'appui long sur la ligne ouvre le même menu.
         h.root.setOnClickListener { onClick(app) }
         h.root.setOnLongClickListener {
             onLongClick(app)

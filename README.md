@@ -1,5 +1,12 @@
 # E-Ink Launcher v4.0 (Springboard E-Ink)
 
+## Nouveautés v10.10.0
+- Liste des applications : suppression des boutons ⋮, l'appui long ouvre le même menu.
+- Rédiger : autocomplétion des destinataires depuis les contacts (numéros et e-mails) dès la saisie.
+- Aperçus des applications en cours : détection du service d'accessibilité fiabilisée, capture dès la connexion, dernier aperçu conservé au retour à l'accueil, aide d'activation détaillée.
+- Paramètres : retrait du diaporama K-Pop, le diaporama de fonds d'écran personnel est conservé.
+- Couleurs intelligentes : toute l'interface suit le fond d'écran actif, y compris à chaque image du diaporama.
+
 ## Correctifs v10.9.10
 - **Tiroir du Hub** : la liste démarre désormais sous la bande heure/date redessinée en foreground, donc plus de chevauchement avec Notifications/Messages.
 - **Page multitâche (Active Frames)** : le bouton **Bulles/Cartes** en haut à droite est de nouveau visible (alignement des baselines désactivé, contour forcé, titre déplacé sous l'en-tête).

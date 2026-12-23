@@ -544,7 +544,7 @@ object HubOverlay {
             }
             sheet.addView(label("Rédiger", 28f, palette.textPrimary))
             val to = EditText(ctx).apply {
-                hint = "À"
+                hint = "À (nom, numéro ou e-mail)"
                 setSingleLine(true)
                 setTextColor(palette.textPrimary)
                 setHintTextColor(palette.textMuted)
@@ -552,6 +552,98 @@ object HubOverlay {
                 background = GradientDrawable().apply { cornerRadius = 16 * d; setColor(palette.bg) }
             }
             sheet.addView(to)
+
+            // Autocomplétion depuis le répertoire : dès les premières lettres
+            // (ou chiffres), proposer les contacts correspondants, numéro et e-mail.
+            val suggestionsBox = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+            }
+            sheet.addView(suggestionsBox)
+            var recipientSuggestions: List<RecipientSuggestion> = emptyList()
+            var suppressSuggestions = false
+            fun renderSuggestions() {
+                val query = to.text.toString().trim()
+                suggestionsBox.removeAllViews()
+                if (suppressSuggestions || query.isBlank()) {
+                    suggestionsBox.visibility = View.GONE
+                    return
+                }
+                if (!ContactsRepository.hasPermission(ctx)) {
+                    suggestionsBox.visibility = View.VISIBLE
+                    suggestionsBox.addView(TextView(ctx).apply {
+                        text = "Autoriser l'accès aux Contacts pour les suggestions ›"
+                        textSize = 15f
+                        setTextColor(palette.accent)
+                        setPadding(px(8), px(12), px(8), px(12))
+                        setOnClickListener {
+                            (ctx as? android.app.Activity)?.requestPermissions(
+                                arrayOf(android.Manifest.permission.READ_CONTACTS), 1001
+                            )
+                        }
+                    })
+                    return
+                }
+                val matches = ContactsRepository.searchRecipients(recipientSuggestions, query)
+                if (matches.isEmpty()) {
+                    suggestionsBox.visibility = View.GONE
+                    return
+                }
+                suggestionsBox.visibility = View.VISIBLE
+                suggestionsBox.addView(label("CONTACTS", 13f, palette.textMuted))
+                for (s in matches) {
+                    val line = LinearLayout(ctx).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(px(8), px(8), px(8), px(8))
+                        minimumHeight = px(48)
+                        setOnClickListener {
+                            suppressSuggestions = true
+                            to.setText(s.value)
+                            to.setSelection(to.text.length)
+                            suppressSuggestions = false
+                            suggestionsBox.visibility = View.GONE
+                        }
+                    }
+                    line.addView(TextView(ctx).apply {
+                        text = if (s.isEmail) "✉" else "☎"
+                        textSize = 17f
+                        gravity = Gravity.CENTER
+                        setTextColor(palette.accent)
+                    }, LinearLayout.LayoutParams(px(34), px(34)).apply { marginEnd = px(10) })
+                    val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                    texts.addView(TextView(ctx).apply {
+                        text = s.name
+                        textSize = 17f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextColor(palette.textPrimary)
+                    })
+                    texts.addView(TextView(ctx).apply {
+                        text = s.value
+                        textSize = 13f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextColor(palette.textSecondary)
+                    })
+                    line.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    suggestionsBox.addView(line)
+                }
+            }
+            if (ContactsRepository.hasPermission(ctx)) {
+                Thread {
+                    val loaded = ContactsRepository.loadRecipientSuggestions(ctx)
+                    sheet.post {
+                        recipientSuggestions = loaded
+                        renderSuggestions()
+                    }
+                }.start()
+            }
+            to.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) { renderSuggestions() }
+            })
+
             fun row(icon: android.graphics.drawable.Drawable?, glyph: String, title: String, sub: String?, action: () -> Unit) {
                 val line = LinearLayout(ctx).apply {
                     gravity = Gravity.CENTER_VERTICAL

@@ -304,6 +304,24 @@ object EInkController {
             }
         }
 
+        // Fond d'écran personnel actif (image unique ou diaporama) : toutes
+        // les couleurs de l'interface suivent l'image, quel que soit le thème
+        // choisi. Les couleurs personnalisées explicites ci-dessous restent
+        // prioritaires si l'utilisateur en a défini.
+        if (PrefsManager.isWallpaperEnabled(ctx)) {
+            PrefsManager.loadAdaptiveColors(ctx)?.let { adapt ->
+                bg = adapt.bg
+                surface = adapt.surface
+                border = adapt.border
+                textPrimary = adapt.textPrimary
+                textSecondary = adapt.textSecondary
+                textMuted = adapt.textMuted
+                accent = adapt.accent
+                secondAccent = adapt.secondAccent
+                isDark = adapt.isDark
+            }
+        }
+
         val customBg = PrefsManager.getCustomBgColor(ctx)
         if (customBg != 0) {
             bg = customBg
@@ -333,8 +351,9 @@ object EInkController {
         }
 
         val accentText = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= ColorUtils.calculateContrast(Color.BLACK, accent)) Color.WHITE else Color.BLACK
-        val scrim = if (isDark) Color.parseColor("#CC05070B") else Color.parseColor("#CCF2F2EE")
         val hasWall = PrefsManager.isWallpaperEnabled(ctx)
+        val scrim = if (hasWall) ColorUtils.setAlphaComponent(bg, 204)
+            else if (isDark) Color.parseColor("#CC05070B") else Color.parseColor("#CCF2F2EE")
         val hasKpopPhotos = !hasWall && themePreset == PrefsManager.THEME_STRAY_KIDS && PrefsManager.isKpopSlideshowEnabled(ctx)
         val hasArtBg = !hasWall && !hasKpopPhotos && PrefsManager.isThemeAnimEnabled(ctx) && themePreset in listOf(
             PrefsManager.THEME_SIMPSONS, PrefsManager.THEME_OM, PrefsManager.THEME_JUNJI_ITO,

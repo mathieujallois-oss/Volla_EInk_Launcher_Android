@@ -46,17 +46,26 @@ object ActiveFrameStore {
     }
 
     fun isServiceEnabled(ctx: Context): Boolean {
+        // Si le service est connecté, il est forcément activé, même si le
+        // format de la liste système varie selon l'OS (Volla, etc.).
+        if (ActiveFrameService.connected) return true
         return try {
             val enabled = Settings.Secure.getString(
                 ctx.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
             ) ?: return false
-            val cn = ComponentName(ctx, ActiveFrameService::class.java)
-            enabled.contains(cn.flattenToString()) || enabled.contains(cn.flattenToShortString())
+            val target = ComponentName(ctx, ActiveFrameService::class.java)
+            enabled.split(':').any { entry ->
+                val cn = ComponentName.unflattenFromString(entry.trim())
+                cn != null && cn.packageName == target.packageName && cn.className == target.className
+            }
         } catch (_: Exception) {
             false
         }
     }
+
+    fun hasAnyCapture(ctx: Context): Boolean =
+        frameDir(ctx).listFiles()?.any { it.isFile && it.length() > 0L && it.extension == "jpg" } == true
 
     fun openAccessibilitySettings(ctx: Context) {
         try {

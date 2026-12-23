@@ -61,28 +61,42 @@ class ActiveFrameService : AccessibilityService() {
         super.onServiceConnected()
         connected = true
         refreshImeList()
+        // Service activé alors qu'une application est déjà au premier plan :
+        // ne pas attendre le prochain changement de fenêtre pour capturer.
+        handler.postDelayed({
+            val pkg = try {
+                rootInActiveWindow?.packageName?.toString()?.trim().orEmpty()
+            } catch (_: Exception) { "" }
+            if (pkg.isNotEmpty()) onForegroundPackage(pkg)
+        }, FIRST_CAPTURE_DELAY_MS)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val pkg = event.packageName?.toString()?.trim().orEmpty()
-        if (pkg.isEmpty()) return
-
-        // Returning to launcher: stop capturing (keep last screenshot of previous app intact)
+    private fun onForegroundPackage(pkg: String) {
         if (pkg == packageName) {
             currentPkg = null
             handler.removeCallbacks(periodicCapture)
             return
         }
-
         if (!shouldCapturePackage(pkg)) return
-
         val changed = pkg != currentPkg
         currentPkg = pkg
         if (changed) {
             handler.removeCallbacks(periodicCapture)
             handler.postDelayed(periodicCapture, FIRST_CAPTURE_DELAY_MS)
         }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        val pkg = when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ->
+                event.packageName?.toString()?.trim().orEmpty()
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> try {
+                rootInActiveWindow?.packageName?.toString()?.trim().orEmpty()
+            } catch (_: Exception) { "" }
+            else -> return
+        }
+        if (pkg.isNotEmpty()) onForegroundPackage(pkg)
     }
 
     private fun shouldCapturePackage(pkg: String): Boolean {
@@ -117,6 +131,8 @@ class ActiveFrameService : AccessibilityService() {
 
         captureInFlight = true
         lastCaptureMs = now
+        // Si le callback ne revient jamais (bug OEM), ne pas rester bloqué.
+        handler.postDelayed({ captureInFlight = false }, 4000L)
         try {
             takeScreenshot(
                 Display.DEFAULT_DISPLAY,
@@ -132,11 +148,17 @@ class ActiveFrameService : AccessibilityService() {
                             if (hwBitmap != null) {
                                 softBitmap = hwBitmap.copy(Bitmap.Config.ARGB_8888, false)
                             }
-                            if (softBitmap != null && currentPkg == targetPkg) {
+                            if (softBitmap != null) {
+                                // Sauvegarder même si l'utilisateur vient de revenir
+                                // à l'accueil : c'est justement le dernier aperçu utile.
                                 ActiveFrameStore.saveBitmap(applicationContext, targetPkg, softBitmap)
                                 captures++
+                                lastError = 0
+                            } else {
+                                lastError = -2
                             }
                         } catch (_: Exception) {
+                            lastError = -2
                         } finally {
                             try { hwBuf.close() } catch (_: Exception) {}
                             try { softBitmap?.recycle() } catch (_: Exception) {}
@@ -152,6 +174,7 @@ class ActiveFrameService : AccessibilityService() {
                 }
             )
         } catch (_: Exception) {
+            lastError = -3
             captureInFlight = false
         }
     }

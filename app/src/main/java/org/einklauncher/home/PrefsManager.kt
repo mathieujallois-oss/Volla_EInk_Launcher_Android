@@ -204,6 +204,7 @@ object PrefsManager {
     private const val KEY_ADAPT_ACCENT = "adaptive_accent"
     private const val KEY_ADAPT_SECOND = "adaptive_second_accent"
     private const val KEY_ADAPT_DARK = "adaptive_is_dark"
+    private const val KEY_ADAPT_AT = "adaptive_palette_at_ms"
 
     private const val KEY_KPOP_SLIDESHOW = "kpop_slideshow_enabled"
     private const val KEY_KPOP_SOURCE = "kpop_slideshow_source"
@@ -559,6 +560,7 @@ object PrefsManager {
             .putInt(KEY_ADAPT_ACCENT, c.accent)
             .putInt(KEY_ADAPT_SECOND, c.secondAccent)
             .putBoolean(KEY_ADAPT_DARK, c.isDark)
+            .putLong(KEY_ADAPT_AT, System.currentTimeMillis())
             .apply()
     }
 
@@ -578,7 +580,11 @@ object PrefsManager {
         )
     }
 
-    fun isKpopSlideshowEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_KPOP_SLIDESHOW, true)
+    // Diaporama K-Pop retiré : toujours désactivé, seul le diaporama de
+    // fonds d'écran personnel (Slideshow) reste actif.
+    fun getAdaptiveColorsAt(ctx: Context): Long = prefs(ctx).getLong(KEY_ADAPT_AT, 0L)
+
+    fun isKpopSlideshowEnabled(ctx: Context): Boolean = false
     fun setKpopSlideshowEnabled(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_KPOP_SLIDESHOW, enabled).apply()
 
     fun getKpopSourceMode(ctx: Context): Int = prefs(ctx).getInt(KEY_KPOP_SOURCE, KPOP_SRC_STRAY_KIDS).coerceIn(0, KPOP_SRC_LABELS.lastIndex)

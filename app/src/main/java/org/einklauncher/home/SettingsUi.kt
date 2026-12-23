@@ -22,8 +22,8 @@ object SettingsUi {
         Category("🎨", "Apparence", "Thème, police, couleurs", listOf(R.id.btnSetTheme, R.id.btnSetEInkMax,
             R.id.btnSetFontStyle, R.id.btnSetTextSize, R.id.btnSetFlatUi, R.id.btnSetCustomAccent,
             R.id.btnSetCustomTextColor, R.id.btnSetCustomBgColor)),
-        Category("🖼", "Fonds d’écran", "Image, flou, animation", listOf(R.id.btnSetWallpaperImage,
-            R.id.btnSetWallpaperBlur, R.id.btnSetThemeAnim, R.id.btnSetKpopPhotos)),
+        Category("🖼", "Fonds d’écran", "Image, flou, animation, diaporama", listOf(R.id.btnSetWallpaperImage,
+            R.id.btnSetWallpaperBlur, R.id.btnSetThemeAnim)),
         Category("🏠", "Accueil", "Bulles, météo, horoscope", listOf(R.id.btnSetRecentBubbles,
             R.id.btnSetRecentStyle, R.id.btnSetBubbleColor, R.id.btnSetBubbleSpeed, R.id.btnSetBubbleSize,
             R.id.btnSetHomeFavDock, R.id.btnSetWeatherCity, R.id.btnSetZodiac, R.id.btnSetShowWisdom,
@@ -72,7 +72,7 @@ object SettingsUi {
             val views = categories.map { c -> c.ids.mapNotNull { column.findViewById<View>(it) } }
             val used = views.flatten()
             val others = (0 until column.childCount).map { column.getChildAt(it) }
-                .filter { it.isClickable && it !in used }
+                .filter { it.isClickable && it !in used && it.id != R.id.btnSetKpopPhotos }
             (used + others).forEach { (it.parent as ViewGroup).removeView(it) }
             column.removeAllViews()
             column.addView(TextView(ctx).apply {
@@ -125,7 +125,8 @@ object SettingsUi {
         column.getChildAt(0).visibility =
             if (PrefsManager.isImmersiveFullscreen(ctx)) View.GONE else View.VISIBLE
         // réglages de l'ancienne barre d'onglets, qui n'existe plus
-        for (id in listOf(R.id.btnSetDockStyle, R.id.btnSetDockOrder, R.id.btnSetHoldPageNav))
+        for (id in listOf(R.id.btnSetDockStyle, R.id.btnSetDockOrder, R.id.btnSetHoldPageNav,
+            R.id.btnSetKpopPhotos))
             column.findViewById<View>(id)?.visibility = View.GONE
         for ((view, action) in extras) view.text = action.label()
         for (card in cards) {
