@@ -574,6 +574,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnHomeAddGame: TextView
     private lateinit var btnCollBackHome: TextView
     private lateinit var btnBooksBackHome: TextView
+    private lateinit var btnDockBackHome: TextView
     private lateinit var btnSecondDot: FrameLayout
     private lateinit var tvSecondDotGlyph: TextView
     private lateinit var ivSecondDotPill: ImageView
@@ -1218,6 +1219,17 @@ class MainActivity : AppCompatActivity() {
         showTab(TAB_SETTINGS)
     }
 
+    private fun updateDockCenterMode() {
+        if (!::universalSearchBox.isInitialized || !::btnDockBackHome.isInitialized) return
+        val inSubPage = activeTab == TAB_COLLECTIONS || activeTab == TAB_BOOKS || activeTab == TAB_SETTINGS
+        universalSearchBox.visibility = if (inSubPage) View.GONE else View.VISIBLE
+        btnDockBackHome.visibility = if (inSubPage) View.VISIBLE else View.GONE
+        if (inSubPage) {
+            styleBox(btnDockBackHome, palette.accent, false, 20f)
+            btnDockBackHome.setTextColor(palette.accentText)
+        }
+    }
+
     private fun renderHomeNewsAndSport() {
         if (!::tvHomeRssItem1.isInitialized) return
         if (!homeAutoFetched) {
@@ -1258,7 +1270,9 @@ class MainActivity : AppCompatActivity() {
         styleBox(tvHomeSportItem1, palette.surface, !palette.flatUi, 12f)
         tvHomeSportItem1.setTextColor(palette.textPrimary)
         if (s1 != null) {
-            tvHomeSportItem1.text = "${s1.homeTeam} ${s1.homeScore}-${s1.awayScore} ${s1.awayTeam} (${s1.leagueName})"
+            val hasScore = s1.homeScore.isNotBlank() && s1.homeScore != "-" && s1.awayScore.isNotBlank() && s1.awayScore != "-"
+            val scoreStr = if (hasScore) "${s1.homeScore} - ${s1.awayScore}" else "vs"
+            tvHomeSportItem1.text = "${s1.homeTeam} $scoreStr ${s1.awayTeam} · ${s1.leagueName}"
         } else {
             tvHomeSportItem1.text = "Chargement des résultats sportifs..."
         }
@@ -2385,6 +2399,11 @@ class MainActivity : AppCompatActivity() {
         btnHomeAddGame = findViewById(R.id.btnHomeAddGame)
         btnCollBackHome = findViewById(R.id.btnCollBackHome)
         btnBooksBackHome = findViewById(R.id.btnBooksBackHome)
+        btnDockBackHome = findViewById(R.id.btnDockBackHome)
+        btnDockBackHome.setOnClickListener {
+            vibrateSoft()
+            showTab(TAB_SPRINGBOARD)
+        }
 
         btnHomeAddEpub.setOnClickListener {
             try {
@@ -2645,7 +2664,9 @@ class MainActivity : AppCompatActivity() {
         btnClearUniversalSearch.setTextColor(palette.textSecondary)
         bottomDockBar.addView(btnSecondDot)
         bottomDockBar.addView(universalSearchBox)
+        bottomDockBar.addView(btnDockBackHome)
         bottomDockBar.addView(btnRedDot)
+        updateDockCenterMode()
     }
 
     private fun showTab(tab: Int) {

@@ -387,44 +387,46 @@
                     android:id="@+id/homeModulesGrid"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="12dp"
                     android:orientation="vertical">
 
-                    <!-- ACTUALITÉS (1er flux affiché, clic -> tous les flux) -->
+                    <!-- ACTUALITÉS -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
+                        android:paddingHorizontal="2dp"
                         android:layout_marginBottom="4dp">
-
-                        <TextView
-                            android:id="@+id/btnHomeRssPrev"
-                            android:layout_width="28dp"
-                            android:layout_height="26dp"
-                            android:gravity="center"
-                            android:text="◀"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/tvHomeRssHeader"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:gravity="center"
                             android:text="ACTUALITÉS"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
+                            android:letterSpacing="0.06"
                             android:onClick="openHomeRss" />
+
+                        <TextView
+                            android:id="@+id/btnHomeRssPrev"
+                            android:layout_width="28dp"
+                            android:layout_height="24dp"
+                            android:layout_marginEnd="4dp"
+                            android:gravity="center"
+                            android:text="◀"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/btnHomeRssNext"
                             android:layout_width="28dp"
-                            android:layout_height="26dp"
+                            android:layout_height="24dp"
                             android:gravity="center"
                             android:text="▶"
-                            android:textSize="11sp"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -432,13 +434,13 @@
                         android:id="@+id/tvHomeRssItem1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="8dp"
+                        android:layout_marginBottom="10dp"
                         android:ellipsize="end"
                         android:maxLines="2"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="8dp"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="10dp"
                         android:text="Chargement des actualités..."
-                        android:textSize="12.5sp" />
+                        android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/tvHomeRssItem2"
@@ -446,41 +448,43 @@
                         android:layout_height="wrap_content"
                         android:visibility="gone" />
 
-                    <!-- SPORT (1er résultat affiché, clic -> page Sport) -->
+                    <!-- SPORT -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
+                        android:paddingHorizontal="2dp"
                         android:layout_marginBottom="4dp">
-
-                        <TextView
-                            android:id="@+id/btnHomeSportPrev"
-                            android:layout_width="28dp"
-                            android:layout_height="26dp"
-                            android:gravity="center"
-                            android:text="◀"
-                            android:textSize="11sp"
-                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/tvHomeSportHeader"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:gravity="center"
                             android:text="SPORT"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
+                            android:letterSpacing="0.06"
                             android:onClick="openHomeSport" />
+
+                        <TextView
+                            android:id="@+id/btnHomeSportPrev"
+                            android:layout_width="28dp"
+                            android:layout_height="24dp"
+                            android:layout_marginEnd="4dp"
+                            android:gravity="center"
+                            android:text="◀"
+                            android:textSize="10sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/btnHomeSportNext"
                             android:layout_width="28dp"
-                            android:layout_height="26dp"
+                            android:layout_height="24dp"
                             android:gravity="center"
                             android:text="▶"
-                            android:textSize="11sp"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -488,13 +492,13 @@
                         android:id="@+id/tvHomeSportItem1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="8dp"
+                        android:layout_marginBottom="10dp"
                         android:ellipsize="end"
                         android:maxLines="2"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="8dp"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="10dp"
                         android:text="Chargement des résultats sportifs..."
-                        android:textSize="12.5sp" />
+                        android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/tvHomeSportItem2"
@@ -502,7 +506,7 @@
                         android:layout_height="wrap_content"
                         android:visibility="gone" />
 
-                    <!-- EPUB : dernier ouvert + stats + bouton "+" -->
+                    <!-- EPUB -->
                     <LinearLayout
                         android:id="@+id/homeEpubCard"
                         android:layout_width="match_parent"
@@ -510,8 +514,8 @@
                         android:layout_marginBottom="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="8dp">
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="9dp">
 
                         <LinearLayout
                             android:id="@+id/homeEpubInfo"
@@ -535,6 +539,7 @@
                                 android:id="@+id/tvHomeEpubStats"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
                                 android:text="Aujourd'hui : 0 min · 0 livre(s)"
@@ -552,7 +557,7 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
-                    <!-- JEUX : dernier jeu + stats + bouton "+" -->
+                    <!-- JEUX -->
                     <LinearLayout
                         android:id="@+id/homeGamesCard"
                         android:layout_width="match_parent"
@@ -560,8 +565,8 @@
                         android:layout_marginBottom="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="8dp">
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="9dp">
 
                         <LinearLayout
                             android:id="@+id/homeGamesInfo"
@@ -585,6 +590,7 @@
                                 android:id="@+id/tvHomeGamesStats"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
                                 android:text="0 jeu(x) prêt(s)"
@@ -610,23 +616,23 @@
 
                         <TextView
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="42dp"
                             android:layout_weight="1"
                             android:layout_marginEnd="6dp"
                             android:gravity="center"
                             android:text="✦ Tarot"
-                            android:textSize="12.5sp"
+                            android:textSize="13sp"
                             android:textStyle="bold"
                             android:tag="extra"
                             android:onClick="openTarot" />
 
                         <TextView
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="42dp"
                             android:layout_weight="1"
                             android:gravity="center"
                             android:text="📝 Notes"
-                            android:textSize="12.5sp"
+                            android:textSize="13sp"
                             android:textStyle="bold"
                             android:tag="extra"
                             android:onClick="openHomeNotes" />
@@ -1071,7 +1077,8 @@
                         android:paddingHorizontal="14dp"
                         android:text="← Retour Accueil"
                         android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold" 
+                        android:visibility="gone" />
 
 <TextView
                         android:id="@+id/subNews"
@@ -1250,7 +1257,8 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                    android:visibility="gone">
 
                         <TextView
                             android:id="@+id/subBooksFromBooks"
@@ -1366,7 +1374,8 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                    android:visibility="gone">
 
                         <TextView
                             android:id="@+id/subBooksFromGb"
@@ -1948,7 +1957,8 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     android:gravity="center"
                     android:text="← Retour Accueil"
                     android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold" 
+                        android:visibility="gone" />
 
             </LinearLayout>
             </FrameLayout>
@@ -2666,6 +2676,19 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     android:textSize="13sp"
                     android:visibility="gone" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/btnDockBackHome"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="6dp"
+                android:gravity="center"
+                android:text="← Retour à l'accueil"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
 
 
             <FrameLayout

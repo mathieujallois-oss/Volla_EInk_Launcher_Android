@@ -102,6 +102,7 @@ class MainActivity : AppCompatActivity() {
         setupJournal()
         setupOverlays()
 
+        findViewById<View?>(R.id.btnTarotBackHome)?.setOnClickListener { finish() }
         setupBackHandler()
         showMainSection("HOME")
     }

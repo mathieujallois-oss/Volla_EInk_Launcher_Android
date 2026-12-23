@@ -612,4 +612,19 @@
         </LinearLayout>
     </FrameLayout>
 
+
+    <TextView
+        android:id="@+id/btnTarotBackHome"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="12dp"
+        android:gravity="center"
+        android:text="← Retour à l'accueil"
+        android:textColor="@color/paper_ivory"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_crimson_tag" />
+
 </FrameLayout>
