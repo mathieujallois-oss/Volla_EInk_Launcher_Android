@@ -267,6 +267,32 @@ object EInkController {
                 secondAccent = Color.parseColor("#FFFFFF")
                 isDark = true
             }
+            PrefsManager.THEME_MEEGO -> {
+                // MeeGo Harmattan (Nokia N9) : noir profond, surfaces
+                // graphite brillantes, cyan Nokia, touche magenta.
+                bg = Color.parseColor("#0E1013")
+                surface = Color.parseColor("#1E2229")
+                border = Color.parseColor("#39414D")
+                textPrimary = Color.parseColor("#FFFFFF")
+                textSecondary = Color.parseColor("#C7CDD6")
+                textMuted = Color.parseColor("#8B94A3")
+                accent = Color.parseColor("#00A9E0")
+                secondAccent = Color.parseColor("#E4007C")
+                isDark = true
+            }
+            PrefsManager.THEME_SAILFISH -> {
+                // Sailfish OS : ambiance bleu-vert profonde, surfaces
+                // translucides, accent turquoise, touche orange chaude.
+                bg = Color.parseColor("#0A1E26")
+                surface = Color.parseColor("#16363F")
+                border = Color.parseColor("#2A5563")
+                textPrimary = Color.parseColor("#F4FBFC")
+                textSecondary = Color.parseColor("#B9D6DC")
+                textMuted = Color.parseColor("#7FA3AD")
+                accent = Color.parseColor("#00C2A8")
+                secondAccent = Color.parseColor("#FF7A45")
+                isDark = true
+            }
             PrefsManager.THEME_ADAPTIVE -> {
                 val adapt = PrefsManager.loadAdaptiveColors(ctx)
                 if (adapt != null) {
@@ -360,6 +386,8 @@ object EInkController {
             PrefsManager.THEME_HELLO_KITTY, PrefsManager.THEME_STRAY_KIDS
         )
         val effectiveSurface = when {
+            themePreset == PrefsManager.THEME_SAILFISH && !hasWall ->
+                ColorUtils.setAlphaComponent(surface, 218)
             hasWall -> ColorUtils.setAlphaComponent(surface, if (flatUi) 145 else 200)
             hasKpopPhotos -> ColorUtils.setAlphaComponent(surface, if (flatUi) 155 else 205)
             hasArtBg -> ColorUtils.setAlphaComponent(surface, if (flatUi) 195 else 225)

@@ -1150,6 +1150,14 @@ class MainActivity : AppCompatActivity() {
     private var pulleyItems: List<Pair<String, () -> Unit>> = emptyList()
     private var pulleySelected = -1
     private var pulleyOverlay: LinearLayout? = null
+    private var pulleyConsumed = false
+    private val pulleyDwellRunnable = Runnable {
+        if (pulleyDragging && pulleySelected in pulleyItems.indices) {
+            val action = pulleyItems[pulleySelected].second
+            pulleyConsumed = true
+            closePulley(action)
+        }
+    }
 
     /** Colonne d'un bouton latéral : le glissement y sert à choisir dans son menu. */
     private fun isAboveDockDot(x: Float): Boolean =
@@ -1291,9 +1299,9 @@ class MainActivity : AppCompatActivity() {
         pulleyOverlay?.let { rootContainer.removeView(it) }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(18))
+            setPadding(dp(12), dp(10), dp(12), dp(12))
             background = GradientDrawable().apply {
-                cornerRadius = dp(26).toFloat()
+                cornerRadius = dp(20).toFloat()
                 setColor(palette.surface)
                 if (palette.strokeWidthPx > 0) setStroke(palette.strokeWidthPx, palette.border)
             }
@@ -1302,22 +1310,25 @@ class MainActivity : AppCompatActivity() {
         for ((label, _) in pulleyItems) {
             box.addView(TextView(this).apply {
                 text = label
-                textSize = 19f
+                // Même échelle typographique que les pages.
+                textSize = TypeScale.TITLE * palette.fontScale
+                typeface = palette.typeface
                 gravity = Gravity.CENTER
-                setPadding(dp(16), dp(13), dp(16), dp(13))
+                val padV = (9 * palette.fontScale).toInt().coerceAtLeast(6)
+                setPadding(dp(14), dp(padV), dp(14), dp(padV))
             }, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(6) })
+            ).apply { bottomMargin = dp(4) })
         }
         val lp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP
         ).apply {
-            marginStart = dp(14)
-            marginEnd = dp(14)
-            topMargin = dp(10)
+            marginStart = dp(22)
+            marginEnd = dp(22)
+            topMargin = dp(8)
         }
         rootContainer.addView(box, lp)
         box.bringToFront()
@@ -1329,19 +1340,60 @@ class MainActivity : AppCompatActivity() {
         val box = pulleyOverlay ?: return
         if (selected == pulleySelected) return
         pulleySelected = selected
-        if (selected >= 0) vibrateSoft()
+        mainHandler.removeCallbacks(pulleyDwellRunnable)
+        if (selected >= 0) {
+            vibrateSoft()
+            // Garder le doigt arrêté sur une option l'active aussi,
+            // sans obliger à relâcher au bon moment.
+            mainHandler.postDelayed(pulleyDwellRunnable, 750L)
+        }
         for (i in 0 until box.childCount) {
             val tv = box.getChildAt(i) as? TextView ?: continue
             val isSel = i == selected
             tv.setTextColor(if (isSel) palette.accentText else palette.textPrimary)
             tv.typeface = if (isSel) palette.typefaceBold else palette.typeface
             tv.background = if (isSel) GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
+                cornerRadius = dp(13).toFloat()
                 setColor(palette.accent)
             } else null
             tv.scaleX = if (isSel) 1.03f else 1f
             tv.scaleY = if (isSel) 1.03f else 1f
         }
+    }
+
+    private fun closePulley(action: (() -> Unit)?) {
+        mainHandler.removeCallbacks(pulleyDwellRunnable)
+        val box = pulleyOverlay
+        val page = pageViewForTab(activeTab)
+        pulleyDragging = false
+        pulleyStartY = -1f
+        pulleySelected = -1
+        box?.animate()?.translationY(-dp(90).toFloat())?.alpha(0f)
+            ?.setDuration(200L)?.setInterpolator(DecelerateInterpolator(1.4f))
+            ?.withEndAction {
+                rootContainer.removeView(box)
+                if (pulleyOverlay === box) pulleyOverlay = null
+            }?.start()
+        page.animate().translationY(0f).setDuration(220L)
+            .setInterpolator(DecelerateInterpolator(1.4f)).start()
+        if (action != null) {
+            vibrateSoft()
+            mainHandler.postDelayed({ action() }, 120L)
+        }
+    }
+
+    /** Vrai si la zone défilante de la page est tout en haut. */
+    private fun isCurrentPageAtTop(): Boolean {
+        fun check(view: View): Boolean? {
+            if (!view.isShown) return null
+            if (view is android.widget.ScrollView) return view.scrollY <= 0
+            if (view is androidx.recyclerview.widget.RecyclerView) return !view.canScrollVertically(-1)
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) check(view.getChildAt(i))?.let { return it }
+            }
+            return null
+        }
+        return check(pageViewForTab(activeTab)) ?: true
     }
 
     private fun handlePulleyTouch(ev: MotionEvent): Boolean {
@@ -1351,20 +1403,27 @@ class MainActivity : AppCompatActivity() {
             MotionEvent.ACTION_DOWN -> {
                 pulleyStartX = ev.rawX
                 pulleyDragging = false
+                pulleyConsumed = false
                 pulleySelected = -1
-                // Départ dans la zone haute de la page (en-tête heure/date).
-                pulleyStartY = if (ev.rawY < dp(150)) ev.rawY else -1f
+                // Départ facile : zone haute élargie, ou n'importe où sur la
+                // page quand son contenu est déjà tout en haut (façon Sailfish).
+                pulleyStartY = if (!isInsideBottomDock(ev.rawX, ev.rawY) &&
+                    (ev.rawY < dp(230) || isCurrentPageAtTop())
+                ) ev.rawY else -1f
             }
             MotionEvent.ACTION_MOVE -> {
                 if (pulleyStartY >= 0f) {
                     val down = ev.rawY - pulleyStartY
-                    if (!pulleyDragging && down > dp(28) &&
-                        down > kotlin.math.abs(ev.rawX - pulleyStartX) * 1.5f
+                    if (!pulleyDragging && down > dp(16) &&
+                        down > kotlin.math.abs(ev.rawX - pulleyStartX) * 1.15f
                     ) {
                         pulleyDragging = true
+                        // Annule appui long (menu d'application) et hold-nav :
+                        // le geste appartient désormais au pulley.
+                        clearHoldNavState(hideImmediately = true)
                         pulleyItems = pulleyItemsForCurrentPage()
                         val box = buildPulleyOverlay()
-                        box.translationY = -dp(80).toFloat()
+                        box.translationY = -dp(60).toFloat()
                         box.alpha = 0f
                         val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
                         dispatchPages(cancel)
@@ -1372,14 +1431,15 @@ class MainActivity : AppCompatActivity() {
                     }
                     if (pulleyDragging) {
                         val box = pulleyOverlay ?: return true
-                        val reveal = (down - dp(28)).coerceAtLeast(0f)
-                        box.translationY = (-dp(80) + reveal * 0.55f).coerceAtMost(dp(6).toFloat())
-                        box.alpha = (reveal / dp(90)).coerceIn(0f, 1f)
+                        val reveal = (down - dp(16)).coerceAtLeast(0f)
+                        box.translationY = (-dp(60) + reveal * 0.55f).coerceAtMost(dp(6).toFloat())
+                        box.alpha = (reveal / dp(60)).coerceIn(0f, 1f)
                         val page = pageViewForTab(activeTab)
                         page.translationY = reveal * 0.28f
-                        val itemStep = dp(58).toFloat()
-                        val selected = if (reveal < dp(36)) -1
-                            else ((reveal - dp(36)) / itemStep).toInt()
+                        // Pas de sélection proportionnel à la taille de police.
+                        val itemStep = dp((44 * palette.fontScale).toInt().coerceAtLeast(36)).toFloat()
+                        val selected = if (reveal < dp(14)) -1
+                            else ((reveal - dp(14)) / itemStep).toInt()
                                 .coerceIn(0, pulleyItems.lastIndex)
                         updatePulleySelection(selected)
                         return true
@@ -1387,27 +1447,16 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pulleyConsumed) {
+                    pulleyConsumed = false
+                    pulleyStartY = -1f
+                    return true
+                }
                 if (pulleyDragging) {
                     val selected = pulleySelected
                     val action = if (ev.actionMasked == MotionEvent.ACTION_UP && selected in pulleyItems.indices)
                         pulleyItems[selected].second else null
-                    val box = pulleyOverlay
-                    val page = pageViewForTab(activeTab)
-                    pulleyDragging = false
-                    pulleyStartY = -1f
-                    pulleySelected = -1
-                    box?.animate()?.translationY(-dp(90).toFloat())?.alpha(0f)
-                        ?.setDuration(200L)?.setInterpolator(DecelerateInterpolator(1.4f))
-                        ?.withEndAction {
-                            rootContainer.removeView(box)
-                            if (pulleyOverlay === box) pulleyOverlay = null
-                        }?.start()
-                    page.animate().translationY(0f).setDuration(220L)
-                        .setInterpolator(DecelerateInterpolator(1.4f)).start()
-                    if (action != null) {
-                        vibrateSoft()
-                        mainHandler.postDelayed({ action() }, 120L)
-                    }
+                    closePulley(action)
                     return true
                 }
                 pulleyStartY = -1f
@@ -7176,7 +7225,9 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.THEME_DARK,
             PrefsManager.THEME_MATRIX,
             PrefsManager.THEME_CYBERPUNK,
-            PrefsManager.THEME_RETHING
+            PrefsManager.THEME_RETHING,
+            PrefsManager.THEME_MEEGO,
+            PrefsManager.THEME_SAILFISH
         )
         val labels = presetIds.map { PrefsManager.THEME_LABELS[it] }.toTypedArray()
         val curIdx = presetIds.indexOf(PrefsManager.getThemePreset(this)).coerceAtLeast(0)
@@ -7218,7 +7269,28 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
+                var recreateForMask = false
                 when (which) {
+                    PrefsManager.THEME_MEEGO -> {
+                        PrefsManager.setFontStyle(this, PrefsManager.FONT_SANS)
+                        PrefsManager.setFlatUi(this, false)
+                        if (PrefsManager.getIconMaskMode(this) != IconMasks.MODE_MEEGO) {
+                            PrefsManager.setIconMaskMode(this, IconMasks.MODE_MEEGO)
+                            recreateForMask = true
+                        }
+                        customToastShown = true
+                        Toast.makeText(this, "Thème MeeGo : squircle du Nokia N9, swipe et pulley actifs", Toast.LENGTH_LONG).show()
+                    }
+                    PrefsManager.THEME_SAILFISH -> {
+                        PrefsManager.setFontStyle(this, PrefsManager.FONT_SANS)
+                        PrefsManager.setFlatUi(this, true)
+                        if (PrefsManager.getIconMaskMode(this) != IconMasks.MODE_SAILFISH) {
+                            PrefsManager.setIconMaskMode(this, IconMasks.MODE_SAILFISH)
+                            recreateForMask = true
+                        }
+                        customToastShown = true
+                        Toast.makeText(this, "Thème Sailfish OS : glissez vers le bas pour le menu pulley", Toast.LENGTH_LONG).show()
+                    }
                     PrefsManager.THEME_MATRIX -> PrefsManager.setFontStyle(this, PrefsManager.FONT_MATRIX)
                     PrefsManager.THEME_CYBERPUNK -> PrefsManager.setFontStyle(this, PrefsManager.FONT_CYBERPUNK)
                     PrefsManager.THEME_JUNJI_ITO -> PrefsManager.setFontStyle(this, PrefsManager.FONT_SERIF)
@@ -7279,6 +7351,7 @@ class MainActivity : AppCompatActivity() {
                 EInkController.applySystemMonochrome(this, false)
                 applyThemeToUi()
                 d.dismiss()
+                if (recreateForMask) recreate()
             }
             .showSafely()
     }

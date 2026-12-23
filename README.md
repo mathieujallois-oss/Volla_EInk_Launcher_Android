@@ -1,5 +1,10 @@
 # E-Ink Launcher v4.0 (Springboard E-Ink)
 
+## Nouveautés v10.12.0
+- Thèmes MeeGo (Nokia N9) et Sailfish OS dans le choix du thème : couleurs de leur univers, masque d'icônes assorti appliqué automatiquement.
+- Menu pulley plus facile à déclencher : départ n'importe où quand la page est en haut, seuil réduit, annulation de l'appui long, activation en gardant le doigt arrêté sur l'option ou en relâchant.
+- Menu pulley dimensionné selon la taille de police des pages.
+
 ## Nouveautés v10.11.0
 - Animations fluides façon MeeGo/Sailfish : transitions de pages en fondu/glissement, swipe vers le haut qui suit le doigt avec parallaxe vers les fenêtres ouvertes.
 - Masque des icônes dans Paramètres > Apparence : Aucun, MeeGo (squircle brillant du Nokia N9) ou Sailfish OS (carré arrondi dégradé).
