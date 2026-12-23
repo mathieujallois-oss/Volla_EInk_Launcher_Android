@@ -390,60 +390,131 @@
                     android:layout_marginTop="10dp"
                     android:orientation="vertical">
 
+                    <!-- ACTUALITÉS (2 flux RSS visibles + pastilles ◀ / ▶) -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:layout_marginBottom="8dp">
+                        android:layout_marginBottom="6dp">
 
                         <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="52dp"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
+                            android:id="@+id/btnHomeRssPrev"
+                            android:layout_width="32dp"
+                            android:layout_height="28dp"
                             android:gravity="center"
-                            android:text="📰 Actualités"
-                            android:textSize="13sp"
+                            android:text="◀"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvHomeRssHeader"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="ACTUALITÉS"
+                            android:textSize="12sp"
                             android:textStyle="bold"
-                            android:tag="extra"
                             android:onClick="openHomeRss" />
 
                         <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="52dp"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
+                            android:id="@+id/btnHomeRssNext"
+                            android:layout_width="32dp"
+                            android:layout_height="28dp"
                             android:gravity="center"
-                            android:text="⚽ Sport"
-                            android:textSize="13sp"
+                            android:text="▶"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvHomeRssItem1"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="5dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="Chargement des actualités..."
+                        android:textSize="12.5sp" />
+
+                    <TextView
+                        android:id="@+id/tvHomeRssItem2"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text=""
+                        android:textSize="12.5sp" />
+
+                    <!-- SPORT (2 résultats visibles + pastilles ◀ / ▶) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:layout_marginBottom="6dp">
+
+                        <TextView
+                            android:id="@+id/btnHomeSportPrev"
+                            android:layout_width="32dp"
+                            android:layout_height="28dp"
+                            android:gravity="center"
+                            android:text="◀"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvHomeSportHeader"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="SPORT"
+                            android:textSize="12sp"
                             android:textStyle="bold"
-                            android:tag="extra"
                             android:onClick="openHomeSport" />
 
                         <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="52dp"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
+                            android:id="@+id/btnHomeSportNext"
+                            android:layout_width="32dp"
+                            android:layout_height="28dp"
                             android:gravity="center"
-                            android:text="📝 Notes"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:tag="extra"
-                            android:onClick="openHomeNotes" />
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="52dp"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:text="📚 Livres"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:tag="extra"
-                            android:onClick="openHomeBooks" />
+                            android:text="▶"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
 
+                    <TextView
+                        android:id="@+id/tvHomeSportItem1"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="5dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="Chargement des résultats sportifs..."
+                        android:textSize="12.5sp" />
+
+                    <TextView
+                        android:id="@+id/tvHomeSportItem2"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text=""
+                        android:textSize="12.5sp" />
+
+                    <!-- ACCÈS PLEIN ÉCRAN : EPUB · JEUX · TAROT · NOTES -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -451,50 +522,50 @@
 
                         <TextView
                             android:layout_width="0dp"
-                            android:layout_height="52dp"
+                            android:layout_height="44dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:gravity="center"
+                            android:text="📚 EPUB"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold"
+                            android:tag="extra"
+                            android:onClick="openHomeBooks" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
                             android:layout_weight="1"
                             android:layout_marginEnd="6dp"
                             android:gravity="center"
                             android:text="🎮 Jeux"
-                            android:textSize="13sp"
+                            android:textSize="12.5sp"
                             android:textStyle="bold"
                             android:tag="extra"
                             android:onClick="openHomeGames" />
 
                         <TextView
                             android:layout_width="0dp"
-                            android:layout_height="52dp"
+                            android:layout_height="44dp"
                             android:layout_weight="1"
                             android:layout_marginEnd="6dp"
                             android:gravity="center"
                             android:text="✦ Tarot"
-                            android:textSize="13sp"
+                            android:textSize="12.5sp"
                             android:textStyle="bold"
                             android:tag="extra"
                             android:onClick="openTarot" />
 
                         <TextView
                             android:layout_width="0dp"
-                            android:layout_height="52dp"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
-                            android:gravity="center"
-                            android:text="✉ Hub"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:tag="extra"
-                            android:onClick="openHomeHub" />
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="52dp"
+                            android:layout_height="44dp"
                             android:layout_weight="1"
                             android:gravity="center"
-                            android:text="⚙ Réglages"
-                            android:textSize="13sp"
+                            android:text="📝 Notes"
+                            android:textSize="12.5sp"
                             android:textStyle="bold"
                             android:tag="extra"
-                            android:onClick="openHomeSettings" />
+                            android:onClick="openHomeNotes" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -635,7 +706,8 @@
                             android:id="@+id/fastScrollApps"
                             android:layout_width="24dp"
                             android:layout_height="match_parent"
-                            android:layout_marginStart="2dp" />
+                            android:layout_marginStart="2dp"
+                        android:visibility="gone" />
                     </LinearLayout>
 
                     <TextView
@@ -730,7 +802,8 @@
                         android:paddingHorizontal="11dp"
                         android:paddingVertical="6dp"
                         android:text="Toutes"
-                        android:textSize="12.5sp" />
+                        android:textSize="12.5sp"
+                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/chipAppFreq"
@@ -741,7 +814,8 @@
                         android:paddingHorizontal="11dp"
                         android:paddingVertical="6dp"
                         android:text="Récentes"
-                        android:textSize="12.5sp" />
+                        android:textSize="12.5sp"
+                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/chipAppPersonal"
@@ -769,7 +843,18 @@
                         android:layout_height="1dp"
                         android:layout_weight="1" />
 
-                    <TextView
+                                        <TextView
+                        android:id="@+id/btnAddAppFolder"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="6dp"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:text="+ Dossier"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+<TextView
                         android:id="@+id/btnAppLayoutToggle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -788,7 +873,8 @@
                         android:paddingVertical="6dp"
                         android:text="A–Z"
                         android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold"
+                        android:visibility="gone" />
                 </LinearLayout>
 
 

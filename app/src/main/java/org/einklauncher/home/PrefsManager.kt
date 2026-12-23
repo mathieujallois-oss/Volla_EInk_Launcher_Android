@@ -1082,4 +1082,37 @@ object PrefsManager {
     fun getHubSpacingMode(ctx: Context): Int = prefs(ctx).getInt(KEY_HUB_SPACING, 2).coerceIn(0, 3)
     fun setHubSpacingMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_HUB_SPACING, mode.coerceIn(0, 3)).apply()
     fun getHubSpacingFactor(ctx: Context): Float = HUB_SPACING_FACTORS[getHubSpacingMode(ctx)]
+
+    // Custom App Folders (v9.2)
+    private const val KEY_APP_FOLDERS_JSON = "app_folders_v92"
+
+    fun loadAppFolders(ctx: Context): LinkedHashMap<String, MutableList<String>> {
+        val out = LinkedHashMap<String, MutableList<String>>()
+        val raw = prefs(ctx).getString(KEY_APP_FOLDERS_JSON, null) ?: return out
+        try {
+            val obj = org.json.JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val name = keys.next()
+                val arr = obj.optJSONArray(name) ?: continue
+                val list = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i).trim()
+                    if (v.isNotEmpty()) list.add(v)
+                }
+                if (name.isNotBlank()) out[name] = list
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    fun saveAppFolders(ctx: Context, folders: Map<String, List<String>>) {
+        val obj = org.json.JSONObject()
+        for ((name, list) in folders) {
+            val arr = org.json.JSONArray()
+            list.distinct().forEach { arr.put(it) }
+            obj.put(name, arr)
+        }
+        prefs(ctx).edit().putString(KEY_APP_FOLDERS_JSON, obj.toString()).apply()
+    }
 }

@@ -135,7 +135,7 @@ class MainActivity : AppCompatActivity() {
     private var activeTab = TAB_SPRINGBOARD
     private var previousTabBeforeContacts = TAB_SPRINGBOARD
     private var previousTabBeforeHub = TAB_SPRINGBOARD
-    private var activeAppFilterMode = APP_FILTER_ALL
+    private var activeAppFilterMode = APP_FILTER_PERSONAL
     private var activeCollSub = COLL_NEWS
     private var activeBooksSub = BOOKS_SUB_EPUB
 
@@ -550,6 +550,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etUniversalSearch: EditText
     private lateinit var btnClearUniversalSearch: TextView
     private var afShowBubbles = false
+    private lateinit var btnAddAppFolder: TextView
+    private lateinit var btnHomeRssPrev: TextView
+    private lateinit var btnHomeRssNext: TextView
+    private lateinit var tvHomeRssHeader: TextView
+    private lateinit var tvHomeRssItem1: TextView
+    private lateinit var tvHomeRssItem2: TextView
+    private lateinit var btnHomeSportPrev: TextView
+    private lateinit var btnHomeSportNext: TextView
+    private lateinit var tvHomeSportHeader: TextView
+    private lateinit var tvHomeSportItem1: TextView
+    private lateinit var tvHomeSportItem2: TextView
+    private var homeRssOffset = 0
+    private var homeSportOffset = 0
     private lateinit var btnSecondDot: FrameLayout
     private lateinit var tvSecondDotGlyph: TextView
     private lateinit var ivSecondDotPill: ImageView
@@ -1192,6 +1205,95 @@ class MainActivity : AppCompatActivity() {
 
     fun openHomeSettings(v: View) {
         showTab(TAB_SETTINGS)
+    }
+
+    private fun renderHomeNewsAndSport() {
+        if (!::tvHomeRssItem1.isInitialized) return
+        for (b in listOf(btnHomeRssPrev, btnHomeRssNext, btnHomeSportPrev, btnHomeSportNext)) {
+            styleBox(b, palette.surface, !palette.flatUi, 14f)
+            b.setTextColor(palette.textPrimary)
+        }
+        tvHomeRssHeader.setTextColor(palette.accent)
+        tvHomeSportHeader.setTextColor(palette.accent)
+
+        // RSS (2 visible items)
+        val a1 = rssArticles.getOrNull(homeRssOffset)
+        val a2 = rssArticles.getOrNull(homeRssOffset + 1)
+        styleBox(tvHomeRssItem1, palette.surface, !palette.flatUi, 12f)
+        styleBox(tvHomeRssItem2, palette.surface, !palette.flatUi, 12f)
+        tvHomeRssItem1.setTextColor(palette.textPrimary)
+        tvHomeRssItem2.setTextColor(palette.textPrimary)
+        if (a1 != null) {
+            tvHomeRssItem1.text = "• ${a1.title}"
+            tvHomeRssItem1.setOnClickListener {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a1.link))) } catch (_: Exception) { openHomeRss(it) }
+            }
+        } else {
+            tvHomeRssItem1.text = "Appuyer pour charger les actualités RSS"
+            tvHomeRssItem1.setOnClickListener { openHomeRss(it) }
+        }
+        if (a2 != null) {
+            tvHomeRssItem2.visibility = View.VISIBLE
+            tvHomeRssItem2.text = "• ${a2.title}"
+            tvHomeRssItem2.setOnClickListener {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a2.link))) } catch (_: Exception) { openHomeRss(it) }
+            }
+        } else {
+            tvHomeRssItem2.visibility = View.GONE
+        }
+
+        // Sport (2 visible items)
+        val s1 = sportMatches.getOrNull(homeSportOffset)
+        val s2 = sportMatches.getOrNull(homeSportOffset + 1)
+        styleBox(tvHomeSportItem1, palette.surface, !palette.flatUi, 12f)
+        styleBox(tvHomeSportItem2, palette.surface, !palette.flatUi, 12f)
+        tvHomeSportItem1.setTextColor(palette.textPrimary)
+        tvHomeSportItem2.setTextColor(palette.textPrimary)
+        if (s1 != null) {
+            tvHomeSportItem1.text = "${s1.homeTeam} ${s1.score} ${s1.awayTeam} (${s1.competition})"
+            tvHomeSportItem1.setOnClickListener { openHomeSport(it) }
+        } else {
+            tvHomeSportItem1.text = "Appuyer pour charger les résultats sportifs"
+            tvHomeSportItem1.setOnClickListener { openHomeSport(it) }
+        }
+        if (s2 != null) {
+            tvHomeSportItem2.visibility = View.VISIBLE
+            tvHomeSportItem2.text = "${s2.homeTeam} ${s2.score} ${s2.awayTeam} (${s2.competition})"
+            tvHomeSportItem2.setOnClickListener { openHomeSport(it) }
+        } else {
+            tvHomeSportItem2.visibility = View.GONE
+        }
+    }
+
+    private fun showCreateFolderDialog() {
+        val input = EditText(this).apply {
+            hint = "Nom du dossier (ex: Travail, Réseaux...)"
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nouveau dossier d’applications")
+            .setView(input)
+            .setPositiveButton("Choisir les applis") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) return@setPositiveButton
+                val vis = visibleApps()
+                val labels = vis.map { it.label }.toTypedArray()
+                val checked = BooleanArray(vis.size)
+                AlertDialog.Builder(this)
+                    .setTitle("Dossier : $name")
+                    .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+                    .setPositiveButton("Enregistrer") { _, _ ->
+                        val selectedKeys = vis.filterIndexed { idx, _ -> checked[idx] }.map { it.uniqueKey() }
+                        val folders = PrefsManager.loadAppFolders(this)
+                        folders[name] = selectedKeys.toMutableList()
+                        PrefsManager.saveAppFolders(this, folders)
+                        renderAppsList()
+                    }
+                    .setNegativeButton("Annuler", null)
+                    .showSafely()
+            }
+            .setNegativeButton("Annuler", null)
+            .showSafely()
     }
 
     fun openActiveFramesPage3() {
@@ -2233,6 +2335,43 @@ class MainActivity : AppCompatActivity() {
         universalSearchBox = findViewById(R.id.universalSearchBox)
         etUniversalSearch = findViewById(R.id.etUniversalSearch)
         btnClearUniversalSearch = findViewById(R.id.btnClearUniversalSearch)
+        btnAddAppFolder = findViewById(R.id.btnAddAppFolder)
+        btnHomeRssPrev = findViewById(R.id.btnHomeRssPrev)
+        btnHomeRssNext = findViewById(R.id.btnHomeRssNext)
+        tvHomeRssHeader = findViewById(R.id.tvHomeRssHeader)
+        tvHomeRssItem1 = findViewById(R.id.tvHomeRssItem1)
+        tvHomeRssItem2 = findViewById(R.id.tvHomeRssItem2)
+        btnHomeSportPrev = findViewById(R.id.btnHomeSportPrev)
+        btnHomeSportNext = findViewById(R.id.btnHomeSportNext)
+        tvHomeSportHeader = findViewById(R.id.tvHomeSportHeader)
+        tvHomeSportItem1 = findViewById(R.id.tvHomeSportItem1)
+        tvHomeSportItem2 = findViewById(R.id.tvHomeSportItem2)
+
+        btnAddAppFolder.setOnClickListener { showCreateFolderDialog() }
+        btnHomeRssPrev.setOnClickListener {
+            if (rssArticles.isNotEmpty()) {
+                homeRssOffset = (homeRssOffset - 2).let { if (it < 0) ((rssArticles.size - 1) / 2) * 2 else it }
+                renderHomeNewsAndSport()
+            }
+        }
+        btnHomeRssNext.setOnClickListener {
+            if (rssArticles.isNotEmpty()) {
+                homeRssOffset = (homeRssOffset + 2) % rssArticles.size
+                renderHomeNewsAndSport()
+            }
+        }
+        btnHomeSportPrev.setOnClickListener {
+            if (sportMatches.isNotEmpty()) {
+                homeSportOffset = (homeSportOffset - 2).let { if (it < 0) ((sportMatches.size - 1) / 2) * 2 else it }
+                renderHomeNewsAndSport()
+            }
+        }
+        btnHomeSportNext.setOnClickListener {
+            if (sportMatches.isNotEmpty()) {
+                homeSportOffset = (homeSportOffset + 2) % sportMatches.size
+                renderHomeNewsAndSport()
+            }
+        }
 
         btnAfModeToggle.setOnClickListener {
             afShowBubbles = !afShowBubbles
@@ -3183,6 +3322,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderSpringboard() {
+        renderHomeNewsAndSport()
         dailyWisdomCard.visibility = if (PrefsManager.isShowWisdom(this)) View.VISIBLE else View.GONE
         homeFitnessBar.visibility = if (PrefsManager.isShowFitnessBar(this)) View.VISIBLE else View.GONE
         updateFitnessBarUi()
@@ -3435,8 +3575,9 @@ class MainActivity : AppCompatActivity() {
             query.isEmpty() || AlphabetHelper.normalizeForSearch(it.label).contains(query)
         }
 
-        val smart = PrefsManager.isSmartSort(this) && activeAppFilterMode == APP_FILTER_ALL && query.isEmpty()
-        val layoutMode = if (smart) -1 else PrefsManager.getAppLayoutMode(this)
+        val smart = PrefsManager.isSmartSort(this) && query.isEmpty()
+        val rawLayoutMode = PrefsManager.getAppLayoutMode(this)
+        val layoutMode = if (rawLayoutMode == PrefsManager.APP_LAYOUT_GRID_PAGED) PrefsManager.APP_LAYOUT_GRID_SCROLL else rawLayoutMode
         val showIcons = PrefsManager.isShowAppIcons(this)
         val pinnedRed = PrefsManager.getPinnedApps(this)
         val pinnedSecond = PrefsManager.getSecondDotApps(this)
@@ -3463,26 +3604,46 @@ class MainActivity : AppCompatActivity() {
             rvApps.visibility = View.VISIBLE
             appsPagedContainer.visibility = View.GONE
             btnAppAlphaJump.visibility = View.GONE
+            if (::btnAddAppFolder.isInitialized) {
+                styleBox(btnAddAppFolder, palette.surface, !palette.flatUi, 14f)
+                btnAddAppFolder.setTextColor(palette.textPrimary)
+            }
 
             val cols = PrefsManager.getAppGridCols(this)
-            if (rvApps.layoutManager !is GridLayoutManager || (rvApps.layoutManager as GridLayoutManager).spanCount != cols) {
-                rvApps.layoutManager = GridLayoutManager(this, cols)
-            }
             val gridRows = mutableListOf<AppListRow>()
-            var lastLetter = ""
-            filtered.forEachIndexed { idx, app ->
-                val l = AlphabetHelper.bucketLetter(app.label)
-                if (l != lastLetter) {
-                    lastLetter = l
-                    appHeaderPositions[l] = idx
+            val folders = PrefsManager.loadAppFolders(this)
+            val assignedKeys = mutableSetOf<String>()
+            if (query.isEmpty()) {
+                for ((fname, keys) in folders) {
+                    val fApps = filtered.filter { it.uniqueKey() in keys }
+                    if (fApps.isNotEmpty()) {
+                        gridRows.add(AppListRow.Header("📁 $fname"))
+                        fApps.forEach {
+                            gridRows.add(AppListRow.AppEntry(it))
+                            assignedKeys.add(it.uniqueKey())
+                        }
+                    }
                 }
-                gridRows.add(AppListRow.AppEntry(app))
             }
+            val remaining = filtered.filter { it.uniqueKey() !in assignedKeys }
+            if (smart) {
+                gridRows.addAll(SmartCategories.rows(this, remaining))
+            } else {
+                remaining.forEach { gridRows.add(AppListRow.AppEntry(it)) }
+            }
+
+            val glm = GridLayoutManager(this, cols).apply {
+                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int): Int =
+                        if (position in gridRows.indices && gridRows[position] is AppListRow.Header) cols else 1
+                }
+            }
+            rvApps.layoutManager = glm
             appListAdapter.update(gridRows, palette, pinnedRed, pinnedSecond, showIcons, true)
         } else {
             rvApps.visibility = View.VISIBLE
             appsPagedContainer.visibility = View.GONE
-            btnAppAlphaJump.visibility = if (activeAppFilterMode == APP_FILTER_FREQ || query.isNotEmpty()) View.GONE else View.VISIBLE
+            btnAppAlphaJump.visibility = View.GONE
 
             if (rvApps.layoutManager != appsLinearLM) {
                 rvApps.layoutManager = appsLinearLM
