@@ -434,7 +434,7 @@ object PrefsManager {
 
     fun setHomeFavDockApps(ctx: Context, keys: List<String>) {
         val arr = JSONArray()
-        keys.distinct().take(6).forEach { arr.put(it) }
+        keys.distinct().take(8).forEach { arr.put(it) }
         prefs(ctx).edit().putString(KEY_HOME_FAV_DOCK, arr.toString()).apply()
     }
 
@@ -443,7 +443,7 @@ object PrefsManager {
         val added = if (list.contains(uniqueKey)) {
             list.remove(uniqueKey); false
         } else {
-            if (list.size >= 6) list.removeAt(0)
+            if (list.size >= 8) list.removeAt(0)
             list.add(uniqueKey); true
         }
         setHomeFavDockApps(ctx, list)
@@ -635,8 +635,13 @@ object PrefsManager {
     fun getAppLayoutMode(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_LAYOUT_MODE, APP_LAYOUT_LIST).coerceIn(0, 2)
     fun setAppLayoutMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_APP_LAYOUT_MODE, mode.coerceIn(0, 2)).apply()
 
-    fun getAppGridCols(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_GRID_COLS, 4).coerceIn(3, 5)
-    fun setAppGridCols(ctx: Context, cols: Int) = prefs(ctx).edit().putInt(KEY_APP_GRID_COLS, cols.coerceIn(3, 5)).apply()
+    fun getAppGridCols(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_GRID_COLS, 4).coerceIn(3, 6)
+    fun setAppGridCols(ctx: Context, cols: Int) = prefs(ctx).edit().putInt(KEY_APP_GRID_COLS, cols.coerceIn(3, 6)).apply()
+
+    fun getDockAppStyle(ctx: Context): Int = prefs(ctx).getInt("dock_app_style", 0)
+    fun setDockAppStyle(ctx: Context, i: Int) = prefs(ctx).edit().putInt("dock_app_style", i).apply()
+    fun isHideAppNames(ctx: Context): Boolean = prefs(ctx).getBoolean("hide_app_names", false)
+    fun setHideAppNames(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("hide_app_names", on).apply()
 
     fun getAppGridRows(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_GRID_ROWS, 5).coerceIn(4, 6)
     fun setAppGridRows(ctx: Context, rows: Int) = prefs(ctx).edit().putInt(KEY_APP_GRID_ROWS, rows.coerceIn(4, 6)).apply()

@@ -843,155 +843,59 @@ class MainActivity : AppCompatActivity() {
         updateTiltSensorState()
     }
 
+    private var headerPages: List<View> = emptyList()
+    private val headerTick = object : Runnable {
+        override fun run() {
+            headerPages.forEach { it.invalidate() }
+            mainHandler.postDelayed(this, 15_000L)
+        }
+    }
+
     private fun renderHomeFavDock(showWhenIdle: Boolean) {
+        val dock = homeFavDockContainer
+        val bar = findViewById<View>(R.id.bottomDockBar)
+        val column = bar.parent as android.view.ViewGroup
+        if (dock.parent !== column) {
+            (dock.parent as android.view.ViewGroup).removeView(dock)
+            column.addView(dock, column.indexOfChild(bar), android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        dock.removeAllViews()
         if (!showWhenIdle || !PrefsManager.isShowHomeFavDock(this)) {
-            homeFavDockContainer.visibility = View.GONE
+            dock.visibility = View.GONE
             return
         }
-        homeFavDockContainer.visibility = View.GONE
-        homeFavDockContainer.removeAllViews()
-
-        val favKeys = PrefsManager.getHomeFavDockApps(this)
-        val appByKey = allApps.associateBy { it.uniqueKey() }
-        val favApps = favKeys.mapNotNull { appByKey[it] }
-        val showIcons = PrefsManager.isShowAppIcons(this)
-        val colorMode = PrefsManager.getBubbleColorMode(this)
-        val customColor = PrefsManager.getBubbleCustomColor(this)
-        val grayFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
-
-        styleBox(
-            homeFavDockContainer,
-            ColorUtils.setAlphaComponent(palette.surface, if (palette.isEInkMax) 255 else 185),
-            !palette.flatUi || palette.isEInkMax,
-            18f
-        )
-
-        if (favApps.isEmpty()) {
-            val addBtn = TextView(this).apply {
-                text = "+ Choisir mes applications du dock"
-                typeface = palette.typefaceBold
-                setTextColor(palette.textSecondary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f * palette.fontScale.coerceAtMost(1.1f))
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                setOnClickListener {
-                    vibrateSoft()
-                    showHomeFavDockPicker()
-                }
-            }
-            homeFavDockContainer.addView(addBtn)
-            return
+        dock.visibility = View.VISIBLE
+        dock.background = null
+        dock.setPadding(dp(6), dp(2), dp(6), dp(2))
+        val byKey = allApps.associateBy { it.uniqueKey() }
+        val apps = PrefsManager.getHomeFavDockApps(this).mapNotNull { byKey[it] }.take(8)
+        val style = PrefsManager.getDockAppStyle(this)
+        fun cell() = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            dock.addView(this, android.widget.LinearLayout.LayoutParams(0, dp(if (style == 2) 52 else 40), 1f))
         }
-
-        val slotSize = dp(46)
-        for (app in favApps) {
-            val dominant = BubblesView.extractDominantColor(app.icon, app.uniqueKey(), palette.accent)
-            val fillColor: Int
-            val strokeColor: Int
-            val useGray: Boolean
-            val tintCol: Int?
-            when {
-                palette.isEInkMax -> {
-                    fillColor = palette.surface; strokeColor = palette.border; useGray = true; tintCol = null
-                }
-                colorMode == PrefsManager.BUBBLE_COLOR_CUSTOM && customColor != 0 -> {
-                    fillColor = if (showIcons) ColorUtils.setAlphaComponent(customColor, 48) else customColor
-                    strokeColor = customColor; useGray = true
-                    tintCol = if (ColorUtils.calculateLuminance(customColor) > 0.20) customColor else null
-                }
-                colorMode == PrefsManager.BUBBLE_COLOR_ACCENT -> {
-                    fillColor = if (showIcons) ColorUtils.setAlphaComponent(palette.accent, 32) else palette.accent
-                    strokeColor = ColorUtils.setAlphaComponent(palette.accent, 180)
-                    useGray = true; tintCol = palette.accent
-                }
-                colorMode == PrefsManager.BUBBLE_COLOR_MONO -> {
-                    fillColor = palette.bg; strokeColor = palette.border; useGray = true; tintCol = null
-                }
-                else -> {
-                    if (showIcons) {
-                        fillColor = ColorUtils.setAlphaComponent(dominant, 32)
-                        strokeColor = ColorUtils.setAlphaComponent(dominant, 140)
-                    } else {
-                        fillColor = dominant
-                        strokeColor = ColorUtils.blendARGB(dominant, if (palette.isDark) Color.WHITE else Color.BLACK, 0.2f)
-                    }
-                    useGray = false; tintCol = null
-                }
-            }
-
-            val slot = FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(slotSize, slotSize).apply {
-                    marginStart = dp(5)
-                    marginEnd = dp(5)
-                }
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(fillColor)
-                    setStroke(if (palette.isEInkMax) palette.strokeWidthPx else dp(1), strokeColor)
-                }
-                setOnClickListener {
-                    vibrateSoft()
-                    AppRepository.launchApp(this@MainActivity, app)
-                }
-                setOnLongClickListener {
-                    vibrateSoft()
-                    showHomeFavDockPicker()
-                    true
-                }
-            }
-
-            if (showIcons && app.icon != null) {
-                val iv = ImageView(this).apply {
-                    val sz = dp(26)
-                    layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    setImageDrawable(BubblesView.cloneDrawableSafely(app.icon, this@MainActivity))
-                    when {
-                        tintCol != null -> colorFilter = BubblesView.buildLuminanceTintFilter(tintCol)
-                        useGray -> colorFilter = grayFilter
-                        else -> clearColorFilter()
-                    }
-                }
-                slot.addView(iv)
-            } else {
-                val tv = TextView(this).apply {
-                    layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        Gravity.CENTER
-                    )
-                    gravity = Gravity.CENTER
-                    text = BubblesView.extractInitials(app.label)
-                    maxLines = 1
-                    typeface = palette.typefaceBold
-                    setTextColor(BubblesView.bestContrastTextColor(fillColor, palette.bg))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f * palette.fontScale.coerceAtMost(1.08f))
-                }
-                slot.addView(tv)
-            }
-            homeFavDockContainer.addView(slot)
+        fun label(value: String) = TextView(this).apply {
+            text = value
+            maxLines = 1
+            gravity = android.view.Gravity.CENTER
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textSize = 10f
+            typeface = palette.typeface
+            setTextColor(palette.textPrimary)
         }
-
-        if (favApps.size < 6) {
-            val editSlot = TextView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply {
-                    marginStart = dp(4)
-                }
-                gravity = Gravity.CENTER
-                text = "+"
-                typeface = palette.typefaceBold
-                setTextColor(palette.textMuted)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.TRANSPARENT)
-                    setStroke(dp(1), ColorUtils.setAlphaComponent(palette.border, 150))
-                }
-                setOnClickListener {
-                    vibrateSoft()
-                    showHomeFavDockPicker()
-                }
-            }
-            homeFavDockContainer.addView(editSlot)
+        if (apps.isEmpty()) cell().apply {
+            addView(label("+ Choisir les applications du dock"))
+            setOnClickListener { showHomeFavDockPicker() }
+        }
+        for (app in apps) cell().apply {
+            if (style != 1) addView(android.widget.ImageView(context).apply {
+                setImageDrawable(app.icon?.constantState?.newDrawable()?.mutate() ?: app.icon)
+            }, android.widget.LinearLayout.LayoutParams(dp(32), dp(32)))
+            if (style != 0) addView(label(app.label))
+            setOnClickListener { AppRepository.launchApp(this@MainActivity, app) }
+            setOnLongClickListener { showHomeFavDockPicker(); true }
         }
     }
 
@@ -1328,14 +1232,14 @@ class MainActivity : AppCompatActivity() {
                     val lp = button.layoutParams as android.widget.LinearLayout.LayoutParams
                     lp.width = 0
                     lp.weight = 1f
-                    lp.height = dp(44)
+                    lp.height = dp(38)
                     lp.setMargins(dp(4), 0, dp(4), 0)
                     button.minimumWidth = 0
                     button.layoutParams = lp
                 }
-                styleBox(btnDockHome, palette.surface, !palette.flatUi, 22f)
-                styleBox(btnDockSearch, palette.surface, !palette.flatUi, 22f)
-                if (PrefsManager.getEInkMode(this) == PrefsManager.EINK_OFF) styleBox(btnDockEInk, palette.surface, !palette.flatUi, 22f)
+                styleBox(btnDockHome, palette.surface, !palette.flatUi, 19f)
+                styleBox(btnDockSearch, palette.surface, !palette.flatUi, 19f)
+                if (PrefsManager.getEInkMode(this) == PrefsManager.EINK_OFF) styleBox(btnDockEInk, palette.surface, !palette.flatUi, 19f)
             }
         }
     }
@@ -1506,9 +1410,14 @@ class MainActivity : AppCompatActivity() {
     private fun renderActiveFramesPage3() {
         if (!::pageActiveFrames.isInitialized) return
         val canPreview = ActiveFrameStore.isServiceEnabled(this)
-        tvActiveFramesPageTitle.visibility = if (canPreview) View.GONE else View.VISIBLE
-        if (!canPreview) {
-            tvActiveFramesPageTitle.text = "Activer les aperçus ›"
+        tvActiveFramesPageTitle.visibility = if (canPreview && ActiveFrameService.captures > 0) View.GONE else View.VISIBLE
+        if (!canPreview || ActiveFrameService.captures == 0) {
+            tvActiveFramesPageTitle.text = when {
+                !canPreview -> "Activer les aperçus ›"
+                !ActiveFrameService.connected -> "Service arrêté : désactivez puis réactivez ›"
+                ActiveFrameService.lastError != 0 -> "Capture refusée (code ${ActiveFrameService.lastError}) ›"
+                else -> "Aucune capture pour l'instant ›"
+            }
             tvActiveFramesPageTitle.setOnClickListener { ActiveFrameStore.openAccessibilitySettings(this) }
             styleText(tvActiveFramesPageTitle, TypeScale.CONTROL, true, palette.accent)
         }
@@ -2005,17 +1914,18 @@ class MainActivity : AppCompatActivity() {
         if (::bookLibraryContainer.isInitialized) {
             bookLibraryContainer.setPadding(dp(4), 0, dp(4), dp(8))
         }
-        val bandHeight = if (immersive) maxOf(lastCutoutTopPx, dp(36)) else 0
-        val screenWidth = resources.displayMetrics.widthPixels
-        val room = (screenWidth - lastCutoutCenterWidthPx) / 2f - dp(16)
-        val collTitle = if (activeCollSub == COLL_SPORTS) "Sport" else "Actualités"
-        for ((page, title) in listOf(pageApps to "Applications", pageCollections to collTitle,
-                pageBooks to "Loisirs", pageSettings to "Paramètres", pageContacts to "Contacts")) {
+        val bandHeight = if (immersive) maxOf(lastCutoutTopPx, dp(40)) else 0
+        val headerHeight = if (immersive) bandHeight + dp(28) else 0
+        headerPages = listOf(pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub, pageActiveFrames)
+        for (page in headerPages) {
             val show = immersive && !(page === pageBooks && inReader)
-            page.setPadding(page.paddingLeft, if (show) bandHeight else 0, page.paddingRight, page.paddingBottom)
-            page.foreground = if (show) CameraBand(title, palette.textPrimary, bandHeight, room,
+            page.setPadding(page.paddingLeft, if (show) headerHeight else 0, page.paddingRight, page.paddingBottom)
+            page.foreground = if (show) CameraBand(palette.textPrimary, bandHeight, headerHeight,
                 resources.displayMetrics.density, palette.typefaceBold, palette.fontScale) else null
         }
+        mainHandler.removeCallbacks(headerTick)
+        mainHandler.postDelayed(headerTick, 15_000L)
+        renderHomeFavDock(true)
         // la première ligne de l'accueil et du lecteur occupe la bande : la suite passe sous la caméra
         homeCutoutTopBar.minimumHeight = bandHeight
         readerCutoutTopBar.minimumHeight = bandHeight
@@ -6424,7 +6334,7 @@ class MainActivity : AppCompatActivity() {
     private fun openRedDotMenu() {
         // Pure text only — no icons or symbols, v2 hold-drag-release style
         val items = mutableListOf<QuickMenuAction>()
-        items.add(QuickMenuAction("Wall") { showTab(TAB_HUB) })
+        items.add(QuickMenuAction("Messages") { showTab(TAB_HUB) })
         items.add(QuickMenuAction("Applications récentes") { showRecentCards() })
         items.add(QuickMenuAction("Contacts") { showTab(TAB_CONTACTS) })
         items.add(QuickMenuAction("Paramètres") { showTab(TAB_SETTINGS) })

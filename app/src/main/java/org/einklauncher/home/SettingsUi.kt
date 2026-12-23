@@ -28,7 +28,7 @@ object SettingsUi {
             R.id.btnSetRecentStyle, R.id.btnSetBubbleColor, R.id.btnSetBubbleSpeed, R.id.btnSetBubbleSize,
             R.id.btnSetHomeFavDock, R.id.btnSetWeatherCity, R.id.btnSetZodiac, R.id.btnSetShowWisdom,
             R.id.btnSetShowFitness, R.id.btnSetSearchEngine)),
-        Category("🧭", "Navigation", "Menu du bas, gestes, points", listOf(R.id.btnSetDockStyle,
+        Category("🧭", "Navigation", "Gestes et boutons", listOf(R.id.btnSetDockStyle,
             R.id.btnSetDockOrder, R.id.btnSetHoldPageNav, R.id.btnSetHubSwipe, R.id.btnSetImmersiveFullscreen,
             R.id.btnSetDotSide, R.id.btnSetSecondDot, R.id.btnSetSecondDotApps)),
         Category("📱", "Applications", "Grille, icônes, musique", listOf(R.id.btnSetAppLayout, R.id.btnSetGridSize,
@@ -93,6 +93,19 @@ object SettingsUi {
                     Action({ "Sauvegarder mon thème" }, saveTheme),
                     Action({ "Restaurer mon thème" }, restoreTheme)).forEach { add(body, it) }
                 if (index == 1) add(body, Action({ "Diaporama de fonds d’écran" }, slideshow))
+                val act = ctx as? android.app.Activity
+                if (info.title == "Accueil") {
+                    add(body, Action({ "Dock d’applications : " + if (PrefsManager.isShowHomeFavDock(ctx)) "Affiché" else "Masqué" }) {
+                        PrefsManager.setShowHomeFavDock(ctx, !PrefsManager.isShowHomeFavDock(ctx)); act?.recreate() })
+                    add(body, Action({ "Style du dock : " + listOf("Icônes", "Texte", "Icônes et texte")[PrefsManager.getDockAppStyle(ctx)] }) {
+                        PrefsManager.setDockAppStyle(ctx, (PrefsManager.getDockAppStyle(ctx) + 1) % 3); act?.recreate() })
+                }
+                if (info.title == "Applications") {
+                    add(body, Action({ "Noms sous les icônes : " + if (PrefsManager.isHideAppNames(ctx)) "Masqués" else "Affichés" }) {
+                        PrefsManager.setHideAppNames(ctx, !PrefsManager.isHideAppNames(ctx)); act?.recreate() })
+                    add(body, Action({ "Colonnes de la grille : ${PrefsManager.getAppGridCols(ctx)}" }) {
+                        PrefsManager.setAppGridCols(ctx, if (PrefsManager.getAppGridCols(ctx) >= 6) 3 else PrefsManager.getAppGridCols(ctx) + 1); act?.recreate() })
+                }
                 if (index == categories.lastIndex) {
                     others.forEach { body.addView(it) }
                 }
@@ -111,6 +124,9 @@ object SettingsUi {
         (column.getChildAt(0) as TextView).setTextColor(palette.textPrimary)
         column.getChildAt(0).visibility =
             if (PrefsManager.isImmersiveFullscreen(ctx)) View.GONE else View.VISIBLE
+        // réglages de l'ancienne barre d'onglets, qui n'existe plus
+        for (id in listOf(R.id.btnSetDockStyle, R.id.btnSetDockOrder, R.id.btnSetHoldPageNav))
+            column.findViewById<View>(id)?.visibility = View.GONE
         for ((view, action) in extras) view.text = action.label()
         for (card in cards) {
             card.box.background = box(palette.surface, 20)

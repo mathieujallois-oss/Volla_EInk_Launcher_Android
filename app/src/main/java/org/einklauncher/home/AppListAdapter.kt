@@ -194,6 +194,7 @@ class AppListAdapter(
         }
 
         h.name.text = app.label
+        h.name.visibility = if (showIcons && PrefsManager.isHideAppNames(h.itemView.context)) android.view.View.GONE else android.view.View.VISIBLE
         h.name.setTextColor(palette.textPrimary)
         h.name.letterSpacing = palette.letterSpacingExtra
 

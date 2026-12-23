@@ -6,34 +6,27 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** Titre de page dessiné dans la bande du haut, à gauche de la caméra frontale. */
-class CameraBand(
-    title: String,
-    color: Int,
-    private val height: Int,
-    private val room: Float,
-    density: Float,
-    typeface: Typeface? = null,
-    fontScale: Float = 1f
-) : Drawable() {
-    private val label = title
+/** Heure à gauche de la caméra frontale, date juste en dessous, sur toutes les pages. */
+class CameraBand(color: Int, private val band: Int, private val height: Int, private val d: Float,
+                 bold: Typeface, private val scale: Float) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
-        if (typeface != null) {
-            this.typeface = typeface
-        } else {
-            isFakeBoldText = true
-        }
-        textSize = TypeScale.PAGE_TITLE * fontScale.coerceIn(0.8f, 1.35f) * density
-        // le titre rétrécit plutôt que de passer sous la caméra
-        val width = measureText(label)
-        if (room > 0f && width > room) textSize *= room / width
+        typeface = bold
     }
-    private val left = 12f * density
 
     override fun draw(canvas: Canvas) {
-        canvas.drawText(label, left, height / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
+        val now = Date()
+        paint.textSize = 28f * d * scale.coerceIn(0.9f, 1.1f)
+        canvas.drawText(SimpleDateFormat("HH:mm", Locale.FRANCE).format(now), 14f * d,
+            band / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
+        paint.textSize = 15f * d * scale.coerceIn(0.9f, 1.1f)
+        val date = SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(now)
+            .replaceFirstChar { it.uppercase(Locale.FRANCE) }
+        canvas.drawText(date, 14f * d, height - 9f * d, paint)
     }
 
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }

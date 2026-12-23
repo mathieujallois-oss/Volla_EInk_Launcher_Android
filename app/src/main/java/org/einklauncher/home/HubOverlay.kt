@@ -446,7 +446,7 @@ object HubOverlay {
         val cachedWeather = PrefsManager.loadCachedWeather(ctx)
 
         val currentTitle = when {
-            activeAccount == ACCT_ALL -> "Wall"
+            activeAccount == ACCT_ALL -> ""
             activeAccount == ACCT_NOTIFS -> "Notifications"
             activeAccount == ACCT_MESSAGES -> "Messages"
             activeAccount == ACCT_EMAIL -> "E-mail"
@@ -458,7 +458,7 @@ object HubOverlay {
                     ?: notifs.firstOrNull { it.packageName == pkg }?.appLabel
                     ?: pkg.substringAfterLast('.')
             }
-            else -> "Wall"
+            else -> ""
         }
 
         val currentFeedItems = when {

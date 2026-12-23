@@ -40,6 +40,9 @@ class ActiveFrameService : AccessibilityService() {
     }
 
     companion object {
+        @Volatile var connected = false
+        @Volatile var captures = 0
+        @Volatile var lastError = 0
         private const val FIRST_CAPTURE_DELAY_MS = 650L
         private const val REFRESH_INTERVAL_MS = 2900L
         private const val MIN_GAP_MS = 1200L
@@ -56,6 +59,7 @@ class ActiveFrameService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        connected = true
         refreshImeList()
     }
 
@@ -130,6 +134,7 @@ class ActiveFrameService : AccessibilityService() {
                             }
                             if (softBitmap != null && currentPkg == targetPkg) {
                                 ActiveFrameStore.saveBitmap(applicationContext, targetPkg, softBitmap)
+                                captures++
                             }
                         } catch (_: Exception) {
                         } finally {
@@ -141,6 +146,7 @@ class ActiveFrameService : AccessibilityService() {
                     }
 
                     override fun onFailure(errorCode: Int) {
+                        lastError = errorCode
                         captureInFlight = false
                     }
                 }
@@ -155,6 +161,7 @@ class ActiveFrameService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        connected = false
         currentPkg = null
         handler.removeCallbacksAndMessages(null)
         try { captureExecutor.shutdownNow() } catch (_: Exception) {}
