@@ -11,8 +11,8 @@ android {
         applicationId = "org.einklauncher.home"
         minSdk = 26
         targetSdk = 34
-        versionCode = 86
-        versionName = "8.1.2"
+        versionCode = 90
+        versionName = "9.0"
     }
 
     buildTypes {

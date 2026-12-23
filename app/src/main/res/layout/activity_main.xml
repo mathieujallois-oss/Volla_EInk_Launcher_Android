@@ -2245,6 +2245,74 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                 </LinearLayout>
             </LinearLayout>
                     <!-- ==================== PAGE 6: HUB DYNAMIQUE (RIPE / BB10) ==================== -->
+
+                    <!-- ==================== PAGE 3: ACTIVE FRAMES & BULLES (MEEGO / RIPE) ==================== -->
+            <LinearLayout
+                android:id="@+id/pageActiveFrames"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/tvActiveFramesPageTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Active Frames"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnAfModeToggle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="5dp"
+                        android:text="Bulles"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnAfBubbleSize"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="5dp"
+                        android:text="Taille"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
+
+                    <FrameLayout
+                        android:id="@+id/afCardsHost"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+
+                    <org.einklauncher.home.BubblesView
+                        android:id="@+id/afBubblesView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:visibility="gone" />
+                </FrameLayout>
+            </LinearLayout>
+
             <FrameLayout
                 android:id="@+id/pageHub"
                 android:layout_width="match_parent"
@@ -2290,6 +2358,40 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     android:src="@drawable/ic_pill_blue"
                     android:visibility="gone" />
             </FrameLayout>
+
+            <LinearLayout
+                android:id="@+id/universalSearchBox"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp">
+
+                <EditText
+                    android:id="@+id/etUniversalSearch"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:hint="Rechercher appli, @contact, note, URL..."
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btnClearUniversalSearch"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:gravity="center"
+                    android:text="✕"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
 
             <FrameLayout
                 android:id="@+id/tabSpringboard"

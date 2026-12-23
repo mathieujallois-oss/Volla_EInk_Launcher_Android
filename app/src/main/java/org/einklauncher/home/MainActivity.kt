@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         private const val TAB_SETTINGS = 4
         private const val TAB_CONTACTS = 5
         private const val TAB_HUB = 6
+        private const val TAB_ACTIVE_FRAMES = 7
 
         private const val APP_FILTER_ALL = 0
         private const val APP_FILTER_FREQ = 1
@@ -539,6 +540,16 @@ class MainActivity : AppCompatActivity() {
     // Bottom Dock & Overlays
     private lateinit var bottomDivider: View
     private lateinit var bottomDockBar: LinearLayout
+    private lateinit var pageActiveFrames: LinearLayout
+    private lateinit var tvActiveFramesPageTitle: TextView
+    private lateinit var btnAfModeToggle: TextView
+    private lateinit var btnAfBubbleSize: TextView
+    private lateinit var afCardsHost: FrameLayout
+    private lateinit var afBubblesView: BubblesView
+    private lateinit var universalSearchBox: LinearLayout
+    private lateinit var etUniversalSearch: EditText
+    private lateinit var btnClearUniversalSearch: TextView
+    private var afShowBubbles = false
     private lateinit var btnSecondDot: FrameLayout
     private lateinit var tvSecondDotGlyph: TextView
     private lateinit var ivSecondDotPill: ImageView
@@ -1014,22 +1025,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildHorizontalPageSequence(): List<Int> {
-        val seq = mutableListOf<Int>()
-        // Centre Hub sits directly on the far left (exact Ripe / BB10 layout!)
-        seq.add(TAB_HUB)
-        val order = PrefsManager.getDockOrder(this)
-        for (key in order) {
-            when (key) {
-                "home" -> seq.add(TAB_SPRINGBOARD)
-                "apps" -> seq.add(TAB_APPS)
-                "collections" -> seq.add(TAB_COLLECTIONS)
-                "books" -> seq.add(TAB_BOOKS)
-            }
-        }
-        if (TAB_SPRINGBOARD !in seq) seq.add(TAB_SPRINGBOARD)
-        return seq.distinct()
-    }
+    private fun buildHorizontalPageSequence(): List<Int> =
+        listOf(TAB_HUB, TAB_SPRINGBOARD, TAB_ACTIVE_FRAMES, TAB_APPS)
 
     private fun pageViewForTab(tab: Int): View = when (tab) {
         TAB_HUB -> pageHub
@@ -1037,6 +1034,7 @@ class MainActivity : AppCompatActivity() {
         TAB_APPS -> pageApps
         TAB_COLLECTIONS -> pageCollections
         TAB_BOOKS -> pageBooks
+        TAB_ACTIVE_FRAMES -> pageActiveFrames
         TAB_SETTINGS -> pageSettings
         else -> pageContacts
     }
@@ -1048,6 +1046,7 @@ class MainActivity : AppCompatActivity() {
             TAB_APPS -> renderAppsList()
             TAB_COLLECTIONS -> renderCollections()
             TAB_BOOKS -> renderBooksTab()
+            TAB_ACTIVE_FRAMES -> renderActiveFramesPage3()
             TAB_SETTINGS -> renderSettingsTexts()
         }
     }
@@ -1178,11 +1177,70 @@ class MainActivity : AppCompatActivity() {
 
     fun openActiveFramesPage3() {
         vibrateSoft()
-        PrefsManager.setHomeRecentMode(this, PrefsManager.HOME_RECENT_ACTIVE_FRAMES)
-        showTab(TAB_SPRINGBOARD)
-        if (::homeActiveFramesContainer.isInitialized) {
-            homeActiveFramesContainer.visibility = View.VISIBLE
-            renderHomeActiveFrames()
+        showTab(TAB_ACTIVE_FRAMES)
+    }
+
+    private fun renderActiveFramesPage3() {
+        if (!::pageActiveFrames.isInitialized) return
+        tvActiveFramesPageTitle.setTextColor(palette.textPrimary)
+        tvActiveFramesPageTitle.typeface = palette.typefaceBold
+        tvActiveFramesPageTitle.text = if (afShowBubbles) "Bulles d’applications" else "Active Frames"
+
+        btnAfModeToggle.text = if (afShowBubbles) "Cartes" else "Bulles"
+        styleBox(btnAfModeToggle, palette.surface, !palette.flatUi, 14f)
+        btnAfModeToggle.setTextColor(palette.textPrimary)
+
+        val sizeLabel = when (PrefsManager.getBubbleSize(this)) {
+            0 -> "Taille : S"
+            1 -> "Taille : M"
+            2 -> "Taille : L"
+            else -> "Taille : XL"
+        }
+        btnAfBubbleSize.text = sizeLabel
+        btnAfBubbleSize.visibility = if (afShowBubbles) View.VISIBLE else View.GONE
+        styleBox(btnAfBubbleSize, palette.surface, !palette.flatUi, 14f)
+        btnAfBubbleSize.setTextColor(palette.textPrimary)
+
+        if (afShowBubbles) {
+            afCardsHost.visibility = View.GONE
+            afBubblesView.visibility = View.VISIBLE
+            val apps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 14)
+            afBubblesView.render(
+                apps = apps,
+                palette = palette,
+                showIcons = PrefsManager.isShowAppIcons(this),
+                colorMode = PrefsManager.getBubbleColorMode(this),
+                customBubbleColor = PrefsManager.getBubbleCustomColor(this),
+                onClick = { app -> AppRepository.launchApp(this, app) },
+                onLongClick = { app -> showAppLongPressMenu(app) }
+            )
+        } else {
+            afBubblesView.visibility = View.GONE
+            afCardsHost.visibility = View.VISIBLE
+            val allRecent = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 18)
+            val apps = allRecent.filter { it.uniqueKey() !in hiddenRecents }
+            ActiveFramesPage.renderInto(
+                ctx = this,
+                container = afCardsHost,
+                palette = palette,
+                apps = apps,
+                onOpenApp = { app -> AppRepository.launchApp(this, app) },
+                onCloseApp = { app ->
+                    hiddenRecents.add(app.uniqueKey())
+                    renderActiveFramesPage3()
+                },
+                onClearAll = {
+                    apps.forEach { hiddenRecents.add(it.uniqueKey()) }
+                    renderActiveFramesPage3()
+                },
+                onOpenAppInfo = { app -> openAppInfo(app.packageName) },
+                embeddedOnHome = false,
+                hasHiddenFrames = allRecent.isNotEmpty() && apps.isEmpty(),
+                onRestoreAll = {
+                    hiddenRecents.clear()
+                    renderActiveFramesPage3()
+                }
+            )
         }
     }
 
@@ -2147,6 +2205,46 @@ class MainActivity : AppCompatActivity() {
 
         bottomDivider = findViewById(R.id.bottomDivider)
         bottomDockBar = findViewById(R.id.bottomDockBar)
+        pageActiveFrames = findViewById(R.id.pageActiveFrames)
+        tvActiveFramesPageTitle = findViewById(R.id.tvActiveFramesPageTitle)
+        btnAfModeToggle = findViewById(R.id.btnAfModeToggle)
+        btnAfBubbleSize = findViewById(R.id.btnAfBubbleSize)
+        afCardsHost = findViewById(R.id.afCardsHost)
+        afBubblesView = findViewById(R.id.afBubblesView)
+        universalSearchBox = findViewById(R.id.universalSearchBox)
+        etUniversalSearch = findViewById(R.id.etUniversalSearch)
+        btnClearUniversalSearch = findViewById(R.id.btnClearUniversalSearch)
+
+        btnAfModeToggle.setOnClickListener {
+            afShowBubbles = !afShowBubbles
+            vibrateSoft()
+            renderActiveFramesPage3()
+        }
+        btnAfBubbleSize.setOnClickListener {
+            val next = (PrefsManager.getBubbleSize(this) + 1) % 4
+            PrefsManager.setBubbleSize(this, next)
+            vibrateSoft()
+            renderActiveFramesPage3()
+        }
+        etUniversalSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val q = s?.toString().orEmpty()
+                btnClearUniversalSearch.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
+                if (q.isNotEmpty() && activeTab != TAB_APPS) {
+                    showTab(TAB_APPS)
+                }
+                if (::etAppFilter.isInitialized && etAppFilter.text.toString() != q) {
+                    etAppFilter.setText(q)
+                    etAppFilter.setSelection(q.length)
+                }
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        btnClearUniversalSearch.setOnClickListener {
+            etUniversalSearch.setText("")
+            if (::etAppFilter.isInitialized) etAppFilter.setText("")
+        }
         btnSecondDot = findViewById(R.id.btnSecondDot)
         tvSecondDotGlyph = findViewById(R.id.tvSecondDotGlyph)
         ivSecondDotPill = findViewById(R.id.ivSecondDotPill)
@@ -2318,12 +2416,16 @@ class MainActivity : AppCompatActivity() {
         val centerViews = PrefsManager.getDockOrder(this).mapNotNull { viewByKey[it] }
 
         bottomDockBar.removeAllViews()
-        val ordered = if (redOnLeft) {
-            listOf<View>(btnRedDot) + centerViews + listOf<View>(btnSecondDot)
-        } else {
-            listOf<View>(btnSecondDot) + centerViews + listOf<View>(btnRedDot)
-        }
-        ordered.forEach { bottomDockBar.addView(it) }
+        btnSecondDot.visibility = View.VISIBLE
+        btnRedDot.visibility = View.VISIBLE
+        universalSearchBox.visibility = View.VISIBLE
+        styleBox(universalSearchBox, palette.surface, !palette.flatUi, 20f)
+        etUniversalSearch.setTextColor(palette.textPrimary)
+        etUniversalSearch.setHintTextColor(palette.textMuted)
+        btnClearUniversalSearch.setTextColor(palette.textSecondary)
+        bottomDockBar.addView(btnSecondDot)
+        bottomDockBar.addView(universalSearchBox)
+        bottomDockBar.addView(btnRedDot)
     }
 
     private fun showTab(tab: Int) {
@@ -2341,7 +2443,7 @@ class MainActivity : AppCompatActivity() {
         }
         activeTab = tab
 
-        for (pv in listOf(pageSpringboard, pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub)) {
+        for (pv in listOf(pageSpringboard, pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub, pageActiveFrames)) {
             pv.animate().cancel()
             pv.translationX = 0f
             pv.alpha = 1f
@@ -2354,6 +2456,7 @@ class MainActivity : AppCompatActivity() {
         pageSettings.visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
         pageContacts.visibility = if (tab == TAB_CONTACTS) View.VISIBLE else View.GONE
         pageHub.visibility = if (tab == TAB_HUB) View.VISIBLE else View.GONE
+        pageActiveFrames.visibility = if (tab == TAB_ACTIVE_FRAMES) View.VISIBLE else View.GONE
 
         if (tab != TAB_BOOKS) {
             flushReadingSessionDelta()
