@@ -45,7 +45,8 @@ object ActiveFramesPage {
         onOpenAppInfo: (AppItem) -> Unit,
         embeddedOnHome: Boolean = true,
         hasHiddenFrames: Boolean = false,
-        onRestoreAll: (() -> Unit)? = null
+        onRestoreAll: (() -> Unit)? = null,
+        columns: Int = 3
     ) {
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
@@ -100,7 +101,7 @@ object ActiveFramesPage {
                     setOnClickListener {
                         editCloseMode = false
                         openMenuKey = null
-                        renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                        renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols)
                     }
                 })
             } else if (hasHiddenFrames && onRestoreAll != null) {
@@ -151,9 +152,9 @@ object ActiveFramesPage {
             setPadding(0, px(2), 0, px(12))
         }
 
-        val cols = 3
-        val gap = px(10)
-        val cardHeight = px(176)
+        val cols = columns.coerceIn(1, 4)
+        val gap = px(if (cols >= 4) 7 else 10)
+        val cardHeight = px(when (cols) { 1 -> 210; 2 -> 196; 4 -> 146; else -> 176 })
 
         val rows = apps.chunked(cols)
         for (rowApps in rows) {
@@ -183,7 +184,7 @@ object ActiveFramesPage {
                         onOpen = {
                             if (openMenuKey != null) {
                                 openMenuKey = null
-                                renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                                renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols)
                             } else {
                                 onOpenApp(app)
                             }
@@ -196,18 +197,18 @@ object ActiveFramesPage {
                         },
                         onToggleMenu = {
                             openMenuKey = if (openMenuKey == app.uniqueKey()) null else app.uniqueKey()
-                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols)
                         },
                         onToggleLock = {
                             val k = app.uniqueKey()
                             if (k in lockedKeys) lockedKeys.remove(k) else lockedKeys.add(k)
                             openMenuKey = null
-                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols)
                         },
                         onToggleEditMode = {
                             editCloseMode = !editCloseMode
                             openMenuKey = null
-                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols)
                         }
                     )
                     card.layoutParams = LinearLayout.LayoutParams(0, cardHeight, 1f).apply {

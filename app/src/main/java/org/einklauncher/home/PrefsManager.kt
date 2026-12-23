@@ -319,7 +319,22 @@ object PrefsManager {
 
     fun getTextSizeIndex(ctx: Context): Int = prefs(ctx).getInt(KEY_TEXT_SIZE, 1).coerceIn(0, TEXT_SIZE_SCALES.lastIndex)
     fun setTextSizeIndex(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_TEXT_SIZE, idx).apply()
-    fun getTextScale(ctx: Context): Float = TEXT_SIZE_SCALES[getTextSizeIndex(ctx)]
+    fun getCustomFontScale(ctx: Context): Float =
+        prefs(ctx).getFloat("custom_font_scale_v98", -1f)
+
+    fun setCustomFontScale(ctx: Context, scale: Float) =
+        prefs(ctx).edit().putFloat("custom_font_scale_v98", scale.coerceIn(0.75f, 1.40f)).apply()
+
+    fun getTextScale(ctx: Context): Float {
+        val custom = getCustomFontScale(ctx)
+        return if (custom > 0f) custom else TEXT_SIZE_SCALES[getTextSizeIndex(ctx)]
+    }
+
+    fun getActiveFramesCols(ctx: Context): Int =
+        prefs(ctx).getInt("active_frames_cols_v98", 3).coerceIn(1, 4)
+
+    fun setActiveFramesCols(ctx: Context, cols: Int) =
+        prefs(ctx).edit().putInt("active_frames_cols_v98", cols.coerceIn(1, 4)).apply()
 
     fun isFlatUi(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_FLAT_UI, true)
     fun setFlatUi(ctx: Context, flat: Boolean) = prefs(ctx).edit().putBoolean(KEY_FLAT_UI, flat).apply()

@@ -1262,61 +1262,72 @@ object HubOverlay {
             onLongTap: (() -> Unit)? = null
         ) {
             val active = activeAccount == accountKey
-            val rowBg = if (active) palette.accent else Color.TRANSPARENT
-            val fg = if (active) palette.accentText else palette.textPrimary
-            val subFg = if (active) ColorUtils.setAlphaComponent(palette.accentText, 210) else palette.textSecondary
+            val rowBg = Color.TRANSPARENT
+            val fg = palette.textPrimary
+            val subFg = palette.textSecondary
 
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setBackgroundColor(rowBg)
-                setPadding(px(10), px(5), px(14), px(5))
+                setPadding(px(10), px(6), px(14), px(6))
                 setOnClickListener { onTap() }
                 if (onLongTap != null) {
                     setOnLongClickListener { onLongTap(); true }
                 }
             }
 
-            // Left Icon + unread dot + count underneath (exact signature of 11846.png!)
-            val leftCol = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-            val iconHolder = FrameLayout(ctx)
-            if (appIcon != null) {
-                iconHolder.addView(ImageView(ctx).apply {
-                    setImageDrawable(appIcon.constantState?.newDrawable()?.mutate() ?: appIcon)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                }, FrameLayout.LayoutParams(px(26), px(26), Gravity.CENTER))
-            } else {
-                iconHolder.addView(TextView(ctx).apply {
-                    text = glyph ?: "•"
-                    setTextColor(fg)
-                    textSize = 20f
-                    gravity = Gravity.CENTER
-                    typeface = palette.typefaceBold
-                }, FrameLayout.LayoutParams(px(30), px(28), Gravity.CENTER))
-            }
-            if (unreadCount > 0) {
-                iconHolder.addView(View(ctx).apply {
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(if (active) palette.accentText else palette.accent)
-                        setStroke(px(1), if (active) palette.accent else drawerBg)
-                    }
-                }, FrameLayout.LayoutParams(px(10), px(10), Gravity.TOP or Gravity.END))
-            }
-            leftCol.addView(iconHolder, LinearLayout.LayoutParams(px(38), px(30)))
-            if (unreadCount > 0) {
-                leftCol.addView(TextView(ctx).apply {
-                    text = "$unreadCount"
-                    typeface = palette.typefaceBold
-                    setTextColor(fg)
-                    textSize = 11.5f
-                    gravity = Gravity.CENTER
+            // Selection indicator dot (replaces red banner)
+            row.addView(View(ctx).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (active) palette.accent else Color.TRANSPARENT)
+                }
+            }, LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(8) })
+
+            // Compact horizontal icon + unread count side-by-side (saves vertical space)
+            if (PrefsManager.isShowAppIcons(ctx)) {
+                val leftRow = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val iconHolder = FrameLayout(ctx)
+                if (appIcon != null) {
+                    iconHolder.addView(ImageView(ctx).apply {
+                        setImageDrawable(appIcon.constantState?.newDrawable()?.mutate() ?: appIcon)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                    }, FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER))
+                } else {
+                    iconHolder.addView(TextView(ctx).apply {
+                        text = glyph ?: "•"
+                        setTextColor(if (active) palette.accent else fg)
+                        textSize = 18f * palette.fontScale
+                        gravity = Gravity.CENTER
+                        typeface = palette.typefaceBold
+                    }, FrameLayout.LayoutParams(px(26), px(26), Gravity.CENTER))
+                }
+                leftRow.addView(iconHolder, LinearLayout.LayoutParams(px(28), px(26)))
+                if (unreadCount > 0) {
+                    leftRow.addView(TextView(ctx).apply {
+                        text = "$unreadCount"
+                        typeface = palette.typefaceBold
+                        setTextColor(palette.accentText)
+                        textSize = 10.5f * palette.fontScale
+                        gravity = Gravity.CENTER
+                        minWidth = px(20)
+                        setPadding(px(5), px(1), px(5), px(1))
+                        background = GradientDrawable().apply {
+                            setColor(palette.accent)
+                            cornerRadius = px(10).toFloat()
+                        }
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        marginStart = px(5)
+                    })
+                }
+                row.addView(leftRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = px(10)
                 })
             }
-            if (PrefsManager.isShowAppIcons(ctx)) row.addView(leftCol, LinearLayout.LayoutParams(px(48), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(10) })
 
             val textCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             textCol.addView(TextView(ctx).apply {

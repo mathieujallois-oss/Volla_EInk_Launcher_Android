@@ -283,6 +283,15 @@ class BubblesView @JvmOverloads constructor(
         }
     }
 
+    private var lastRenderArgs: (() -> Unit)? = null
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0 && (w != oldw || h != oldh)) {
+            post { lastRenderArgs?.invoke() }
+        }
+    }
+
     fun render(
         apps: List<AppItem>,
         palette: Palette,
@@ -292,6 +301,9 @@ class BubblesView @JvmOverloads constructor(
         onClick: (AppItem) -> Unit,
         onLongClick: (AppItem) -> Unit
     ) {
+        lastRenderArgs = {
+            render(apps, palette, showIcons, colorMode, customBubbleColor, onClick, onLongClick)
+        }
         removeAllViews()
         bubbleNodes.clear()
         activeTouchedNode = null
@@ -505,13 +517,8 @@ class BubblesView @JvmOverloads constructor(
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPressRunnable)
                     parent?.requestDisallowInterceptTouchEvent(false)
-                    val inside = isFingerInsideBubble(v, event.rawX, event.rawY, 26f * density)
-                    val dragged = (v.tag as FloatArray)[2] == 1f
-                    if (dragged) {
-                        activeTouchedNode = null
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(130).start()
-                    } else resetAllBubbles(animate = true)
-                    if (!longPressed && !dragged && inside) {
+                    resetAllBubbles(animate = true)
+                    if (!longPressed) {
                         onClick(app)
                     }
                     true

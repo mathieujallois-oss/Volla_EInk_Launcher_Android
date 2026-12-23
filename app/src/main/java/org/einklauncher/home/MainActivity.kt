@@ -70,6 +70,7 @@ import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -582,6 +583,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnHomeDrawTarot: TextView
     private lateinit var tvHomeTarotMeaning: TextView
     private var homeTarotRevealed = false
+    private lateinit var afColsSelector: LinearLayout
+    private lateinit var btnAfColS: TextView
+    private lateinit var btnAfColM: TextView
+    private lateinit var btnAfColL: TextView
+    private lateinit var btnAfColXL: TextView
+    private lateinit var btnCameraFontSecret: View
+    private lateinit var fontSliderPanel: LinearLayout
+    private lateinit var tvFontSliderLabel: TextView
+    private lateinit var seekGlobalFont: SeekBar
+    private lateinit var btnCloseFontSlider: TextView
     private lateinit var btnSecondDot: FrameLayout
     private lateinit var tvSecondDotGlyph: TextView
     private lateinit var ivSecondDotPill: ImageView
@@ -1342,6 +1353,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyGlobalFontScaleRecursive(view: View, scale: Float) {
+        if (view is TextView && view.id != R.id.tvFontSliderLabel && view.id != R.id.btnCloseFontSlider) {
+            val baseSp = (view.getTag(R.id.seekGlobalFont) as? Float) ?: run {
+                val sp = view.textSize / resources.displayMetrics.scaledDensity
+                view.setTag(R.id.seekGlobalFont, sp)
+                sp
+            }
+            view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, (baseSp * scale).coerceIn(9f, 44f))
+        } else if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                applyGlobalFontScaleRecursive(view.getChildAt(i), scale)
+            }
+        }
+    }
+
     private fun harmonizeFontsRecursive(view: View) {
         if (view is TextView) {
             val isBold = view.typeface?.isBold == true
@@ -1421,9 +1447,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderActiveFramesPage3() {
         if (!::pageActiveFrames.isInitialized) return
-        tvActiveFramesPageTitle.setTextColor(palette.textPrimary)
-        tvActiveFramesPageTitle.typeface = palette.typefaceBold
-        tvActiveFramesPageTitle.text = if (afShowBubbles) "Bulles d’applications" else "Active Frames"
+        tvActiveFramesPageTitle.visibility = View.GONE
+        val activeCols = PrefsManager.getActiveFramesCols(this)
+        afColsSelector.visibility = if (afShowBubbles) View.INVISIBLE else View.VISIBLE
+        listOf(1 to btnAfColS, 2 to btnAfColM, 3 to btnAfColL, 4 to btnAfColXL).forEach { (cols, btn) ->
+            val sel = cols == activeCols
+            styleBox(btn, if (sel) palette.accent else palette.surface, !sel && !palette.flatUi, 12f)
+            btn.setTextColor(if (sel) palette.accentText else palette.textPrimary)
+            btn.typeface = palette.typefaceBold
+        }
 
         btnAfModeToggle.text = if (afShowBubbles) "Cartes" else "Bulles"
         styleBox(btnAfModeToggle, palette.surface, !palette.flatUi, 14f)
@@ -1478,7 +1510,8 @@ class MainActivity : AppCompatActivity() {
                 onRestoreAll = {
                     hiddenRecents.clear()
                     renderActiveFramesPage3()
-                }
+                },
+                columns = activeCols
             )
         }
     }
@@ -2487,6 +2520,56 @@ class MainActivity : AppCompatActivity() {
         homeTarotCard = findViewById(R.id.homeTarotCard)
         tvHomeTarotTitle = findViewById(R.id.tvHomeTarotTitle)
         btnHomeDrawTarot = findViewById(R.id.btnHomeDrawTarot)
+        afColsSelector = findViewById(R.id.afColsSelector)
+        btnAfColS = findViewById(R.id.btnAfColS)
+        btnAfColM = findViewById(R.id.btnAfColM)
+        btnAfColL = findViewById(R.id.btnAfColL)
+        btnAfColXL = findViewById(R.id.btnAfColXL)
+        btnCameraFontSecret = findViewById(R.id.btnCameraFontSecret)
+        fontSliderPanel = findViewById(R.id.fontSliderPanel)
+        tvFontSliderLabel = findViewById(R.id.tvFontSliderLabel)
+        seekGlobalFont = findViewById(R.id.seekGlobalFont)
+        btnCloseFontSlider = findViewById(R.id.btnCloseFontSlider)
+
+        listOf(1 to btnAfColS, 2 to btnAfColM, 3 to btnAfColL, 4 to btnAfColXL).forEach { (cols, btn) ->
+            btn.setOnClickListener {
+                PrefsManager.setActiveFramesCols(this, cols)
+                vibrateSoft()
+                renderActiveFramesPage3()
+            }
+        }
+
+        btnCameraFontSecret.setOnClickListener {
+            vibrateSoft()
+            val show = fontSliderPanel.visibility != View.VISIBLE
+            if (show) {
+                styleBox(fontSliderPanel, palette.surface, true, 16f)
+                tvFontSliderLabel.setTextColor(palette.textPrimary)
+                btnCloseFontSlider.setTextColor(palette.textPrimary)
+                val curScale = PrefsManager.getTextScale(this)
+                val prog = ((curScale - 0.75f) * 100f).toInt().coerceIn(0, 65)
+                seekGlobalFont.progress = prog
+                tvFontSliderLabel.text = "Police ${(curScale * 100).toInt()}%"
+            }
+            fontSliderPanel.visibility = if (show) View.VISIBLE else View.GONE
+        }
+        btnCloseFontSlider.setOnClickListener {
+            fontSliderPanel.visibility = View.GONE
+        }
+        seekGlobalFont.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                val scale = (0.75f + progress / 100f).coerceIn(0.75f, 1.40f)
+                tvFontSliderLabel.text = "Police ${(scale * 100).toInt()}%"
+                if (fromUser) {
+                    PrefsManager.setCustomFontScale(this@MainActivity, scale)
+                    palette = EInkController.buildPalette(this@MainActivity)
+                    applyGlobalFontScaleRecursive(rootContainer, scale)
+                    prepareTabViewContent(activeTab)
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
         tvHomeTarotMeaning = findViewById(R.id.tvHomeTarotMeaning)
         btnHomeDrawTarot.setOnClickListener {
             homeTarotRevealed = !homeTarotRevealed
@@ -2760,6 +2843,7 @@ class MainActivity : AppCompatActivity() {
         bottomDockBar.addView(btnDockBackHome)
         bottomDockBar.addView(btnRedDot)
         updateDockCenterMode()
+        applyGlobalFontScaleRecursive(rootContainer, palette.fontScale)
     }
 
     private fun showTab(tab: Int) {
