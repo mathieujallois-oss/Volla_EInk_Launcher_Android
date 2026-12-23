@@ -544,7 +544,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rvSports: RecyclerView
     private lateinit var btnSportsDrawer: TextView
     private lateinit var llSportLeagues: LinearLayout
-    private lateinit var btnRefreshSports: TextView
     private lateinit var btnSportTopRefresh: TextView
     private lateinit var sportsDrawerScrim: View
     private lateinit var sportsDrawerPanel: LinearLayout
@@ -2496,7 +2495,6 @@ class MainActivity : AppCompatActivity() {
         rvSports = findViewById(R.id.rvSports)
         btnSportsDrawer = findViewById(R.id.btnSportsDrawer)
         llSportLeagues = findViewById(R.id.llSportLeagues)
-        btnRefreshSports = findViewById(R.id.btnRefreshSports)
         btnSportTopRefresh = findViewById(R.id.btnSportTopRefresh)
         sportsDrawerScrim = findViewById(R.id.sportsDrawerScrim)
         sportsDrawerPanel = findViewById(R.id.sportsDrawerPanel)
@@ -4378,12 +4376,13 @@ class MainActivity : AppCompatActivity() {
         if (activeCollSub == COLL_SPORTS) {
             rvCollections.visibility = View.GONE
             collInputBar.visibility = View.GONE
-            btnCollHelper.visibility = View.GONE
+            findViewById<View>(R.id.collTopHeader)?.visibility = View.GONE
             sportsContentContainer.visibility = View.VISIBLE
             renderSportsTab()
             return
         }
         sportsContentContainer.visibility = View.GONE
+        findViewById<View>(R.id.collTopHeader)?.visibility = View.VISIBLE
         rvCollections.visibility = View.VISIBLE
         if (activeCollSub == COLL_NOTES) {
             collInputBar.visibility = View.VISIBLE
@@ -4443,8 +4442,7 @@ class MainActivity : AppCompatActivity() {
             tv.setTextColor(if (active) palette.accentText else palette.textPrimary)
             tv.typeface = if (active) palette.typefaceBold else palette.typeface
         }
-        styleBox(btnCollHelper, palette.surface, !palette.flatUi, 10f)
-        btnCollHelper.setTextColor(palette.accent)
+        stylePillButton(btnCollHelper, false)
     }
 
     private fun addQuickNote(text: String) {
@@ -6198,10 +6196,6 @@ class MainActivity : AppCompatActivity() {
         rvSports.adapter = sportMatchAdapter
         rvSports.isVerticalScrollBarEnabled = false
 
-        btnRefreshSports.setOnClickListener {
-            vibrateSoft()
-            refreshSportsAsync(notifyUser = true)
-        }
         btnSportTopRefresh.setOnClickListener {
             vibrateSoft()
             refreshSportsAsync(notifyUser = true)
@@ -6391,6 +6385,7 @@ class MainActivity : AppCompatActivity() {
         items.add(QuickMenuAction("Wall") { showTab(TAB_HUB) })
         items.add(QuickMenuAction("Applications récentes") { showRecentCards() })
         items.add(QuickMenuAction("Contacts") { showTab(TAB_CONTACTS) })
+        items.add(QuickMenuAction("Paramètres") { showTab(TAB_SETTINGS) })
         items.add(QuickMenuAction("Téléphone") {
             try { startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) {}
         })
@@ -7806,7 +7801,6 @@ class MainActivity : AppCompatActivity() {
         styleText(tvSportsUpdated, TypeScale.META, false, palette.textMuted)
         styleText(tvSportsEmpty, TypeScale.BODY, false, palette.textSecondary)
         styleBox(btnRefreshSports, palette.surface, !flat, 10f)
-        stylePillButton(btnRefreshSports, false)
         stylePillButton(btnSportTopRefresh, false)
 
         // Apps merged search & smart actions
