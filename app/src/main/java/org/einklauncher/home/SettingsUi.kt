@@ -36,7 +36,7 @@ object SettingsUi {
             R.id.btnSetMusicApp, R.id.btnSetActiveFramesPerm)),
         Category("📖", "Lecture et voix", "Livres, voix, actualités", listOf(R.id.btnSetEpubMode,
             R.id.btnSetEpubVolumeKeys, R.id.btnSetTtsEngine, R.id.btnOpenTtsSettings, R.id.btnSetRssFeeds)),
-        Category("⚙", "Système", "Autorisations, clavier, Wall", listOf(R.id.btnSetSetupChecklist, R.id.btnSetDefaultHome,
+        Category("⚙", "Système", "Autorisations, clavier, notifications", listOf(R.id.btnSetSetupChecklist, R.id.btnSetDefaultHome,
             R.id.btnOpenUsagePerm, R.id.btnOpenNotifPerm, R.id.btnSetKeyboard, R.id.btnOpenDisplaySettings,
             R.id.btnCopyAdbEInk, R.id.tvEInkSystemHint)))
 

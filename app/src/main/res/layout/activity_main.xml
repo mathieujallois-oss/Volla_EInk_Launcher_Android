@@ -846,8 +846,10 @@
                         android:textSize="15sp"
                         android:visibility="gone" />
                 </LinearLayout>
-                <!-- Filter Chips + Layout Toggle + A-Z Jump MOVED TO BOTTOM (Thumb Zone!) -->
+                <!-- Filtres et affichage : dans le menu pulley, pas à l'écran -->
                 <LinearLayout
+                    android:id="@+id/appsBottomBar"
+                    android:visibility="gone"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"

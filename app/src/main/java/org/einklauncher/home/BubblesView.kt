@@ -51,6 +51,9 @@ class BubblesView @JvmOverloads constructor(
     private var tiltX = 0f
     private var tiltY = 0f
     private var heldNode: BubbleNode? = null
+    private var holeMode = false
+    private var holeView: HoleView? = null
+    private var holePalette: Palette? = null
 
     private var positionsInitialized = false
     private var lastW = 0
@@ -90,6 +93,58 @@ class BubblesView @JvmOverloads constructor(
             stepPhysics(dt)
             postOnAnimation(this)
         }
+    }
+
+    /** Le trou du jeu : y déposer une bulle lance l'application. */
+    private inner class HoleView(context: Context) : View(context) {
+        var highlighted = false
+            set(value) { field = value; invalidate() }
+        var accentColor = Color.RED
+        var ringColor = Color.GRAY
+        var labelColor = Color.GRAY
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val d = resources.displayMetrics.density
+            val cx = width / 2f
+            val cy = width / 2f
+            val r = width / 2f - 6f * d
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            // fond du trou, en creux
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = ColorUtils.setAlphaComponent(Color.BLACK, if (highlighted) 90 else 55)
+            canvas.drawCircle(cx, cy, r, paint)
+            // anneau
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeWidth = (if (highlighted) 4f else 2.5f) * d
+            paint.color = if (highlighted) accentColor else ringColor
+            paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f * d, 7f * d), 0f)
+            canvas.drawCircle(cx, cy, r, paint)
+            paint.pathEffect = null
+            // libellé
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = if (highlighted) accentColor else labelColor
+            paint.textAlign = android.graphics.Paint.Align.CENTER
+            paint.textSize = 13f * d
+            paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            canvas.drawText("Lancer", cx, cy + r + 20f * d, paint)
+        }
+    }
+
+    private fun holeCenter(): Pair<Float, Float> {
+        val d = resources.displayMetrics.density
+        val holeR = 58f * d
+        return (width / 2f) to (height - holeR - 30f * d)
+    }
+
+    private fun layoutHole() {
+        val hv = holeView ?: return
+        if (width == 0 || height == 0) return
+        val d = resources.displayMetrics.density
+        val size = (58f * d * 2).toInt()
+        val (cx, cy) = holeCenter()
+        hv.layoutParams = LayoutParams(size, size + (26f * d).toInt(), Gravity.TOP or Gravity.START)
+        hv.translationX = cx - size / 2f
+        hv.translationY = cy - size / 2f
     }
 
     companion object {
@@ -321,18 +376,37 @@ class BubblesView @JvmOverloads constructor(
         colorMode: Int,
         customBubbleColor: Int,
         onClick: (AppItem) -> Unit,
-        onLongClick: (AppItem) -> Unit
+        onLongClick: (AppItem) -> Unit,
+        holeMode: Boolean = false,
+        previews: Map<String, Bitmap> = emptyMap()
     ) {
         stopLoop()
         removeAllViews()
         bubbleNodes.clear()
         heldNode = null
         positionsInitialized = false
+        this.holeMode = holeMode
+        holePalette = palette
         if (apps.isEmpty()) return
 
-        val displayApps = apps.take(14)
+        if (holeMode) {
+            val hv = HoleView(context).apply {
+                accentColor = palette.accent
+                ringColor = palette.textMuted
+                labelColor = palette.textSecondary
+                alpha = 0.85f
+            }
+            holeView = hv
+            addView(hv)
+            post { layoutHole() }
+        } else {
+            holeView = null
+        }
+
+        val displayApps = apps.take(if (holeMode) 10 else 14)
         val density = resources.displayMetrics.density
-        val sizeScale = PrefsManager.BUBBLE_SIZES[PrefsManager.getBubbleSize(context)].second
+        val sizeScale = PrefsManager.BUBBLE_SIZES[PrefsManager.getBubbleSize(context)].second *
+            (if (holeMode) 1.45f else 1f)
 
         displayApps.forEachIndexed { idx, app ->
             val baseDp = when {
@@ -341,7 +415,7 @@ class BubblesView @JvmOverloads constructor(
                 idx < 9 -> 60f
                 else -> 56f
             }
-            val sizePx = (baseDp * density * sizeScale).toInt().coerceIn((38 * density).toInt(), (116 * density).toInt())
+            val sizePx = (baseDp * density * sizeScale).toInt().coerceIn((38 * density).toInt(), (150 * density).toInt())
             val node = createBubbleNode(
                 app = app,
                 sizePx = sizePx,
@@ -350,7 +424,8 @@ class BubblesView @JvmOverloads constructor(
                 colorMode = colorMode,
                 customBubbleColor = customBubbleColor,
                 onClick = onClick,
-                onLongClick = onLongClick
+                onLongClick = onLongClick,
+                preview = previews[app.uniqueKey()] ?: previews[app.packageName]
             )
             bubbleNodes.add(node)
             addView(
@@ -394,8 +469,9 @@ class BubblesView @JvmOverloads constructor(
         val avgSize = bubbleNodes.map { it.sizePx }.average().toFloat()
         val gap = 10f * d
         val stepX = min(avgSize + gap, (w - pad * 2f) / max(1, cols))
-        val stepY = min(avgSize + gap, (h - pad * 2f) / max(1, rows))
-        val startY = (h - (rows - 1) * stepY) / 2f
+        val usableH = if (holeMode) h - 170f * d else h.toFloat()
+        val stepY = min(avgSize + gap, (usableH - pad * 2f) / max(1, rows))
+        val startY = (usableH - (rows - 1) * stepY) / 2f
 
         for (i in 0 until n) {
             val row = i / cols
@@ -600,7 +676,8 @@ class BubblesView @JvmOverloads constructor(
         colorMode: Int,
         customBubbleColor: Int,
         onClick: (AppItem) -> Unit,
-        onLongClick: (AppItem) -> Unit
+        onLongClick: (AppItem) -> Unit,
+        preview: Bitmap? = null
     ): BubbleNode {
         val density = resources.displayMetrics.density
         val dominant = extractDominantColor(app.icon, app.uniqueKey(), palette.accent)
@@ -661,7 +738,48 @@ class BubblesView @JvmOverloads constructor(
             }
         }
 
-        if (showIcons && app.icon != null) {
+        if (preview != null && !preview.isRecycled) {
+            container.clipToOutline = true
+            container.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            container.addView(ImageView(context).apply {
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(preview)
+                if (palette.isEInkMax) colorFilter = grayscaleFilter
+            })
+            // voile léger pour détacher le logo
+            container.addView(View(context).apply {
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.TRANSPARENT, ColorUtils.setAlphaComponent(Color.BLACK, 110))
+                )
+            })
+            if (app.icon != null) {
+                val badge = (sizePx * 0.40f).toInt()
+                container.addView(FrameLayout(context).apply {
+                    layoutParams = LayoutParams(badge, badge, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                        bottomMargin = (sizePx * 0.07f).toInt()
+                    }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(palette.surface)
+                        setStroke((1.5f * density).toInt().coerceAtLeast(1), strokeColor)
+                    }
+                    addView(ImageView(context).apply {
+                        val inner = (badge * 0.72f).toInt()
+                        layoutParams = LayoutParams(inner, inner, Gravity.CENTER)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setImageDrawable(cloneDrawableSafely(app.icon, context))
+                        if (palette.isEInkMax) colorFilter = grayscaleFilter
+                    })
+                })
+            }
+        } else if (showIcons && app.icon != null) {
             val iconSize = (sizePx * 0.56f).toInt()
             val iv = ImageView(context).apply {
                 layoutParams = LayoutParams(iconSize, iconSize, Gravity.CENTER)
@@ -753,6 +871,14 @@ class BubblesView @JvmOverloads constructor(
                         node.vy = ((node.y - prevY) / mdt).coerceIn(-900f * density, 900f * density)
                         resolveCollisionsAndWalls(width, height, pad, density, iterations = 2)
                         applyNodeTranslations()
+                        if (holeMode) {
+                            layoutHole()
+                            val (hx, hy) = holeCenter()
+                            val dist = hypot((node.x - hx).toDouble(), (node.y - hy).toDouble()).toFloat()
+                            holeView?.highlighted = dist < 58f * density
+                            val target = if (holeView?.highlighted == true) 1.12f else 1f
+                            holeView?.animate()?.scaleX(target)?.scaleY(target)?.setDuration(120)?.start()
+                        }
                     }
                     true
                 }
@@ -761,9 +887,31 @@ class BubblesView @JvmOverloads constructor(
                     parent?.requestDisallowInterceptTouchEvent(false)
                     heldNode = null
                     v.elevation = 0f
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
-                    if (!longPressed) {
-                        onClick(app)
+                    if (!longPressed && holeMode) {
+                        val (hx, hy) = holeCenter()
+                        val dist = hypot((node.x - hx).toDouble(), (node.y - hy).toDouble()).toFloat()
+                        holeView?.highlighted = false
+                        holeView?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(140)?.start()
+                        if (dist < 58f * density) {
+                            // Dans le trou : la bulle y tombe et l'application se lance.
+                            node.vx = 0f
+                            node.vy = 0f
+                            v.animate()
+                                .translationX(hx - node.radius)
+                                .translationY(hy - node.radius)
+                                .scaleX(0.25f).scaleY(0.25f).alpha(0.4f)
+                                .setDuration(220)
+                                .withEndAction { onClick(app) }
+                                .start()
+                        } else {
+                            // À côté du trou : pas de lancement, la bulle repart en physique.
+                            v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                        }
+                    } else {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                        if (!longPressed) {
+                            onClick(app)
+                        }
                     }
                     true
                 }

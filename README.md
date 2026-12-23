@@ -52,6 +52,12 @@ Le projet se compile avec GitHub Actions (JDK 17, Gradle 8.7) :
 
 ## Historique récent
 
+- v10.17.0 : bulles du multitâche plus grandes avec l'aperçu Active Frame
+  dans la bulle en plus du logo ; jeu du trou : déposer la bulle dans le
+  trou « Lancer » pour ouvrir l'application, sinon elle repart sans lancer.
+- v10.16.0 : bas de la vue applications épuré (filtres, recherche et
+  affichage dans le pulley), « Actualiser » dans le pulley, « Hub » renommé
+  centre de notifications dans l'interface.
 - v10.15.0 : nettoyage du projet, harmonisation de l'interface et des
   libellés, retrait définitif du diaporama K-Pop de l'interface.
 - v10.14.0 : menu de configuration au lancement, mode Gestes Sailfish.

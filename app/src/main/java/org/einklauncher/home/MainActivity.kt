@@ -878,7 +878,7 @@ class MainActivity : AppCompatActivity() {
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         dock.removeAllViews()
-        if (!showWhenIdle || !PrefsManager.isShowHomeFavDock(this)) {
+        if (!showWhenIdle || activeTab != TAB_SPRINGBOARD || !PrefsManager.isShowHomeFavDock(this)) {
             dock.visibility = View.GONE
             return
         }
@@ -1324,9 +1324,6 @@ class MainActivity : AppCompatActivity() {
         val ids = listOf(
             R.id.bottomDockBar, R.id.bottomDivider,
             R.id.btnAfModeToggle, R.id.afColsSelector, R.id.btnAfBubbleSize,
-            R.id.chipAppAll, R.id.chipAppFreq, R.id.chipAppPersonal, R.id.chipAppWork,
-            R.id.btnAppTextMode, R.id.btnSmartSortToggle, R.id.btnAddAppFolder,
-            R.id.btnAppLayoutToggle, R.id.btnAppAlphaJump, R.id.appSearchBox,
             R.id.btnHomeRssPrev, R.id.btnHomeRssNext,
             R.id.btnHomeSportPrev, R.id.btnHomeSportNext
         )
@@ -1371,7 +1368,7 @@ class MainActivity : AppCompatActivity() {
             ) to { showActiveFramesPermissionHelp() },
             Triple(
                 "Accès aux notifications",
-                "Notifications dans le Hub, vignette et Play/Pause de la musique",
+                "Centre de notifications, vignette et Play/Pause de la musique",
                 hasMediaNotificationAccess()
             ) to { openNotificationListenerSettings() },
             Triple(
@@ -1424,27 +1421,51 @@ class MainActivity : AppCompatActivity() {
     // suivant le doigt, l'option surlignée dépend de la distance parcourue,
     // et relâcher active l'option où l'on s'est arrêté.
 
+    private fun showAppsDisplayMenu() {
+        val items = arrayOf(
+            "Texte / Icônes", "Tri intelligent", "Nouveau dossier",
+            "Grille / Liste", "Aller à une lettre", "Choisir les applications du dock"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Affichage des applications")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> findViewById<View>(R.id.btnAppTextMode).performClick()
+                    1 -> findViewById<View>(R.id.btnSmartSortToggle).performClick()
+                    2 -> findViewById<View>(R.id.btnAddAppFolder).performClick()
+                    3 -> findViewById<View>(R.id.btnAppLayoutToggle).performClick()
+                    4 -> findViewById<View>(R.id.btnAppAlphaJump).performClick()
+                    5 -> showHomeFavDockPicker()
+                }
+            }
+            .showSafely()
+    }
+
     private fun pulleyItemsForCurrentPage(): List<Pair<String, () -> Unit>> = when (activeTab) {
         TAB_ACTIVE_FRAMES -> listOf(
+            "Actualiser" to { renderActiveFramesPage3() },
             (if (afShowBubbles) "Vue Cartes" else "Vue Bulles") to { btnAfModeToggle.performClick() },
             "Accueil" to { showTab(TAB_SPRINGBOARD) },
             "Applications" to { showTab(TAB_APPS) },
             "Paramètres" to { showTab(TAB_SETTINGS) }
         )
         TAB_APPS -> listOf(
+            "Actualiser" to { loadDeviceData(); renderAppsList() },
             "Perso" to { chipAppPersonal.performClick() },
             "Pro" to { chipAppWork.performClick() },
             "Toutes" to { chipAppAll.performClick() },
-            "Fréquentes" to { chipAppFreq.performClick() },
+            "Récentes" to { chipAppFreq.performClick() },
             "Rechercher" to {
                 findViewById<View>(R.id.appSearchBox).visibility = View.VISIBLE
                 etAppFilter.requestFocus()
             },
+            "Affichage" to { showAppsDisplayMenu() },
             "Accueil" to { showTab(TAB_SPRINGBOARD) },
             "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
             "Paramètres" to { showTab(TAB_SETTINGS) }
         )
         TAB_HUB -> listOf(
+            "Actualiser" to { refreshWeatherAsync(false); refreshRssFeeds(); renderHubPage(animateDir = 0) },
             "Accueil" to { showTab(TAB_SPRINGBOARD) },
             "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
             "Applications" to { showTab(TAB_APPS) },
@@ -1455,10 +1476,19 @@ class MainActivity : AppCompatActivity() {
             "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
             "Applications" to { showTab(TAB_APPS) }
         )
-        else -> listOf(
+        TAB_SPRINGBOARD -> listOf(
+            "Actualiser" to { refreshWeatherAsync(false); refreshRssFeeds(); renderSpringboard() },
             "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
             "Applications" to { showTab(TAB_APPS) },
-            "Hub" to { showTab(TAB_HUB) },
+            "Notifications" to { showTab(TAB_HUB) },
+            "Paramètres" to { showTab(TAB_SETTINGS) }
+        )
+        else -> listOf(
+            "Actualiser" to { refreshRssFeeds(); prepareTabViewContent(activeTab) },
+            "Accueil" to { showTab(TAB_SPRINGBOARD) },
+            "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
+            "Applications" to { showTab(TAB_APPS) },
+            "Notifications" to { showTab(TAB_HUB) },
             "Paramètres" to { showTab(TAB_SETTINGS) }
         )
     }
@@ -1960,7 +1990,11 @@ class MainActivity : AppCompatActivity() {
                 colorMode = PrefsManager.getBubbleColorMode(this),
                 customBubbleColor = PrefsManager.getBubbleCustomColor(this),
                 onClick = { app -> AppRepository.launchApp(this, app) },
-                onLongClick = { app -> showAppLongPressMenu(app) }
+                onLongClick = { app -> showAppLongPressMenu(app) },
+                holeMode = true,
+                previews = apps.mapNotNull { app ->
+                    ActiveFrameStore.getBitmap(this, app.packageName)?.let { app.uniqueKey() to it }
+                }.toMap()
             )
             updateTiltSensorState()
         } else {
@@ -3517,6 +3551,7 @@ class MainActivity : AppCompatActivity() {
         pageHub.visibility = if (tab == TAB_HUB) View.VISIBLE else View.GONE
         pageActiveFrames.visibility = if (tab == TAB_ACTIVE_FRAMES) View.VISIBLE else View.GONE
         applyPulleyOnlyMode()
+        renderHomeFavDock(true)
 
         // Transition fluide façon MeeGo / Sailfish : la nouvelle page monte
         // et se pose en douceur, l'ancienne s'efface en reculant légèrement.
@@ -8040,7 +8075,7 @@ class MainActivity : AppCompatActivity() {
             "Hauteur des touches : ${PrefsManager.IME_HEIGHT_LABELS[PrefsManager.getImeHeight(this)]}",
             "Ligne de chiffres : ${if (PrefsManager.isImeNumRow(this)) "Affichée" else "Masquée"}",
             "Vibrations des touches : ${if (PrefsManager.isImeVibrate(this)) "Activées" else "Désactivées"}",
-            "Wall — Espacement : ${PrefsManager.HUB_SPACING_LABELS[PrefsManager.getHubSpacingMode(this)]}"
+            "Notifications — Espacement : ${PrefsManager.HUB_SPACING_LABELS[PrefsManager.getHubSpacingMode(this)]}"
         )
         AlertDialog.Builder(this)
             .setTitle("Clavier intégré (adapté au thème)")
@@ -8171,7 +8206,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnSetSetupChecklist).text =
             "Configuration et autorisations : vérifier / activer"
         findViewById<TextView>(R.id.btnSetHubSwipe).text =
-            "Wall & swipe bords gauche/droit : Toujours actif (ouvrir →)"
+            "Centre de notifications (swipe bords gauche/droit) : Toujours actif (ouvrir →)"
         findViewById<TextView>(R.id.btnSetActiveFramesPerm).text =
             "Aperçus d'écran réels (Accessibilité) : ${if (ActiveFrameStore.isServiceEnabled(this)) "Autorisé ✓" else "Activer"}"
         findViewById<TextView>(R.id.btnSetKeyboard).text =
