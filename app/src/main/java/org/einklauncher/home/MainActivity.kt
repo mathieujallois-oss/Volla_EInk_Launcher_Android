@@ -1221,7 +1221,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateDockCenterMode() {
         if (!::universalSearchBox.isInitialized || !::btnDockBackHome.isInitialized) return
-        val inSubPage = activeTab == TAB_COLLECTIONS || activeTab == TAB_BOOKS || activeTab == TAB_SETTINGS
+        val inSubPage = activeTab == TAB_COLLECTIONS || activeTab == TAB_BOOKS || activeTab == TAB_SETTINGS || activeTab == TAB_CONTACTS
         universalSearchBox.visibility = if (inSubPage) View.GONE else View.VISIBLE
         btnDockBackHome.visibility = if (inSubPage) View.VISIBLE else View.GONE
         if (inSubPage) {
@@ -2721,8 +2721,10 @@ class MainActivity : AppCompatActivity() {
             TAB_SETTINGS -> renderSettingsTexts()
             TAB_CONTACTS -> openContactsListInternal()
             TAB_HUB -> renderHubPage(animateDir = 0)
+            TAB_ACTIVE_FRAMES -> renderActiveFramesPage3()
         }
         updateTabStyles()
+        updateDockCenterMode()
         updateReaderChromeVisibility()
         applyCutoutAwareLayout()
         updateBikeSpeedKeepScreenOn()
