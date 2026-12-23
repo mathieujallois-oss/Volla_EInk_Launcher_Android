@@ -1250,7 +1250,7 @@ class MainActivity : AppCompatActivity() {
         tvHomeSportItem1.setTextColor(palette.textPrimary)
         tvHomeSportItem2.setTextColor(palette.textPrimary)
         if (s1 != null) {
-            tvHomeSportItem1.text = "${s1.homeTeam} ${s1.score} ${s1.awayTeam} (${s1.competition})"
+            tvHomeSportItem1.text = "${s1.homeTeam} ${s1.homeScore}-${s1.awayScore} ${s1.awayTeam} (${s1.leagueName})"
             tvHomeSportItem1.setOnClickListener { openHomeSport(it) }
         } else {
             tvHomeSportItem1.text = "Appuyer pour charger les résultats sportifs"
@@ -1258,7 +1258,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (s2 != null) {
             tvHomeSportItem2.visibility = View.VISIBLE
-            tvHomeSportItem2.text = "${s2.homeTeam} ${s2.score} ${s2.awayTeam} (${s2.competition})"
+            tvHomeSportItem2.text = "${s2.homeTeam} ${s2.homeScore}-${s2.awayScore} ${s2.awayTeam} (${s2.leagueName})"
             tvHomeSportItem2.setOnClickListener { openHomeSport(it) }
         } else {
             tvHomeSportItem2.visibility = View.GONE
@@ -3617,7 +3617,7 @@ class MainActivity : AppCompatActivity() {
                 for ((fname, keys) in folders) {
                     val fApps = filtered.filter { it.uniqueKey() in keys }
                     if (fApps.isNotEmpty()) {
-                        gridRows.add(AppListRow.Header("📁 $fname"))
+                        gridRows.add(AppListRow.LetterHeader("📁 $fname"))
                         fApps.forEach {
                             gridRows.add(AppListRow.AppEntry(it))
                             assignedKeys.add(it.uniqueKey())
@@ -3635,7 +3635,7 @@ class MainActivity : AppCompatActivity() {
             val glm = GridLayoutManager(this, cols).apply {
                 spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                     override fun getSpanSize(position: Int): Int =
-                        if (position in gridRows.indices && gridRows[position] is AppListRow.Header) cols else 1
+                        if (position in gridRows.indices && gridRows[position] is AppListRow.LetterHeader) cols else 1
                 }
             }
             rvApps.layoutManager = glm
