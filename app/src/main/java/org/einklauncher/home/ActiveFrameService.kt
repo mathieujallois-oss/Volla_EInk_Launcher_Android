@@ -43,6 +43,9 @@ class ActiveFrameService : AccessibilityService() {
         @Volatile var connected = false
         @Volatile var captures = 0
         @Volatile var lastError = 0
+        // Horodatage de la demande d'ouverture des fenêtres E-Ink, posée
+        // quand le multitâche système est intercepté (swipe haut maintenu).
+        @Volatile var pendingOpenFramesAt = 0L
         private const val FIRST_CAPTURE_DELAY_MS = 650L
         private const val REFRESH_INTERVAL_MS = 2900L
         private const val MIN_GAP_MS = 1200L
@@ -88,15 +91,54 @@ class ActiveFrameService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        val pkg = when (event.eventType) {
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ->
-                event.packageName?.toString()?.trim().orEmpty()
-            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> try {
-                rootInActiveWindow?.packageName?.toString()?.trim().orEmpty()
-            } catch (_: Exception) { "" }
+        val pkg: String
+        val className: String
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                pkg = event.packageName?.toString()?.trim().orEmpty()
+                className = event.className?.toString()?.trim().orEmpty()
+            }
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
+                val root = try { rootInActiveWindow } catch (_: Exception) { null }
+                pkg = root?.packageName?.toString()?.trim().orEmpty()
+                className = root?.className?.toString()?.trim().orEmpty()
+            }
             else -> return
         }
-        if (pkg.isNotEmpty()) onForegroundPackage(pkg)
+        if (pkg.isEmpty()) return
+        if (isSystemRecents(pkg, className)) {
+            redirectRecentsToFrames()
+            return
+        }
+        onForegroundPackage(pkg)
+    }
+
+    /**
+     * Le multitâche d'origine (cartes horizontales) vit dans le lanceur
+     * système / SystemUI, avec une activité dont le nom contient « Recents »
+     * (ex. com.android.quickstep.RecentsActivity sur AOSP / Volla OS).
+     */
+    private fun isSystemRecents(pkg: String, className: String): Boolean {
+        if (pkg == packageName) return false
+        if (!className.contains("recents", ignoreCase = true)) return false
+        val p = pkg.lowercase()
+        return p.contains("launcher") || p.contains("systemui") ||
+            p.contains("quickstep") || p.contains("volla") || p == "android"
+    }
+
+    @Volatile private var lastRedirectMs = 0L
+
+    private fun redirectRecentsToFrames() {
+        if (!PrefsManager.isRecentsRedirectEnabled(this)) return
+        val now = System.currentTimeMillis()
+        if (now - lastRedirectMs < 1500L) return
+        lastRedirectMs = now
+        currentPkg = null
+        handler.removeCallbacks(periodicCapture)
+        // Retour accueil : MainActivity verra le drapeau et ouvrira
+        // directement la page des fenêtres ouvertes (cartes verticales).
+        pendingOpenFramesAt = now
+        performGlobalAction(GLOBAL_ACTION_HOME)
     }
 
     private fun shouldCapturePackage(pkg: String): Boolean {

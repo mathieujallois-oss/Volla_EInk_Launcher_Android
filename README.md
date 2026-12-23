@@ -1,5 +1,8 @@
 # E-Ink Launcher v4.0 (Springboard E-Ink)
 
+## Nouveautés v10.10.1
+- Swipe vers le haut maintenu depuis une application : ouvre les fenêtres E-Ink Launcher (cartes verticales) au lieu du multitâche système horizontal. Réglable dans Paramètres > Navigation.
+
 ## Nouveautés v10.10.0
 - Liste des applications : suppression des boutons ⋮, l'appui long ouvre le même menu.
 - Rédiger : autocomplétion des destinataires depuis les contacts (numéros et e-mails) dès la saisie.

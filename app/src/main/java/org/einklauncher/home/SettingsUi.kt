@@ -100,6 +100,10 @@ object SettingsUi {
                     add(body, Action({ "Style du dock : " + listOf("Icônes", "Texte", "Icônes et texte")[PrefsManager.getDockAppStyle(ctx)] }) {
                         PrefsManager.setDockAppStyle(ctx, (PrefsManager.getDockAppStyle(ctx) + 1) % 3); act?.recreate() })
                 }
+                if (info.title == "Navigation") {
+                    add(body, Action({ "Swipe haut maintenu : " + if (PrefsManager.isRecentsRedirectEnabled(ctx)) "Fenêtres E-Ink" else "Multitâche système" }) {
+                        PrefsManager.setRecentsRedirectEnabled(ctx, !PrefsManager.isRecentsRedirectEnabled(ctx)); act?.recreate() })
+                }
                 if (info.title == "Applications") {
                     add(body, Action({ "Noms sous les icônes : " + if (PrefsManager.isHideAppNames(ctx)) "Masqués" else "Affichés" }) {
                         PrefsManager.setHideAppNames(ctx, !PrefsManager.isHideAppNames(ctx)); act?.recreate() })

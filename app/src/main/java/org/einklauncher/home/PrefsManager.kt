@@ -1090,6 +1090,13 @@ object PrefsManager {
     val IME_HEIGHT_LABELS = arrayOf("Compact", "Normal", "Grand")
 
     fun isHubSwipeEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_HUB_SWIPE, true)
+
+    // Swipe haut maintenu depuis une application : ouvrir les fenêtres
+    // E-Ink Launcher au lieu du multitâche système horizontal.
+    fun isRecentsRedirectEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("recents_redirect_enabled", true)
+    fun setRecentsRedirectEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("recents_redirect_enabled", v).apply()
     fun setHubSwipeEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_HUB_SWIPE, v).apply()
 
     fun getImeLayout(ctx: Context): Int = prefs(ctx).getInt(KEY_IME_LAYOUT, 0).coerceIn(0, 1)

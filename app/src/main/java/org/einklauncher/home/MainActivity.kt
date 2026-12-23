@@ -787,6 +787,17 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         enableImmersiveFullscreen()
+        // Swipe haut maintenu depuis une application, intercepté par le
+        // service d'accessibilité : ouvrir les fenêtres E-Ink, pas l'accueil.
+        val pendingFramesAt = ActiveFrameService.pendingOpenFramesAt
+        if (pendingFramesAt != 0L) {
+            ActiveFrameService.pendingOpenFramesAt = 0L
+            if (System.currentTimeMillis() - pendingFramesAt < 4000L &&
+                PrefsManager.isRecentsRedirectEnabled(this)
+            ) {
+                window.decorView.post { showTab(TAB_ACTIVE_FRAMES) }
+            }
+        }
         window.decorView.post { nextSlide(false); updateTiltSensorState() }
         window.decorView.postDelayed({ rebindNotificationListener() }, 2500)
         try {
@@ -1417,7 +1428,8 @@ class MainActivity : AppCompatActivity() {
                     "Le service « Active Frames (aperçus d'écran) » est actif. " +
                     "Android ne permet pas de photographier les autres applications en arrière-plan : " +
                     "l'aperçu de chaque application est capturé pendant que vous l'utilisez, " +
-                    "puis affiché ici quand vous revenez à l'accueil. Ouvrez une application quelques secondes, puis revenez sur cette page."
+                    "puis affiché ici quand vous revenez à l'accueil. Ouvrez une application quelques secondes, puis revenez sur cette page. " +
+                    "Astuce : depuis une application, un swipe vers le haut maintenu ouvre directement cette page au lieu du multitâche système."
                 } else {
                     "Dans les réglages d'accessibilité qui vont s'ouvrir, activez le service " +
                     "« Active Frames (aperçus d'écran) » (pas le clavier). " +
