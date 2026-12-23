@@ -1247,18 +1247,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateDockCenterMode() {
         if (!::universalSearchBox.isInitialized || !::btnDockBackHome.isInitialized || !::dockCenterActions.isInitialized) return
-        val inSubPage = activeTab == TAB_COLLECTIONS || activeTab == TAB_BOOKS || activeTab == TAB_SETTINGS || activeTab == TAB_CONTACTS
-        if (inSubPage) {
-            universalSearchOpen = false
+        btnDockBackHome.visibility = View.GONE
+        if (universalSearchOpen) {
             dockCenterActions.visibility = View.GONE
-            universalSearchBox.visibility = View.GONE
-            btnDockBackHome.visibility = View.VISIBLE
-            styleBox(btnDockBackHome, palette.accent, false, 20f)
-            btnDockBackHome.setTextColor(palette.accentText)
-            btnDockBackHome.typeface = palette.typefaceBold
-        } else if (universalSearchOpen) {
-            dockCenterActions.visibility = View.GONE
-            btnDockBackHome.visibility = View.GONE
             universalSearchBox.visibility = View.VISIBLE
             btnClearUniversalSearch.visibility = View.VISIBLE
             styleBox(universalSearchBox, palette.surface, !palette.flatUi, 20f)
@@ -1267,12 +1258,12 @@ class MainActivity : AppCompatActivity() {
             btnClearUniversalSearch.setTextColor(palette.textSecondary)
         } else {
             universalSearchBox.visibility = View.GONE
-            btnDockBackHome.visibility = View.GONE
             dockCenterActions.visibility = View.VISIBLE
             styleBox(btnDockHome, palette.surface, !palette.flatUi, 18f)
             styleBox(btnDockSearch, palette.surface, !palette.flatUi, 18f)
             ivDockHome.setColorFilter(if (activeTab == TAB_SPRINGBOARD) palette.accent else palette.textPrimary)
             tvDockSearch.setTextColor(palette.textPrimary)
+            tvDockSearch.typeface = palette.typefaceBold
         }
     }
 

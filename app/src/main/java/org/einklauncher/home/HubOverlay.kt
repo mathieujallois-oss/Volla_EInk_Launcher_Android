@@ -20,6 +20,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import java.text.SimpleDateFormat
@@ -49,6 +50,7 @@ object HubOverlay {
     private var activeAccount: String = ACCT_ALL
     private var drawerOpen: Boolean = false
     private var searchOpen: Boolean = false
+    private var displaySlidersOpen: Boolean = false
     private var searchQuery: String = ""
     private val expandedKeys = HashSet<String>()
 
@@ -670,33 +672,118 @@ object HubOverlay {
         topBar.addView(titleBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val totalUnread = MediaNotificationListener.unreadCount(ctx, filteredItems)
-        if (totalUnread > 0) {
-            topBar.addView(TextView(ctx).apply {
-                text = totalUnread.toString()
-                typeface = palette.typefaceBold
-                setTextColor(palette.accent)
-                textSize = 15f
-                setPadding(px(12), px(4), px(12), px(4))
-                background = GradientDrawable().apply { cornerRadius = 9 * d; setColor(palette.surface) }
-            })
+
+        fun makeTopBtn(glyph: String, activeTint: Boolean = false, onClick: () -> Unit): TextView = TextView(ctx).apply {
+            text = glyph
+            typeface = palette.typefaceBold
+            setTextColor(if (activeTint) palette.accentText else palette.textPrimary)
+            textSize = 14.5f
+            gravity = Gravity.CENTER
+            setPadding(px(9), px(5), px(9), px(5))
+            background = GradientDrawable().apply {
+                cornerRadius = 10 * d
+                setColor(if (activeTint) palette.accent else palette.surface)
+                if (palette.isEInkMax) setStroke(strokeW, palette.border)
+            }
+            setOnClickListener { onClick() }
         }
 
-        // Mark-all-read icon (matches right side of 11845.png)
-        topBar.addView(TextView(ctx).apply {
-            text = "≡✓"
-            typeface = palette.typefaceBold
-            setTextColor(palette.textPrimary)
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setPadding(px(10), px(6), px(10), px(6))
-            setOnClickListener {
-                if (filteredItems.isNotEmpty()) {
-                    MediaNotificationListener.markAllRead(ctx, filteredItems)
-                }
-                refresh()
+        // Top-right: Actualiser (↻), Tout marquer comme lu (✓), Police & Espacement (Aa)
+        topBar.addView(makeTopBtn("↻") { refresh() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = px(6)
+        })
+        topBar.addView(makeTopBtn("✓") {
+            if (filteredItems.isNotEmpty()) {
+                MediaNotificationListener.markAllRead(ctx, filteredItems)
             }
+            refresh()
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = px(6)
+        })
+        topBar.addView(makeTopBtn("Aa", activeTint = displaySlidersOpen) {
+            displaySlidersOpen = !displaySlidersOpen
+            refresh()
         })
         mainCol.addView(topBar)
+
+        // Inline sliders panel for Hub Font & Hub Spacing (homogeneous with global font slider)
+        if (displaySlidersOpen) {
+            val slidersBox = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(px(12), px(8), px(12), px(8))
+                background = GradientDrawable().apply {
+                    cornerRadius = 14 * d
+                    setColor(palette.surface)
+                    setStroke(strokeW, palette.border)
+                }
+            }
+            val fontMode = PrefsManager.getHubTextScaleMode(ctx)
+            val fontRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val tvFont = TextView(ctx).apply {
+                text = "Police : ${PrefsManager.HUB_TEXT_SCALE_LABELS[fontMode]}"
+                typeface = palette.typefaceBold
+                setTextColor(palette.textPrimary)
+                textSize = 12f
+            }
+            val sbFont = SeekBar(ctx).apply {
+                max = PrefsManager.HUB_TEXT_SCALE_LABELS.lastIndex
+                progress = fontMode
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                        val idx = p.coerceIn(0, PrefsManager.HUB_TEXT_SCALE_LABELS.lastIndex)
+                        tvFont.text = "Police : ${PrefsManager.HUB_TEXT_SCALE_LABELS[idx]}"
+                        if (fromUser && idx != PrefsManager.getHubTextScaleMode(ctx)) {
+                            PrefsManager.setHubTextScaleMode(ctx, idx)
+                            refresh()
+                        }
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+            }
+            fontRow.addView(tvFont, LinearLayout.LayoutParams(px(118), LinearLayout.LayoutParams.WRAP_CONTENT))
+            fontRow.addView(sbFont, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            slidersBox.addView(fontRow)
+
+            val spacingMode = PrefsManager.getHubSpacingMode(ctx)
+            val spacingRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, px(4), 0, 0)
+            }
+            val tvSpacing = TextView(ctx).apply {
+                text = "Espace : ${PrefsManager.HUB_SPACING_LABELS[spacingMode]}"
+                typeface = palette.typefaceBold
+                setTextColor(palette.textPrimary)
+                textSize = 12f
+            }
+            val sbSpacing = SeekBar(ctx).apply {
+                max = PrefsManager.HUB_SPACING_LABELS.lastIndex
+                progress = spacingMode
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                        val idx = p.coerceIn(0, PrefsManager.HUB_SPACING_LABELS.lastIndex)
+                        tvSpacing.text = "Espace : ${PrefsManager.HUB_SPACING_LABELS[idx]}"
+                        if (fromUser && idx != PrefsManager.getHubSpacingMode(ctx)) {
+                            PrefsManager.setHubSpacingMode(ctx, idx)
+                            refresh()
+                        }
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+            }
+            spacingRow.addView(tvSpacing, LinearLayout.LayoutParams(px(118), LinearLayout.LayoutParams.WRAP_CONTENT))
+            spacingRow.addView(sbSpacing, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            slidersBox.addView(spacingRow)
+
+            mainCol.addView(slidersBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(px(8), 0, px(8), px(6))
+            })
+        }
 
         // Optional inline search bar
         if (searchOpen) {
@@ -1180,45 +1267,37 @@ object HubOverlay {
             refresh()
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         actionBar.addView(makeActionItem("✎", "Rédiger", isCircleAccent = true, onLongClick = { showComposePicker() }, onClick = handleComposeTap), LinearLayout.LayoutParams(px(68), LinearLayout.LayoutParams.WRAP_CONTENT))
-        actionBar.addView(makeActionItem("⌕", "Rechercher") {
-            searchOpen = !searchOpen
-            if (!searchOpen) searchQuery = ""
-            refresh()
-            if (searchOpen) searchInputRef?.post { searchInputRef?.requestFocus() }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        actionBar.addView(makeActionItem("⋮", null) {
-            AlertDialog.Builder(ctx)
-                .setTitle("Actions Hub")
-                .setItems(arrayOf(
-                    "Actualiser le flux",
-                    "Tout marquer comme lu",
-                    "Applis de messagerie (${installedMsgApps.size})",
-                    "Applications E-mail (${installedEmailApps.size})",
-                    "Ouvrir l’Agenda",
-                    "Accès aux notifications",
-                    "Police Hub : ${PrefsManager.HUB_TEXT_SCALE_LABELS[PrefsManager.getHubTextScaleMode(ctx)]} (cycler)",
-                    "Espacement Hub : ${PrefsManager.HUB_SPACING_LABELS[PrefsManager.getHubSpacingMode(ctx)]} (cycler)"
-                )) { _, which ->
-                    when (which) {
-                        0 -> refresh()
-                        1 -> { MediaNotificationListener.markAllRead(ctx, filteredItems); refresh() }
-                        2 -> showComposePicker()
-                        3 -> showEmailAppsPicker()
-                        4 -> onOpenCalendar()
-                        5 -> try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
-                        6 -> {
-                            PrefsManager.setHubTextScaleMode(ctx, (PrefsManager.getHubTextScaleMode(ctx) + 1) % PrefsManager.HUB_TEXT_SCALE_LABELS.size)
-                            refresh()
-                        }
-                        7 -> {
-                            PrefsManager.setHubSpacingMode(ctx, (PrefsManager.getHubSpacingMode(ctx) + 1) % PrefsManager.HUB_SPACING_LABELS.size)
-                            refresh()
-                        }
-                    }
+        // Bottom-right (replacing ⌕ and ⋮): unread notifications count + mark-all-read checkmark (≡✓)
+        val unreadLabel = if (totalUnread > 0) "$totalUnread" else "0"
+        actionBar.addView(LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER
+            addView(TextView(ctx).apply {
+                text = unreadLabel
+                typeface = palette.typefaceBold
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setTextColor(if (totalUnread > 0) palette.accent else palette.textSecondary)
+                textSize = 15f
+                background = GradientDrawable().apply {
+                    cornerRadius = 14 * d
+                    setColor(palette.surface)
+                    if (palette.isEInkMax) setStroke(strokeW, palette.border)
                 }
-                .setNegativeButton("Fermer", null)
-                .show()
-        }, LinearLayout.LayoutParams(px(46), LinearLayout.LayoutParams.WRAP_CONTENT))
+                setOnClickListener {
+                    unreadOnly = !unreadOnly
+                    refresh()
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(48)).apply {
+                setMargins(px(3), 0, px(3), 0)
+            })
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        actionBar.addView(makeActionItem("≡✓", null) {
+            if (filteredItems.isNotEmpty()) {
+                MediaNotificationListener.markAllRead(ctx, filteredItems)
+            }
+            refresh()
+        }, LinearLayout.LayoutParams(px(52), LinearLayout.LayoutParams.WRAP_CONTENT))
 
         mainCol.addView(actionBar)
         rootFrame.addView(mainCol, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
