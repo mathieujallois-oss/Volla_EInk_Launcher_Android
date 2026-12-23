@@ -25,3 +25,10 @@
 1. Créez ou ouvrez votre dépôt GitHub et importez tous les fichiers contenus dans cette archive (en conservant bien le dossier `.github/workflows/build.yml`).
 2. Allez dans l'onglet **Actions** de votre dépôt : le workflow **Build E-Ink Launcher v4.0 APK** démarre automatiquement (ou cliquez sur **Run workflow**).
 3. Une fois terminé (environ 2 minutes), téléchargez l'artefact **`EInk-Launcher-v4.0-APK`** et installez `app-debug.apk`.
+
+
+## Personnalisation de l’écran d’accueil — Tarot
+- Suppression du bloc Tarot isolé dans la section des modules.
+- Ajout de deux zones de tirage sous l’horoscope : **1 carte** et **3 cartes (Passé · Présent · Futur)**.
+- Les cartes révélées et leurs interprétations restent affichées après le tirage et sont conservées au redémarrage du launcher, jusqu’au prochain tirage du même format.
+- Interprétations reformulées dans un style contemporain, orienté réflexion et action.

@@ -342,6 +342,13 @@
                         android:lineSpacingExtra="2dp"
                         android:maxLines="2"
                         android:textSize="12.5sp" />
+
+                    <!-- Tirages tarot placés directement sous l’horoscope -->
+                    <org.einklauncher.home.HomeTarotWidget
+                        android:id="@+id/homeTarotWidget"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp" />
                 </LinearLayout>
 
                 <!-- Daily Steps & Instant Bike Speed (right below Horoscope) -->
@@ -616,53 +623,8 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
-                    <!-- TAROT DU JOUR -->
-                    <LinearLayout
-                        android:id="@+id/homeTarotCard"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="12dp"
-                        android:paddingVertical="10dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:id="@+id/tvHomeTarotTitle"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="✦ TAROT DU JOUR"
-                                android:textSize="11.5sp"
-                                android:textStyle="bold"
-                                android:letterSpacing="0.06" />
-
-                            <TextView
-                                android:id="@+id/btnHomeDrawTarot"
-                                android:layout_width="wrap_content"
-                                android:layout_height="30dp"
-                                android:gravity="center"
-                                android:paddingHorizontal="12dp"
-                                android:text="Tirer la carte"
-                                android:textSize="12sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/tvHomeTarotMeaning"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:lineSpacingExtra="2dp"
-                            android:text=""
-                            android:textSize="12.5sp"
-                            android:visibility="gone" />
-                    </LinearLayout>
                 </LinearLayout>
+
 
                 <FrameLayout
                     android:layout_width="match_parent"
