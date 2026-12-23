@@ -545,6 +545,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSportsDrawer: TextView
     private lateinit var llSportLeagues: LinearLayout
     private lateinit var btnRefreshSports: TextView
+    private lateinit var btnSportTopRefresh: TextView
     private lateinit var sportsDrawerScrim: View
     private lateinit var sportsDrawerPanel: LinearLayout
     private lateinit var tvSportsDrawerTitle: TextView
@@ -1016,7 +1017,8 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("OK") { _, _ ->
                 PrefsManager.setHomeFavDockApps(this, current.toList())
                 renderSpringboard()
-                renderSettingsTexts()
+                if (::fastScrollApps.isInitialized) fastScrollApps.visibility = View.GONE
+        renderSettingsTexts()
             }
             .setNeutralButton(if (PrefsManager.isShowHomeFavDock(this)) "Masquer" else "Afficher") { _, _ ->
                 PrefsManager.setShowHomeFavDock(this, !PrefsManager.isShowHomeFavDock(this))
@@ -2494,6 +2496,7 @@ class MainActivity : AppCompatActivity() {
         btnSportsDrawer = findViewById(R.id.btnSportsDrawer)
         llSportLeagues = findViewById(R.id.llSportLeagues)
         btnRefreshSports = findViewById(R.id.btnRefreshSports)
+        btnSportTopRefresh = findViewById(R.id.btnSportTopRefresh)
         sportsDrawerScrim = findViewById(R.id.sportsDrawerScrim)
         sportsDrawerPanel = findViewById(R.id.sportsDrawerPanel)
         tvSportsDrawerTitle = findViewById(R.id.tvSportsDrawerTitle)
@@ -4184,8 +4187,10 @@ class MainActivity : AppCompatActivity() {
 
         val isFavDock = PrefsManager.getHomeFavDockApps(this).contains(key)
         val curCat = SmartCategories.of(this, app)
+        val showIconsNow = PrefsManager.isShowAppIcons(this)
         val options = arrayOf(
             "Changer de catégorie ($curCat)",
+            if (showIconsNow) "Mode texte (masquer icônes)" else "Afficher les icônes",
             if (isFavDock) "Retirer du Dock Accueil" else "Ajouter au Dock Accueil",
             if (isRedPinned) "Retirer de la Bulle Rouge (●)" else "Épingler à la Bulle Rouge (●)",
             if (isSecondPinned) "Retirer du 2e bouton (◆)" else "Épingler au 2e bouton (◆)",
@@ -4199,27 +4204,33 @@ class MainActivity : AppCompatActivity() {
                 when (which) {
                     0 -> showChangeCategoryDialog(app)
                     1 -> {
+                        val next = !PrefsManager.isShowAppIcons(this)
+                        PrefsManager.setShowAppIcons(this, next)
+                        Toast.makeText(this, if (next) "Icônes affichées" else "Mode texte activé", Toast.LENGTH_SHORT).show()
+                        renderAppsList()
+                    }
+                    2 -> {
                         val added = PrefsManager.toggleHomeFavDockApp(this, key)
                         Toast.makeText(this, if (added) "Ajoutée au Dock Accueil" else "Retirée du Dock Accueil", Toast.LENGTH_SHORT).show()
                         renderSpringboard()
                     }
-                    2 -> {
+                    3 -> {
                         val added = PrefsManager.togglePinnedApp(this, key)
                         Toast.makeText(this, if (added) "Épinglée au Point Rouge" else "Retirée du Point Rouge", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                     }
-                    3 -> {
+                    4 -> {
                         val added = PrefsManager.toggleSecondDotApp(this, key)
                         Toast.makeText(this, if (added) "Ajoutée au 2e bouton (◆)" else "Retirée du 2e bouton (◆)", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                     }
-                    4 -> {
+                    5 -> {
                         PrefsManager.hideApp(this, key)
                         Toast.makeText(this, "${app.label} masquée (réaffichable dans Paramètres)", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                         renderSpringboard()
                     }
-                    5 -> {
+                    6 -> {
                         try {
                             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = Uri.parse("package:${app.packageName}")
@@ -6178,6 +6189,10 @@ class MainActivity : AppCompatActivity() {
             vibrateSoft()
             refreshSportsAsync(notifyUser = true)
         }
+        btnSportTopRefresh.setOnClickListener {
+            vibrateSoft()
+            refreshSportsAsync(notifyUser = true)
+        }
         btnSportsDrawer.setOnClickListener {
             vibrateSoft()
             toggleSportsDrawer()
@@ -7778,7 +7793,8 @@ class MainActivity : AppCompatActivity() {
         styleText(tvSportsUpdated, TypeScale.META, false, palette.textMuted)
         styleText(tvSportsEmpty, TypeScale.BODY, false, palette.textSecondary)
         styleBox(btnRefreshSports, palette.surface, !flat, 10f)
-        styleText(btnRefreshSports, TypeScale.GLYPH, true, palette.accent)
+        stylePillButton(btnRefreshSports, false)
+        stylePillButton(btnSportTopRefresh, false)
 
         // Apps merged search & smart actions
         styleText(tvAppsSmartHeader, 11f, true, palette.textMuted)
@@ -8094,6 +8110,14 @@ class MainActivity : AppCompatActivity() {
                 setStroke(stroke, borderOverride ?: palette.border)
             }
         }
+    }
+
+    private fun stylePillButton(tv: TextView, active: Boolean) {
+        styleBox(tv, if (active) palette.accent else palette.surface, !active && !palette.flatUi || palette.isEInkMax, 16f)
+        tv.setTextColor(if (active) palette.accentText else palette.textPrimary)
+        tv.typeface = palette.typefaceBold
+        tv.letterSpacing = palette.letterSpacingExtra
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.CONTROL * palette.fontScale)
     }
 
     private fun styleText(tv: TextView, baseSp: Float, bold: Boolean, color: Int) {

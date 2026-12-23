@@ -1137,13 +1137,13 @@ object HubOverlay {
                     gravity = Gravity.CENTER
                     maxLines = 1
                     setTextColor(if (isCircleAccent) palette.accentText else palette.textPrimary)
-                    textSize = (if (isCircleAccent || lbl == null) TypeScale.GLYPH + 2f else TypeScale.CONTROL) * palette.fontScale
+                    textSize = (if (isCircleAccent || lbl == null) TypeScale.GLYPH else TypeScale.CONTROL) * palette.fontScale
                     background = GradientDrawable().apply {
-                        cornerRadius = if (isCircleAccent) 30 * d else 14 * d
+                        cornerRadius = if (isCircleAccent) 24 * d else 16 * d
                         setColor(if (isCircleAccent) palette.accent else palette.surface)
-                        if (palette.isEInkMax) setStroke(strokeW, palette.border)
+                        if ((!isCircleAccent && !palette.flatUi) || palette.isEInkMax) setStroke(strokeW, palette.border)
                     }
-                }, LinearLayout.LayoutParams(if (isCircleAccent) px(58) else LinearLayout.LayoutParams.MATCH_PARENT, if (isCircleAccent) px(58) else px(48)).apply {
+                }, LinearLayout.LayoutParams(if (isCircleAccent) px(52) else LinearLayout.LayoutParams.MATCH_PARENT, if (isCircleAccent) px(44) else px(44)).apply {
                     setMargins(px(3), 0, px(3), 0)
                 })
                 val button = getChildAt(0)
@@ -1189,15 +1189,15 @@ object HubOverlay {
                 setTextColor(if (totalUnread > 0) palette.accent else palette.textSecondary)
                 textSize = TypeScale.TITLE * palette.fontScale
                 background = GradientDrawable().apply {
-                    cornerRadius = 14 * d
+                    cornerRadius = 16 * d
                     setColor(palette.surface)
-                    if (palette.isEInkMax) setStroke(strokeW, palette.border)
+                    if (!palette.flatUi || palette.isEInkMax) setStroke(strokeW, palette.border)
                 }
                 setOnClickListener {
                     unreadOnly = !unreadOnly
                     refresh()
                 }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(48)).apply {
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(44)).apply {
                 setMargins(px(3), 0, px(3), 0)
             })
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
