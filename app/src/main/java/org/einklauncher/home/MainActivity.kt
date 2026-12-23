@@ -1454,11 +1454,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pulleyItemsForCurrentPage(): List<Pair<String, () -> Unit>> {
-        val accueil = "Accueil" to { btnDockHome.performClick() }
-        val recherche = "Recherche" to { btnDockSearch.performClick() }
-        val eink = "E-Ink" to { cycleEInkMode() }
-        val applications = "Applications" to { showTab(TAB_APPS) }
-        val notifications = "Notifications" to { showTab(TAB_HUB) }
+        val accueil: Pair<String, () -> Unit> = "Accueil" to { btnDockHome.performClick(); Unit }
+        val recherche: Pair<String, () -> Unit> = "Recherche" to { btnDockSearch.performClick(); Unit }
+        val eink: Pair<String, () -> Unit> = "E-Ink" to { cycleEInkMode() }
+        val applications: Pair<String, () -> Unit> = "Applications" to { showTab(TAB_APPS) }
+        val notifications: Pair<String, () -> Unit> = "Notifications" to { showTab(TAB_HUB) }
         return when (activeTab) {
             TAB_ACTIVE_FRAMES -> listOf(
                 (if (afShowBubbles) "Vue Cartes" else "Vue Bulles") to { btnAfModeToggle.performClick() },
@@ -1468,7 +1468,6 @@ class MainActivity : AppCompatActivity() {
                 "Perso" to { chipAppPersonal.performClick() },
                 "Pro" to { chipAppWork.performClick() },
                 "Toutes" to { chipAppAll.performClick() },
-                "Récentes" to { chipAppFreq.performClick() },
                 "Rechercher" to {
                     findViewById<View>(R.id.appSearchBox).visibility = View.VISIBLE
                     etAppFilter.requestFocus()
