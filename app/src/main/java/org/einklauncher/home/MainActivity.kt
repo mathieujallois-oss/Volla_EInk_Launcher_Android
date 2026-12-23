@@ -4410,8 +4410,10 @@ class MainActivity : AppCompatActivity() {
             collectionAdapter.update(rows, palette)
         } else {
             collInputBar.visibility = View.GONE
+            findViewById<View>(R.id.collTopHeader)?.visibility = View.VISIBLE
             btnCollHelper.visibility = View.VISIBLE
             btnCollHelper.text = "↻"
+            stylePillButton(btnCollHelper, false)
             val rows = if (rssArticles.isEmpty()) {
                 listOf(CollectionListRow.Item(
                     title = "Actualiser les actualités",
@@ -7912,6 +7914,13 @@ class MainActivity : AppCompatActivity() {
             tvSecondDotGlyph.setTextColor(palette.secondAccent)
         }
 
+        if (::btnCameraFontSecret.isInitialized) {
+            btnCameraFontSecret.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(android.graphics.Color.BLACK)
+                setStroke(dp(1), if (palette.isDark) palette.border else android.graphics.Color.WHITE)
+            }
+        }
         // Refresh visible lists
         renderSettingsTexts()
         updateTabStyles()
