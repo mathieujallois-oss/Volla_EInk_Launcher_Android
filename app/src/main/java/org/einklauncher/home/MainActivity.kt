@@ -575,6 +575,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnCollBackHome: TextView
     private lateinit var btnBooksBackHome: TextView
     private lateinit var btnDockBackHome: TextView
+    private lateinit var homeTarotCard: LinearLayout
+    private lateinit var tvHomeTarotTitle: TextView
+    private lateinit var btnHomeDrawTarot: TextView
+    private lateinit var tvHomeTarotMeaning: TextView
+    private var homeTarotRevealed = false
     private lateinit var btnSecondDot: FrameLayout
     private lateinit var tvSecondDotGlyph: TextView
     private lateinit var ivSecondDotPill: ImageView
@@ -1227,6 +1232,7 @@ class MainActivity : AppCompatActivity() {
         if (inSubPage) {
             styleBox(btnDockBackHome, palette.accent, false, 20f)
             btnDockBackHome.setTextColor(palette.accentText)
+            btnDockBackHome.typeface = palette.typefaceBold
         }
     }
 
@@ -1306,6 +1312,73 @@ class MainActivity : AppCompatActivity() {
             tvHomeGamesTitle.text = "🎮 Jeux · Aucune ROM"
             tvHomeGamesStats.text = "Appuyer sur + pour ajouter un jeu"
         }
+
+        // 5. Tarot du jour : tirage quotidien au clic
+        if (::homeTarotCard.isInitialized) {
+            styleBox(homeTarotCard, palette.surface, !palette.flatUi, 12f)
+            tvHomeTarotTitle.setTextColor(palette.accent)
+            tvHomeTarotTitle.typeface = palette.typefaceBold
+            styleBox(btnHomeDrawTarot, if (homeTarotRevealed) palette.accent else palette.bg, !homeTarotRevealed && !palette.flatUi, 14f)
+            btnHomeDrawTarot.setTextColor(if (homeTarotRevealed) palette.accentText else palette.textPrimary)
+            btnHomeDrawTarot.typeface = palette.typefaceBold
+            btnHomeDrawTarot.text = if (homeTarotRevealed) "Masquer" else "Tirer la carte"
+
+            if (homeTarotRevealed) {
+                val (cardName, cardMeaning) = dailyTarotCard()
+                tvHomeTarotMeaning.visibility = View.VISIBLE
+                tvHomeTarotMeaning.setTextColor(palette.textPrimary)
+                tvHomeTarotMeaning.typeface = palette.typeface
+                tvHomeTarotMeaning.text = "$cardName — $cardMeaning"
+            } else {
+                tvHomeTarotMeaning.visibility = View.GONE
+            }
+        }
+
+        // 6. Harmonisation des polices sur tout l'Accueil
+        if (::pageSpringboard.isInitialized) {
+            harmonizeFontsRecursive(pageSpringboard)
+        }
+    }
+
+    private fun harmonizeFontsRecursive(view: View) {
+        if (view is TextView) {
+            val isBold = view.typeface?.isBold == true
+            view.typeface = if (isBold) palette.typefaceBold else palette.typeface
+        } else if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                harmonizeFontsRecursive(view.getChildAt(i))
+            }
+        }
+    }
+
+    private fun dailyTarotCard(): Pair<String, String> {
+        val arcana = listOf(
+            "Le Mat" to "Nouveau départ, liberté d'esprit et confiance dans l'inconnu.",
+            "Le Bateleur" to "Initiative, créativité et tous les outils en main pour agir.",
+            "La Papesse" to "Intuition calme, réflexion et savoir silencieux avant de décider.",
+            "L'Impératrice" to "Expression fluide, idées fertiles et élan constructif.",
+            "L'Empereur" to "Structure, stabilité et maîtrise concrète de tes projets.",
+            "Le Pape" to "Transmission, conseil avisé et fidélité à tes valeurs.",
+            "L'Amoureux" to "Choix du cœur, harmonie et alignement dans tes relations.",
+            "Le Chariot" to "Avancée déterminée, cap clair et victoire par l'action.",
+            "La Justice" to "Équilibre, lucidité et décision juste et posée.",
+            "L'Hermite" to "Recul bénéfique, patience et clarté intérieure.",
+            "La Roue de Fortune" to "Tournant favorable, mouvement et opportunité à saisir.",
+            "La Force" to "Courage tranquille, sang-froid et maîtrise douce.",
+            "Le Pendu" to "Pause utile pour voir la situation sous un autre angle.",
+            "L'Arcane sans Nom" to "Transformation nette : tourner une page pour mieux repartir.",
+            "Tempérance" to "Mesure, apaisement et juste dosage dans la journée.",
+            "Le Diable" to "Énergie intense : garde la maîtrise sur tes envies et priorités.",
+            "La Maison Dieu" to "Déclic libérateur qui fait tomber ce qui ne tenait plus.",
+            "L'Étoile" to "Sérénité, espoir et inspiration douce pour avancer.",
+            "La Lune" to "Sensibilité accrue : écoute ton ressenti sans céder au doute.",
+            "Le Soleil" to "Clarté, chaleur, réussite et partage positif.",
+            "Le Jugement" to "Éveil, bonne nouvelle et renouveau assumé.",
+            "Le Monde" to "Accomplissement, ouverture et sentiment de plénitude."
+        )
+        val cal = java.util.Calendar.getInstance()
+        val seed = cal.get(java.util.Calendar.YEAR) * 366 + cal.get(java.util.Calendar.DAY_OF_YEAR)
+        return arcana[seed % arcana.size]
     }
 
     private fun showCreateFolderDialog() {
@@ -1687,7 +1760,7 @@ class MainActivity : AppCompatActivity() {
                 "home" -> cycle.add(TAB_SPRINGBOARD to "Accueil")
                 "apps" -> cycle.add(TAB_APPS to "Applications")
                 "collections" -> cycle.add(TAB_COLLECTIONS to "Actualités · Sport · Notes")
-                "books" -> cycle.add(TAB_BOOKS to "Livres · Jeux · Tarot")
+                "books" -> cycle.add(TAB_BOOKS to "Livres · Jeux")
             }
         }
         if (cycle.isEmpty()) {
@@ -2400,6 +2473,15 @@ class MainActivity : AppCompatActivity() {
         btnCollBackHome = findViewById(R.id.btnCollBackHome)
         btnBooksBackHome = findViewById(R.id.btnBooksBackHome)
         btnDockBackHome = findViewById(R.id.btnDockBackHome)
+        homeTarotCard = findViewById(R.id.homeTarotCard)
+        tvHomeTarotTitle = findViewById(R.id.tvHomeTarotTitle)
+        btnHomeDrawTarot = findViewById(R.id.btnHomeDrawTarot)
+        tvHomeTarotMeaning = findViewById(R.id.tvHomeTarotMeaning)
+        btnHomeDrawTarot.setOnClickListener {
+            homeTarotRevealed = !homeTarotRevealed
+            vibrateSoft()
+            renderHomeNewsAndSport()
+        }
         btnDockBackHome.setOnClickListener {
             vibrateSoft()
             showTab(TAB_SPRINGBOARD)
@@ -7681,10 +7763,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Impossible d'ouvrir le lien", Toast.LENGTH_SHORT).show()
         }
     }
-
-    fun openTarot(v: View) =
-        startActivity(Intent(this, org.einklauncher.home.tarot.MainActivity::class.java))
-
     private fun openClockApp() {
         try {
             startActivity(Intent("android.intent.action.SHOW_ALARMS"))

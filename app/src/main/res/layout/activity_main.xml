@@ -608,34 +608,51 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
-                    <!-- TAROT & NOTES -->
+                    <!-- TAROT DU JOUR -->
                     <LinearLayout
+                        android:id="@+id/homeTarotCard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="10dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/tvHomeTarotTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="✦ TAROT DU JOUR"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold"
+                                android:letterSpacing="0.06" />
+
+                            <TextView
+                                android:id="@+id/btnHomeDrawTarot"
+                                android:layout_width="wrap_content"
+                                android:layout_height="30dp"
+                                android:gravity="center"
+                                android:paddingHorizontal="12dp"
+                                android:text="Tirer la carte"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
 
                         <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="42dp"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
-                            android:gravity="center"
-                            android:text="✦ Tarot"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:tag="extra"
-                            android:onClick="openTarot" />
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="42dp"
-                            android:layout_weight="1"
-                            android:gravity="center"
-                            android:text="📝 Notes"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:tag="extra"
-                            android:onClick="openHomeNotes" />
+                            android:id="@+id/tvHomeTarotMeaning"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:lineSpacingExtra="2dp"
+                            android:text=""
+                            android:textSize="12.5sp"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -1075,7 +1092,7 @@
                         android:layout_marginEnd="8dp"
                         android:gravity="center"
                         android:paddingHorizontal="14dp"
-                        android:text="← Retour Accueil"
+                        android:text="Retour à l'accueil"
                         android:textSize="13sp"
                         android:textStyle="bold" 
                         android:visibility="gone" />
@@ -1278,10 +1295,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                             android:paddingVertical="7dp"
                             android:text="Jeux"
                             android:textSize="13sp" />
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp" android:paddingHorizontal="12dp" android:paddingVertical="7dp"
-                            android:tag="extra" android:onClick="openTarot" android:textSize="13sp" android:text="Tarot" />
-                    </LinearLayout>
+</LinearLayout>
                 </LinearLayout>
 
                 <!-- Game Boy / GBC ROM Library -->
@@ -1395,10 +1409,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                             android:paddingVertical="7dp"
                             android:text="Jeux"
                             android:textSize="13sp" />
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp" android:paddingHorizontal="12dp" android:paddingVertical="7dp"
-                            android:tag="extra" android:onClick="openTarot" android:textSize="13sp" android:text="Tarot" />
-                    </LinearLayout>
+</LinearLayout>
                 </LinearLayout>
 
                 <!-- Game Boy / GBC Fullscreen Emulator Player -->
@@ -1955,7 +1966,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                     android:layout_height="38dp"
                     android:layout_marginTop="6dp"
                     android:gravity="center"
-                    android:text="← Retour Accueil"
+                    android:text="Retour à l'accueil"
                     android:textSize="13sp"
                     android:textStyle="bold" 
                         android:visibility="gone" />
@@ -2684,7 +2695,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                 android:layout_weight="1"
                 android:layout_marginHorizontal="6dp"
                 android:gravity="center"
-                android:text="← Retour à l'accueil"
+                android:text="Retour à l'accueil"
                 android:textSize="13.5sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
