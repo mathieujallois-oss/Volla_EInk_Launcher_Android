@@ -735,19 +735,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        val bandHeight = if (immersive) maxOf(lastCutoutTopPx, dp(36)) else 0
-        val screenWidth = resources.displayMetrics.widthPixels
-        val room = (screenWidth - lastCutoutCenterWidthPx) / 2f - dp(24)
-        for ((page, title) in listOf(pageApps to "Applications", pageCollections to "Actualités",
-                pageBooks to "Loisirs", pageSettings to "Paramètres", pageContacts to "Contacts")) {
-            val show = immersive && !(page === pageBooks && inReader)
-            page.setPadding(page.paddingLeft, if (show) bandHeight else 0, page.paddingRight, page.paddingBottom)
-            page.foreground = if (show) CameraBand(title, palette.textPrimary, bandHeight, room,
-                resources.displayMetrics.density) else null
-        }
-        // la première ligne de l'accueil et du lecteur occupe la bande : la suite passe sous la caméra
-        homeCutoutTopBar.minimumHeight = bandHeight
-        readerCutoutTopBar.minimumHeight = bandHeight
         if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
             renderHubPage(animateDir = 0)
         }
@@ -1573,6 +1560,19 @@ class MainActivity : AppCompatActivity() {
         if (::bookLibraryContainer.isInitialized) {
             bookLibraryContainer.setPadding(dp(14), 0, dp(14), dp(8))
         }
+        val bandHeight = if (immersive) maxOf(lastCutoutTopPx, dp(36)) else 0
+        val screenWidth = resources.displayMetrics.widthPixels
+        val room = (screenWidth - lastCutoutCenterWidthPx) / 2f - dp(24)
+        for ((page, title) in listOf(pageApps to "Applications", pageCollections to "Actualités",
+                pageBooks to "Loisirs", pageSettings to "Paramètres", pageContacts to "Contacts")) {
+            val show = immersive && !(page === pageBooks && inReader)
+            page.setPadding(page.paddingLeft, if (show) bandHeight else 0, page.paddingRight, page.paddingBottom)
+            page.foreground = if (show) CameraBand(title, palette.textPrimary, bandHeight, room,
+                resources.displayMetrics.density) else null
+        }
+        // la première ligne de l'accueil et du lecteur occupe la bande : la suite passe sous la caméra
+        homeCutoutTopBar.minimumHeight = bandHeight
+        readerCutoutTopBar.minimumHeight = bandHeight
         if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
             renderHubPage(animateDir = 0)
         }
