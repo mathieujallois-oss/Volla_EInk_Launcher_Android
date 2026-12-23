@@ -2648,18 +2648,16 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                 android:paddingBottom="8dp"
                 android:visibility="gone">
 
+                <!-- Rangée d'en-tête : le bouton Bulles/Cartes reste en haut à
+                     droite, dans la bande de l'heure. baselineAligned=false évite
+                     que les vues invisibles ne le poussent hors de l'écran. -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:baselineAligned="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingBottom="8dp">
-
-                    <TextView
-                        android:id="@+id/tvActiveFramesPageTitle"
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:visibility="gone" />
 
                     <LinearLayout
                         android:id="@+id/afColsSelector"
@@ -2731,6 +2729,18 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:textSize="12sp"
                         android:textStyle="bold" />
                 </LinearLayout>
+
+                <!-- Titre/statut sous la bande d'en-tête, jamais par-dessus
+                     l'heure ni la date redessinées en foreground. -->
+                <TextView
+                    android:id="@+id/tvActiveFramesPageTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:paddingHorizontal="8dp"
+                    android:paddingBottom="6dp"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:id="@+id/afSizeSliderPanel"

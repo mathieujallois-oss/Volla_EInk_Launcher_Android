@@ -1,5 +1,9 @@
 # E-Ink Launcher v4.0 (Springboard E-Ink)
 
+## Correctifs v10.9.9
+- **Tiroir du Hub** : la liste démarre désormais sous la bande heure/date redessinée en foreground, donc plus de chevauchement avec Notifications/Messages.
+- **Page multitâche (Active Frames)** : le bouton **Bulles/Cartes** en haut à droite est de nouveau visible (alignement des baselines désactivé, contour forcé, titre déplacé sous l'en-tête).
+
 ## Nouveautés de la version 4.0
 - **Contacts dans la Bulle Rouge (`●`)** : l'onglet *Contacts* a été retiré de *Collections* (qui ne conserve que *Notes* et *Actualités*) et déplacé dans le menu rapide de la Bulle Rouge (`●`). Le raccourci `@nom` reste actif sur le Springboard.
 - **Lecteur EPUB : boutons Volume +/- & choix Pages / Scroll** :

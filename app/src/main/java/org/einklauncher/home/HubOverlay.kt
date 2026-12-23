@@ -1248,7 +1248,15 @@ object HubOverlay {
         }
         val drawerList = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, (topInset - px(2)).coerceAtLeast(0), 0, 0)
+            // CameraBand redessine l'heure et la date en foreground de la page Hub :
+            // sans cette marge, la première ligne du tiroir passe dessous et les
+            // textes se chevauchent (Notifications / 22:01, Messages / date).
+            val drawerTopPadding = if (headerHeight > 0) {
+                headerHeight + px(6)
+            } else {
+                (topInset - px(2)).coerceAtLeast(0)
+            }
+            setPadding(0, drawerTopPadding, 0, px(12))
         }
 
         fun addDrawerRow(

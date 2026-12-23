@@ -1432,9 +1432,24 @@ class MainActivity : AppCompatActivity() {
 
         btnAfModeToggle.text = if (afShowBubbles) "Cartes" else "Bulles"
         stylePillButton(btnAfModeToggle, false)
+        // Contour forcé : en flatUi, la pastille surface sur fond quasi identique
+        // devenait invisible en haut à droite.
+        styleBox(btnAfModeToggle, palette.surface, true, 16f)
+        btnAfModeToggle.setTextColor(palette.textPrimary)
+        btnAfModeToggle.visibility = View.VISIBLE
+        btnAfModeToggle.alpha = 1f
+        btnAfModeToggle.translationY = 0f
         btnAfModeToggle.gravity = android.view.Gravity.CENTER
         btnAfModeToggle.minHeight = dp(44)
         btnAfModeToggle.minWidth = dp(88)
+        // Sans baselineAligned=false, l'alignement des baselines des vues
+        // invisibles de la rangée poussait ce bouton hors de la zone visible.
+        (btnAfModeToggle.parent as? android.widget.LinearLayout)?.let { row ->
+            row.baselineAligned = false
+            row.gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        (btnAfModeToggle.layoutParams as? android.widget.LinearLayout.LayoutParams)?.gravity =
+            android.view.Gravity.CENTER_VERTICAL
 
         val sizeLabel = when (PrefsManager.getBubbleSize(this)) {
             0 -> "Taille : S"
@@ -1938,12 +1953,20 @@ class MainActivity : AppCompatActivity() {
             page.setPadding(page.paddingLeft, if (show && !own) headerHeight else 0, page.paddingRight, page.paddingBottom)
             page.foreground = if (show) CameraBand(pageSpringboard, headerViews) else null
         }
-        (tvActiveFramesPageTitle.parent as? android.widget.LinearLayout)?.let { row ->
-            row.minimumHeight = headerHeight
-            row.gravity = android.view.Gravity.TOP
-            row.setPadding(row.paddingLeft, if (immersive) dp(6) else 0, row.paddingRight, row.paddingBottom)
+        // Rangée du bouton Bulles/Cartes : centrée dans la bande d'en-tête,
+        // à droite de l'heure. Le titre vit désormais sous cette rangée, donc
+        // plus de padding géant qui décalait le bouton par les baselines.
+        if (::btnAfModeToggle.isInitialized) {
+            (btnAfModeToggle.parent as? android.widget.LinearLayout)?.let { row ->
+                row.baselineAligned = false
+                row.minimumHeight = headerHeight
+                row.gravity = android.view.Gravity.CENTER_VERTICAL
+                row.setPadding(row.paddingLeft, if (immersive) dp(6) else 0, row.paddingRight, row.paddingBottom)
+            }
         }
-        tvActiveFramesPageTitle.setPadding(dp(8), (headerHeight - dp(6)).coerceAtLeast(0), 0, 0)
+        if (::tvActiveFramesPageTitle.isInitialized) {
+            tvActiveFramesPageTitle.setPadding(dp(8), 0, dp(8), dp(6))
+        }
         // l'accueil doit être mesuré avant de pouvoir être recopié
         if (immersive && headerViews[2].height == 0 && headerRetries < 3) {
             headerRetries++
