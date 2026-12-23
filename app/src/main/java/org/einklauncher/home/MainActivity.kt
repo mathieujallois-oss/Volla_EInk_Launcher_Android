@@ -7800,7 +7800,6 @@ class MainActivity : AppCompatActivity() {
         styleText(tvSportsHeader, TypeScale.SECTION, true, palette.accent)
         styleText(tvSportsUpdated, TypeScale.META, false, palette.textMuted)
         styleText(tvSportsEmpty, TypeScale.BODY, false, palette.textSecondary)
-        styleBox(btnRefreshSports, palette.surface, !flat, 10f)
         stylePillButton(btnSportTopRefresh, false)
 
         // Apps merged search & smart actions
