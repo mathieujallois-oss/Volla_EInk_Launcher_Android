@@ -1142,6 +1142,14 @@ class MainActivity : AppCompatActivity() {
 
     private var bottomSwipeX = 0f
     private var bottomSwipeY = -1f
+    private var bottomSwipeDragging = false
+    private var bottomSwipeStartMs = 0L
+    private var pulleyStartX = 0f
+    private var pulleyStartY = -1f
+    private var pulleyDragging = false
+    private var pulleyItems: List<Pair<String, () -> Unit>> = emptyList()
+    private var pulleySelected = -1
+    private var pulleyOverlay: LinearLayout? = null
 
     /** Colonne d'un bouton latéral : le glissement y sert à choisir dans son menu. */
     private fun isAboveDockDot(x: Float): Boolean =
@@ -1152,26 +1160,260 @@ class MainActivity : AppCompatActivity() {
             dot.isShown && x >= at[0] - dp(16) && x <= at[0] + dot.width + dp(16)
         }
 
-    /** Glissement vers le haut parti du bas de l'écran : applications récentes. */
+    /**
+     * Glissement vers le haut parti du bas de l'écran, façon MeeGo/Sailfish :
+     * la page des fenêtres suit le doigt en montant, l'écran actuel recule
+     * en parallaxe, et tout se pose en douceur au relâcher.
+     */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (handlePulleyTouch(ev)) return true
+        val h = (rootContainer.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels).toFloat()
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 bottomSwipeX = ev.rawX
-                bottomSwipeY = if (ev.rawY > rootContainer.height - dp(110) && !isAboveDockDot(ev.rawX)) ev.rawY else -1f
+                bottomSwipeDragging = false
+                bottomSwipeStartMs = SystemClock.uptimeMillis()
+                bottomSwipeY = if (activeTab != TAB_ACTIVE_FRAMES && !palette.isEInkMax &&
+                    ev.rawY > rootContainer.height - dp(110) && !isAboveDockDot(ev.rawX)
+                ) ev.rawY else -1f
             }
             MotionEvent.ACTION_MOVE -> {
-                val up = bottomSwipeY - ev.rawY
-                if (bottomSwipeY >= 0f && up > dp(70) && up > kotlin.math.abs(ev.rawX - bottomSwipeX) * 1.5f) {
+                if (bottomSwipeY >= 0f) {
+                    val up = bottomSwipeY - ev.rawY
+                    if (!bottomSwipeDragging && up > dp(24) &&
+                        up > kotlin.math.abs(ev.rawX - bottomSwipeX) * 1.5f
+                    ) {
+                        bottomSwipeDragging = true
+                        renderActiveFramesPage3()
+                        pageActiveFrames.animate().cancel()
+                        pageActiveFrames.visibility = View.VISIBLE
+                        pageActiveFrames.bringToFront()
+                        pageActiveFrames.translationY = h
+                        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                        dispatchPages(cancel)
+                        cancel.recycle()
+                    }
+                    if (bottomSwipeDragging) {
+                        val progress = (up / (h * 0.45f)).coerceIn(0f, 1f)
+                        pageActiveFrames.translationY = (h - up * 2.2f).coerceIn(0f, h)
+                        pageActiveFrames.alpha = 0.55f + 0.45f * progress
+                        val outgoing = pageViewForTab(activeTab)
+                        outgoing.translationY = -up * 0.22f
+                        val sc = 1f - 0.03f * progress
+                        outgoing.scaleX = sc
+                        outgoing.scaleY = sc
+                        outgoing.alpha = 1f - 0.35f * progress
+                        return true
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (bottomSwipeDragging) {
+                    val up = bottomSwipeY - ev.rawY
+                    val dt = (SystemClock.uptimeMillis() - bottomSwipeStartMs).coerceAtLeast(1L)
+                    val velocity = up / dt
+                    val commit = ev.actionMasked == MotionEvent.ACTION_UP &&
+                        (up > dp(110) || (up > dp(50) && velocity > 0.45f))
+                    val outgoing = pageViewForTab(activeTab)
+                    bottomSwipeDragging = false
                     bottomSwipeY = -1f
-                    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
-                    dispatchPages(cancel)
-                    cancel.recycle()
-                    openActiveFramesPage3()
+                    if (commit) {
+                        vibrateSoft()
+                        pageActiveFrames.animate().translationY(0f).alpha(1f)
+                            .setDuration(260L).setInterpolator(DecelerateInterpolator(1.6f))
+                            .withEndAction {
+                                outgoing.translationY = 0f
+                                outgoing.scaleX = 1f
+                                outgoing.scaleY = 1f
+                                outgoing.alpha = 1f
+                                showTab(TAB_ACTIVE_FRAMES, animate = false)
+                            }.start()
+                        outgoing.animate().alpha(0.35f).setDuration(220L).start()
+                    } else {
+                        pageActiveFrames.animate().translationY(h).alpha(0.55f)
+                            .setDuration(220L).setInterpolator(DecelerateInterpolator(1.4f))
+                            .withEndAction {
+                                if (activeTab != TAB_ACTIVE_FRAMES) pageActiveFrames.visibility = View.GONE
+                                pageActiveFrames.translationY = 0f
+                                pageActiveFrames.alpha = 1f
+                            }.start()
+                        outgoing.animate().translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
+                            .setDuration(220L).setInterpolator(DecelerateInterpolator(1.4f)).start()
+                    }
                     return true
                 }
+                bottomSwipeY = -1f
             }
         }
         return dispatchPages(ev)
+    }
+
+    // ==================== MENU PULLEY SAILFISH ====================
+    // Glisser vers le bas depuis le haut de la page : le menu descend en
+    // suivant le doigt, l'option surlignée dépend de la distance parcourue,
+    // et relâcher active l'option où l'on s'est arrêté.
+
+    private fun pulleyItemsForCurrentPage(): List<Pair<String, () -> Unit>> = when (activeTab) {
+        TAB_ACTIVE_FRAMES -> listOf(
+            (if (afShowBubbles) "Vue Cartes" else "Vue Bulles") to { btnAfModeToggle.performClick() },
+            "Accueil" to { showTab(TAB_SPRINGBOARD) },
+            "Applications" to { showTab(TAB_APPS) },
+            "Paramètres" to { showTab(TAB_SETTINGS) }
+        )
+        TAB_APPS -> listOf(
+            "Perso" to { chipAppPersonal.performClick() },
+            "Pro" to { chipAppWork.performClick() },
+            "Toutes" to { chipAppAll.performClick() },
+            "Fréquentes" to { chipAppFreq.performClick() },
+            "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
+            "Paramètres" to { showTab(TAB_SETTINGS) }
+        )
+        TAB_HUB -> listOf(
+            "Accueil" to { showTab(TAB_SPRINGBOARD) },
+            "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
+            "Applications" to { showTab(TAB_APPS) },
+            "Paramètres" to { showTab(TAB_SETTINGS) }
+        )
+        TAB_SETTINGS -> listOf(
+            "Accueil" to { showTab(TAB_SPRINGBOARD) },
+            "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
+            "Applications" to { showTab(TAB_APPS) }
+        )
+        else -> listOf(
+            "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
+            "Applications" to { showTab(TAB_APPS) },
+            "Hub" to { showTab(TAB_HUB) },
+            "Paramètres" to { showTab(TAB_SETTINGS) }
+        )
+    }
+
+    private fun buildPulleyOverlay(): LinearLayout {
+        pulleyOverlay?.let { rootContainer.removeView(it) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(18))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(26).toFloat()
+                setColor(palette.surface)
+                if (palette.strokeWidthPx > 0) setStroke(palette.strokeWidthPx, palette.border)
+            }
+            elevation = dp(12).toFloat()
+        }
+        for ((label, _) in pulleyItems) {
+            box.addView(TextView(this).apply {
+                text = label
+                textSize = 19f
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(13), dp(16), dp(13))
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
+        }
+        val lp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP
+        ).apply {
+            marginStart = dp(14)
+            marginEnd = dp(14)
+            topMargin = dp(10)
+        }
+        rootContainer.addView(box, lp)
+        box.bringToFront()
+        pulleyOverlay = box
+        return box
+    }
+
+    private fun updatePulleySelection(selected: Int) {
+        val box = pulleyOverlay ?: return
+        if (selected == pulleySelected) return
+        pulleySelected = selected
+        if (selected >= 0) vibrateSoft()
+        for (i in 0 until box.childCount) {
+            val tv = box.getChildAt(i) as? TextView ?: continue
+            val isSel = i == selected
+            tv.setTextColor(if (isSel) palette.accentText else palette.textPrimary)
+            tv.typeface = if (isSel) palette.typefaceBold else palette.typeface
+            tv.background = if (isSel) GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(palette.accent)
+            } else null
+            tv.scaleX = if (isSel) 1.03f else 1f
+            tv.scaleY = if (isSel) 1.03f else 1f
+        }
+    }
+
+    private fun handlePulleyTouch(ev: MotionEvent): Boolean {
+        if (palette.isEInkMax) return false
+        if (redDotScrim.visibility == View.VISIBLE || overlayAlphabetGrid.visibility == View.VISIBLE) return false
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pulleyStartX = ev.rawX
+                pulleyDragging = false
+                pulleySelected = -1
+                // Départ dans la zone haute de la page (en-tête heure/date).
+                pulleyStartY = if (ev.rawY < dp(150)) ev.rawY else -1f
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (pulleyStartY >= 0f) {
+                    val down = ev.rawY - pulleyStartY
+                    if (!pulleyDragging && down > dp(28) &&
+                        down > kotlin.math.abs(ev.rawX - pulleyStartX) * 1.5f
+                    ) {
+                        pulleyDragging = true
+                        pulleyItems = pulleyItemsForCurrentPage()
+                        val box = buildPulleyOverlay()
+                        box.translationY = -dp(80).toFloat()
+                        box.alpha = 0f
+                        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                        dispatchPages(cancel)
+                        cancel.recycle()
+                    }
+                    if (pulleyDragging) {
+                        val box = pulleyOverlay ?: return true
+                        val reveal = (down - dp(28)).coerceAtLeast(0f)
+                        box.translationY = (-dp(80) + reveal * 0.55f).coerceAtMost(dp(6).toFloat())
+                        box.alpha = (reveal / dp(90)).coerceIn(0f, 1f)
+                        val page = pageViewForTab(activeTab)
+                        page.translationY = reveal * 0.28f
+                        val itemStep = dp(58).toFloat()
+                        val selected = if (reveal < dp(36)) -1
+                            else ((reveal - dp(36)) / itemStep).toInt()
+                                .coerceIn(0, pulleyItems.lastIndex)
+                        updatePulleySelection(selected)
+                        return true
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pulleyDragging) {
+                    val selected = pulleySelected
+                    val action = if (ev.actionMasked == MotionEvent.ACTION_UP && selected in pulleyItems.indices)
+                        pulleyItems[selected].second else null
+                    val box = pulleyOverlay
+                    val page = pageViewForTab(activeTab)
+                    pulleyDragging = false
+                    pulleyStartY = -1f
+                    pulleySelected = -1
+                    box?.animate()?.translationY(-dp(90).toFloat())?.alpha(0f)
+                        ?.setDuration(200L)?.setInterpolator(DecelerateInterpolator(1.4f))
+                        ?.withEndAction {
+                            rootContainer.removeView(box)
+                            if (pulleyOverlay === box) pulleyOverlay = null
+                        }?.start()
+                    page.animate().translationY(0f).setDuration(220L)
+                        .setInterpolator(DecelerateInterpolator(1.4f)).start()
+                    if (action != null) {
+                        vibrateSoft()
+                        mainHandler.postDelayed({ action() }, 120L)
+                    }
+                    return true
+                }
+                pulleyStartY = -1f
+            }
+        }
+        return false
     }
 
     fun openHomeHub(v: View) = showTab(TAB_HUB)
@@ -1719,7 +1961,7 @@ class MainActivity : AppCompatActivity() {
                                     .withEndAction {
                                         outgoing.translationX = 0f
                                         incoming.translationX = 0f
-                                        showTab(toTab)
+                                        showTab(toTab, animate = false)
                                     }.start()
                                 outgoing.animate().translationX(outEnd).setDuration(180L).start()
                             }
@@ -3035,7 +3277,10 @@ class MainActivity : AppCompatActivity() {
         applyGlobalFontScaleRecursive(rootContainer, palette.fontScale)
     }
 
-    private fun showTab(tab: Int) {
+    private var tabAnimToken = 0
+
+    private fun showTab(tab: Int, animate: Boolean = true) {
+        val previousTab = activeTab
         closeRedDotMenu()
         overlayAlphabetGrid.visibility = View.GONE
         if (!holdNavActive && ::tvHoldNavToast.isInitialized) {
@@ -3053,6 +3298,9 @@ class MainActivity : AppCompatActivity() {
         for (pv in listOf(pageSpringboard, pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub, pageActiveFrames)) {
             pv.animate().cancel()
             pv.translationX = 0f
+            pv.translationY = 0f
+            pv.scaleX = 1f
+            pv.scaleY = 1f
             pv.alpha = 1f
         }
 
@@ -3064,6 +3312,52 @@ class MainActivity : AppCompatActivity() {
         pageContacts.visibility = if (tab == TAB_CONTACTS) View.VISIBLE else View.GONE
         pageHub.visibility = if (tab == TAB_HUB) View.VISIBLE else View.GONE
         pageActiveFrames.visibility = if (tab == TAB_ACTIVE_FRAMES) View.VISIBLE else View.GONE
+
+        // Transition fluide façon MeeGo / Sailfish : la nouvelle page monte
+        // et se pose en douceur, l'ancienne s'efface en reculant légèrement.
+        if (animate && !palette.isEInkMax && previousTab != tab) {
+            val token = ++tabAnimToken
+            val incoming = pageViewForTab(tab)
+            val outgoing = pageViewForTab(previousTab)
+            val w = rootContainer.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+            val h = rootContainer.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+            val seq = buildHorizontalPageSequence()
+            val dir = seq.indexOf(tab) - seq.indexOf(previousTab)
+            when {
+                tab == TAB_ACTIVE_FRAMES -> {
+                    incoming.translationY = h * 0.22f
+                    incoming.scaleX = 0.97f
+                    incoming.scaleY = 0.97f
+                }
+                previousTab == TAB_ACTIVE_FRAMES -> incoming.translationY = -h * 0.10f
+                dir != 0 && seq.indexOf(tab) >= 0 && seq.indexOf(previousTab) >= 0 ->
+                    incoming.translationX = (if (dir > 0) 1 else -1) * w * 0.16f
+                else -> incoming.translationY = h * 0.05f
+            }
+            incoming.alpha = 0.35f
+            outgoing.visibility = View.VISIBLE
+            incoming.bringToFront()
+            incoming.animate()
+                .translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
+                .setDuration(340L)
+                .setInterpolator(DecelerateInterpolator(1.6f))
+                .start()
+            outgoing.animate()
+                .alpha(0.30f).scaleX(0.985f).scaleY(0.985f)
+                .setDuration(260L)
+                .setInterpolator(DecelerateInterpolator(1.4f))
+                .withEndAction {
+                    if (token == tabAnimToken && activeTab != previousTab) {
+                        outgoing.visibility = View.GONE
+                        outgoing.alpha = 1f
+                        outgoing.scaleX = 1f
+                        outgoing.scaleY = 1f
+                        outgoing.translationX = 0f
+                        outgoing.translationY = 0f
+                    }
+                }
+                .start()
+        }
 
         if (tab != TAB_BOOKS) {
             flushReadingSessionDelta()

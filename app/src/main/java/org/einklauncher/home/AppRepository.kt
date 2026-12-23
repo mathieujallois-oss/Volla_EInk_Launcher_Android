@@ -48,7 +48,7 @@ object AppRepository {
                         userHandle = profile,
                         userSerial = serial,
                         isWorkProfile = isWork,
-                        icon = finalIcon
+                        icon = IconMasks.apply(ctx, finalIcon)
                     )
                 )
             }

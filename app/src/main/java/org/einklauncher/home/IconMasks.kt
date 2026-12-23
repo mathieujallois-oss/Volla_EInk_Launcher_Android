@@ -1,0 +1,119 @@
+package org.einklauncher.home
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+
+/**
+ * Masques d'icônes façon MeeGo (Nokia N9, « squircle » brillant) et
+ * Sailfish OS (carré arrondi sobre avec léger dégradé).
+ */
+object IconMasks {
+    const val MODE_NONE = 0
+    const val MODE_MEEGO = 1
+    const val MODE_SAILFISH = 2
+
+    val LABELS = listOf("Aucun", "MeeGo (Nokia N9)", "Sailfish OS")
+
+    private val cache = HashMap<Int, BitmapDrawable>()
+
+    fun apply(ctx: Context, icon: Drawable?): Drawable? {
+        val mode = PrefsManager.getIconMaskMode(ctx)
+        if (icon == null || mode == MODE_NONE) return icon
+        val key = System.identityHashCode(icon) * 31 + mode
+        cache[key]?.let { return it }
+        if (cache.size > 300) cache.clear()
+        val masked = try {
+            render(ctx, icon, mode)
+        } catch (_: Exception) {
+            null
+        } ?: return icon
+        cache[key] = masked
+        return masked
+    }
+
+    private fun render(ctx: Context, icon: Drawable, mode: Int): BitmapDrawable {
+        val size = 192
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(0f, 0f, size.toFloat(), size.toFloat())
+        val path = if (mode == MODE_MEEGO) squirclePath(rect) else roundedPath(rect, size * 0.24f)
+
+        canvas.save()
+        canvas.clipPath(path)
+        // Fond neutre dégradé pour les icônes transparentes.
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, size.toFloat(),
+                Color.parseColor("#F2F2F0"), Color.parseColor("#C9C9C4"),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(rect, bgPaint)
+        val clone = icon.constantState?.newDrawable()?.mutate() ?: icon
+        clone.setBounds(0, 0, size, size)
+        clone.draw(canvas)
+        if (mode == MODE_MEEGO) {
+            // Reflet brillant du haut, signature MeeGo Harmattan.
+            val gloss = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, size * 0.55f,
+                    Color.argb(105, 255, 255, 255), Color.argb(0, 255, 255, 255),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, 0f, size.toFloat(), size * 0.55f, gloss)
+        } else {
+            // Léger assombrissement du bas, signature Sailfish.
+            val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, size * 0.55f, 0f, size.toFloat(),
+                    Color.argb(0, 0, 0, 0), Color.argb(52, 0, 0, 0),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, size * 0.55f, size.toFloat(), size.toFloat(), shade)
+        }
+        canvas.restore()
+
+        // Liseré fin pour détacher l'icône du fond.
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = size * 0.012f
+            color = Color.argb(if (mode == MODE_MEEGO) 70 else 46, 0, 0, 0)
+        }
+        canvas.drawPath(path, stroke)
+        return BitmapDrawable(ctx.resources, bmp)
+    }
+
+    private fun roundedPath(rect: RectF, radius: Float): Path =
+        Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+
+    /** Superellipse approchée par courbes de Bézier : le squircle MeeGo. */
+    private fun squirclePath(rect: RectF): Path {
+        val w = rect.width()
+        val h = rect.height()
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        val rx = w / 2f
+        val ry = h / 2f
+        // Facteur de contrôle élevé = côtés plats, coins très doux.
+        val k = 0.78f
+        return Path().apply {
+            moveTo(cx, rect.top)
+            cubicTo(cx + rx * k, rect.top, rect.right, cy - ry * k, rect.right, cy)
+            cubicTo(rect.right, cy + ry * k, cx + rx * k, rect.bottom, cx, rect.bottom)
+            cubicTo(cx - rx * k, rect.bottom, rect.left, cy + ry * k, rect.left, cy)
+            cubicTo(rect.left, cy - ry * k, cx - rx * k, rect.top, cx, rect.top)
+            close()
+        }
+    }
+}

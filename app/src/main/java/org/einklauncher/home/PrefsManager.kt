@@ -656,6 +656,11 @@ object PrefsManager {
     fun setShowAppIcons(ctx: Context, show: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_APP_ICONS, show).apply()
 
     fun getIconPackPackage(ctx: Context): String = prefs(ctx).getString(KEY_ICON_PACK, "") ?: ""
+
+    fun getIconMaskMode(ctx: Context): Int =
+        prefs(ctx).getInt("icon_mask_mode", IconMasks.MODE_NONE).coerceIn(0, 2)
+    fun setIconMaskMode(ctx: Context, mode: Int) =
+        prefs(ctx).edit().putInt("icon_mask_mode", mode.coerceIn(0, 2)).apply()
     fun setIconPackPackage(ctx: Context, pkg: String) = prefs(ctx).edit().putString(KEY_ICON_PACK, pkg).apply()
 
     fun getHiddenApps(ctx: Context): Set<String> =

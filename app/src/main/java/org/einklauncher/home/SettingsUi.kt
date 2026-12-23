@@ -92,6 +92,9 @@ object SettingsUi {
                 if (index == 0) listOf(
                     Action({ "Sauvegarder mon thème" }, saveTheme),
                     Action({ "Restaurer mon thème" }, restoreTheme)).forEach { add(body, it) }
+                if (index == 0) add(body, Action({ "Masque des icônes : " + IconMasks.LABELS[PrefsManager.getIconMaskMode(ctx)] }) {
+                    PrefsManager.setIconMaskMode(ctx, (PrefsManager.getIconMaskMode(ctx) + 1) % 3)
+                    (ctx as? android.app.Activity)?.recreate() })
                 if (index == 1) add(body, Action({ "Diaporama de fonds d’écran" }, slideshow))
                 val act = ctx as? android.app.Activity
                 if (info.title == "Accueil") {

@@ -1,5 +1,10 @@
 # E-Ink Launcher v4.0 (Springboard E-Ink)
 
+## Nouveautés v10.11.0
+- Animations fluides façon MeeGo/Sailfish : transitions de pages en fondu/glissement, swipe vers le haut qui suit le doigt avec parallaxe vers les fenêtres ouvertes.
+- Masque des icônes dans Paramètres > Apparence : Aucun, MeeGo (squircle brillant du Nokia N9) ou Sailfish OS (carré arrondi dégradé).
+- Menu « pulley » Sailfish : glisser vers le bas depuis le haut de la page, l'option surlignée suit la distance, relâcher active l'option où l'on s'arrête. Options adaptées à chaque page.
+
 ## Nouveautés v10.10.1
 - Swipe vers le haut maintenu depuis une application : ouvre les fenêtres E-Ink Launcher (cartes verticales) au lieu du multitâche système horizontal. Réglable dans Paramètres > Navigation.
 
