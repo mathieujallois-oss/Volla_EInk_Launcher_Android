@@ -1156,9 +1156,7 @@ class MainActivity : AppCompatActivity() {
                     val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
                     dispatchPages(cancel)
                     cancel.recycle()
-                    Overview.show(this, AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10), palette) {
-                        AppRepository.launchApp(this, it)
-                    }
+                    openActiveFramesPage3()
                     return true
                 }
             }
@@ -1176,6 +1174,19 @@ class MainActivity : AppCompatActivity() {
     fun openHomeSport(v: View) {
         showTab(TAB_COLLECTIONS)
         findViewById<View>(R.id.subSport).performClick()
+    }
+
+    fun openActiveFramesPage3() {
+        vibrateSoft()
+        if (Overview.isShowing()) {
+            Overview.dismiss()
+        }
+        PrefsManager.setHomeRecentMode(this, PrefsManager.HOME_RECENT_ACTIVE_FRAMES)
+        showTab(TAB_SPRINGBOARD)
+        if (::homeActiveFramesContainer.isInitialized) {
+            homeActiveFramesContainer.visibility = View.VISIBLE
+            renderHomeActiveFrames()
+        }
     }
 
     private fun dispatchPages(ev: MotionEvent): Boolean {
