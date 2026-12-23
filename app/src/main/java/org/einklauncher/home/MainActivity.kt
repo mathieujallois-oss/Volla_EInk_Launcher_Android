@@ -58,6 +58,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
@@ -267,13 +268,32 @@ class MainActivity : AppCompatActivity() {
     }
     private val tiltListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent?) {
-            if (event == null || activeTab != TAB_SPRINGBOARD || scrollWatchBubbles.visibility != View.VISIBLE) return
-            val gx = (-event.values[0] / 5f).coerceIn(-1f, 1f)
-            val gy = (event.values[1] / 5f).coerceIn(-1f, 1f)
-            filteredTiltX += (gx - filteredTiltX) * 0.14f
-            filteredTiltY += (gy - filteredTiltY) * 0.14f
-            watchBubblesView.setTiltOffset(filteredTiltX, filteredTiltY)
-            if (::afBubblesView.isInitialized && afBubblesView.visibility == View.VISIBLE) {
+            val homeBubblesActive = activeTab == TAB_SPRINGBOARD && scrollWatchBubbles.visibility == View.VISIBLE
+            val afBubblesActive = activeTab == TAB_ACTIVE_FRAMES && afShowBubbles &&
+                ::afBubblesView.isInitialized && afBubblesView.visibility == View.VISIBLE
+            if (event == null || (!homeBubblesActive && !afBubblesActive)) return
+
+            val rot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display?.rotation ?: Surface.ROTATION_0
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.rotation
+            }
+            val (rx, ry) = when (rot) {
+                Surface.ROTATION_90 -> event.values[1] to event.values[0]
+                Surface.ROTATION_180 -> event.values[0] to -event.values[1]
+                Surface.ROTATION_270 -> -event.values[1] to -event.values[0]
+                else -> -event.values[0] to event.values[1]
+            }
+            val gx = (rx / 5f).coerceIn(-1f, 1f)
+            val gy = (ry / 5f).coerceIn(-1f, 1f)
+            filteredTiltX += (gx - filteredTiltX) * 0.24f
+            filteredTiltY += (gy - filteredTiltY) * 0.24f
+
+            if (homeBubblesActive) {
+                watchBubblesView.setTiltOffset(filteredTiltX, filteredTiltY)
+            }
+            if (afBubblesActive) {
                 afBubblesView.setTiltOffset(filteredTiltX, filteredTiltY)
             }
         }
@@ -597,6 +617,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvFontSliderLabel: TextView
     private lateinit var seekGlobalFont: SeekBar
     private lateinit var btnCloseFontSlider: TextView
+    private lateinit var hubSpacingSliderRow: LinearLayout
+    private lateinit var tvHubSpacingLabel: TextView
+    private lateinit var seekHubSpacing: SeekBar
     private lateinit var afSizeSliderPanel: LinearLayout
     private lateinit var tvAfSizeSliderLabel: TextView
     private lateinit var seekAfSize: SeekBar
@@ -1119,7 +1142,7 @@ class MainActivity : AppCompatActivity() {
             onOpenWeather = { showWeatherDetailDialog() },
             animateDirection = animateDir,
             topInsetPx = 0,
-            textScale = PrefsManager.getHubTextScaleFactor(this),
+            textScale = 1.0f,
             spacingFactor = PrefsManager.getHubSpacingFactor(this)
         )
     }
@@ -1350,8 +1373,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateHubSpacingSliderVisibility() {
+        if (!::hubSpacingSliderRow.isInitialized) return
+        val isHub = activeTab == TAB_HUB
+        hubSpacingSliderRow.visibility = if (isHub) View.VISIBLE else View.GONE
+        if (isHub) {
+            val mode = PrefsManager.getHubSpacingMode(this)
+            seekHubSpacing.progress = mode
+            tvHubSpacingLabel.text = "Espace : ${PrefsManager.HUB_SPACING_LABELS[mode]}"
+            tvHubSpacingLabel.setTextColor(palette.textPrimary)
+            tvHubSpacingLabel.typeface = palette.typefaceBold
+        }
+    }
+
     private fun applyGlobalFontScaleRecursive(view: View, scale: Float) {
-        if (view is TextView && view.id != R.id.tvFontSliderLabel && view.id != R.id.btnCloseFontSlider) {
+        if (view is TextView && view.id != R.id.tvFontSliderLabel && view.id != R.id.btnCloseFontSlider && view.id != R.id.tvHubSpacingLabel) {
             val baseSp = (view.getTag(R.id.seekGlobalFont) as? Float) ?: run {
                 val sp = view.textSize / resources.displayMetrics.scaledDensity
                 view.setTag(R.id.seekGlobalFont, sp)
@@ -1453,6 +1489,7 @@ class MainActivity : AppCompatActivity() {
                 onClick = { app -> AppRepository.launchApp(this, app) },
                 onLongClick = { app -> showAppLongPressMenu(app) }
             )
+            updateTiltSensorState()
         } else {
             afBubblesView.visibility = View.GONE
             afCardsHost.visibility = View.VISIBLE
@@ -1962,10 +1999,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateTiltSensorState() {
-        val shouldRun = (
-            (activeTab == TAB_SPRINGBOARD && scrollWatchBubbles.visibility == View.VISIBLE) ||
-            (activeTab == TAB_ACTIVE_FRAMES && afShowBubbles)
-        ) && !palette.isEInkMax && tiltSensor != null
+        val homeBubblesActive = activeTab == TAB_SPRINGBOARD &&
+            scrollWatchBubbles.visibility == View.VISIBLE &&
+            !palette.isEInkMax
+        val afBubblesActive = activeTab == TAB_ACTIVE_FRAMES && afShowBubbles
+        val shouldRun = (homeBubblesActive || afBubblesActive) && tiltSensor != null
         if (shouldRun && !tiltRegistered) {
             try {
                 sensorManager?.registerListener(tiltListener, tiltSensor, SensorManager.SENSOR_DELAY_GAME)
@@ -2517,6 +2555,9 @@ class MainActivity : AppCompatActivity() {
         tvFontSliderLabel = findViewById(R.id.tvFontSliderLabel)
         seekGlobalFont = findViewById(R.id.seekGlobalFont)
         btnCloseFontSlider = findViewById(R.id.btnCloseFontSlider)
+        hubSpacingSliderRow = findViewById(R.id.hubSpacingSliderRow)
+        tvHubSpacingLabel = findViewById(R.id.tvHubSpacingLabel)
+        seekHubSpacing = findViewById(R.id.seekHubSpacing)
 
         listOf(1 to btnAfColS, 2 to btnAfColM, 3 to btnAfColL, 4 to btnAfColXL).forEach { (cols, btn) ->
             btn.setOnClickListener {
@@ -2537,9 +2578,23 @@ class MainActivity : AppCompatActivity() {
                 val prog = ((curScale - 0.75f) * 100f).toInt().coerceIn(0, 65)
                 seekGlobalFont.progress = prog
                 tvFontSliderLabel.text = "Police ${(curScale * 100).toInt()}%"
+                updateHubSpacingSliderVisibility()
             }
             fontSliderPanel.visibility = if (show) View.VISIBLE else View.GONE
         }
+
+        seekHubSpacing.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                val idx = progress.coerceIn(0, PrefsManager.HUB_SPACING_LABELS.lastIndex)
+                tvHubSpacingLabel.text = "Espace : ${PrefsManager.HUB_SPACING_LABELS[idx]}"
+                if (fromUser && idx != PrefsManager.getHubSpacingMode(this@MainActivity)) {
+                    PrefsManager.setHubSpacingMode(this@MainActivity, idx)
+                    if (activeTab == TAB_HUB) renderHubPage(animateDir = 0)
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
         btnCloseFontSlider.setOnClickListener {
             fontSliderPanel.visibility = View.GONE
         }
@@ -2940,6 +2995,7 @@ class MainActivity : AppCompatActivity() {
         }
         updateTabStyles()
         updateDockCenterMode()
+        updateHubSpacingSliderVisibility()
         updateReaderChromeVisibility()
         applyCutoutAwareLayout()
         updateBikeSpeedKeepScreenOn()
@@ -7225,7 +7281,6 @@ class MainActivity : AppCompatActivity() {
             "Hauteur des touches : ${PrefsManager.IME_HEIGHT_LABELS[PrefsManager.getImeHeight(this)]}",
             "Ligne de chiffres : ${if (PrefsManager.isImeNumRow(this)) "Affichée" else "Masquée"}",
             "Vibrations des touches : ${if (PrefsManager.isImeVibrate(this)) "Activées" else "Désactivées"}",
-            "Hub — Taille de police : ${PrefsManager.HUB_TEXT_SCALE_LABELS[PrefsManager.getHubTextScaleMode(this)]}",
             "Hub — Espacement : ${PrefsManager.HUB_SPACING_LABELS[PrefsManager.getHubSpacingMode(this)]}"
         )
         AlertDialog.Builder(this)
@@ -7258,12 +7313,6 @@ class MainActivity : AppCompatActivity() {
                         showKeyboardOptionsDialog()
                     }
                     6 -> {
-                        PrefsManager.setHubTextScaleMode(this, (PrefsManager.getHubTextScaleMode(this) + 1) % PrefsManager.HUB_TEXT_SCALE_LABELS.size)
-                        renderSettingsTexts()
-                        if (activeTab == TAB_HUB) renderHubPage(animateDir = 0)
-                        showKeyboardOptionsDialog()
-                    }
-                    7 -> {
                         PrefsManager.setHubSpacingMode(this, (PrefsManager.getHubSpacingMode(this) + 1) % PrefsManager.HUB_SPACING_LABELS.size)
                         renderSettingsTexts()
                         if (activeTab == TAB_HUB) renderHubPage(animateDir = 0)

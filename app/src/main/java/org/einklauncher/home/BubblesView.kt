@@ -16,19 +16,33 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import java.text.Normalizer
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.random.Random
 
+/**
+ * Interactive floating app bubbles inspired by Nokia Bubbles:
+ * - Continuous 60fps local-coordinate physics loop (postOnAnimation)
+ * - Immediate accelerometer gravity response with portrait/landscape remapping
+ * - Gentle ambient buoyancy drift even when the device rests flat
+ * - Elastic wall bounces and mass-weighted bubble-bubble collisions
+ * - Finger drag that physically parts neighbors and launches on release
+ */
 class BubblesView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : LinearLayout(context, attrs) {
+) : FrameLayout(context, attrs) {
 
     private val grayscaleFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
     private val bubbleNodes = mutableListOf<BubbleNode>()
@@ -36,12 +50,47 @@ class BubblesView @JvmOverloads constructor(
 
     private var tiltX = 0f
     private var tiltY = 0f
-    private var activeTouchedNode: BubbleNode? = null
+    private var heldNode: BubbleNode? = null
+
+    private var positionsInitialized = false
+    private var lastW = 0
+    private var lastH = 0
+    private var loopRunning = false
+    private var lastFrameNanos = 0L
+    private var simTime = 0f
 
     private data class BubbleNode(
         val view: FrameLayout,
-        val depthFactor: Float
+        val sizePx: Int,
+        val radius: Float,
+        val mass: Float,
+        var x: Float = 0f,
+        var y: Float = 0f,
+        var vx: Float = 0f,
+        var vy: Float = 0f,
+        val phase: Float = Random.nextFloat() * (2f * PI.toFloat()),
+        val driftFreq: Float = 0.65f + Random.nextFloat() * 0.55f,
+        val weightFactor: Float = 0.85f + Random.nextFloat() * 0.35f
     )
+
+    private val frameRunnable = object : Runnable {
+        override fun run() {
+            if (!shouldAnimate()) {
+                loopRunning = false
+                lastFrameNanos = 0L
+                return
+            }
+            val now = System.nanoTime()
+            val dt = if (lastFrameNanos == 0L) {
+                0.016f
+            } else {
+                ((now - lastFrameNanos) / 1_000_000_000f).coerceIn(0.008f, 0.035f)
+            }
+            lastFrameNanos = now
+            stepPhysics(dt)
+            postOnAnimation(this)
+        }
+    }
 
     companion object {
         private val dominantColorCache = HashMap<String, Int>()
@@ -176,120 +225,93 @@ class BubblesView @JvmOverloads constructor(
     }
 
     init {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER
         clipChildren = false
         clipToPadding = false
     }
 
-    private val motion = java.util.WeakHashMap<View, FloatArray>()
+    private fun shouldAnimate(): Boolean =
+        isAttachedToWindow &&
+            visibility == View.VISIBLE &&
+            width > 0 &&
+            height > 0 &&
+            bubbleNodes.isNotEmpty()
 
-    /** Bulles qui roulent avec l'inclinaison, rebondissent et se repoussent. */
-    fun setTiltOffset(normX: Float, normY: Float) {
-        if (activeTouchedNode != null) return
-        val d = resources.displayMetrics.density
-        val speed = PrefsManager.BUBBLE_SPEEDS[PrefsManager.getBubbleSpeed(context)].second
-        for (node in bubbleNodes) {
-            // vitesse x, vitesse y, poids et freinage propres à chaque bulle
-            val m = motion.getOrPut(node.view) {
-                floatArrayOf(0f, 0f, 0.4f + Math.random().toFloat() * 1.2f, 0.82f + Math.random().toFloat() * 0.08f)
-            }
-            // gravité : presque à plat, rien ne bouge
-            val gx = if (kotlin.math.abs(normX) < 0.08f) 0f else normX
-            val gy = if (kotlin.math.abs(normY) < 0.08f) 0f else normY
-            m[0] = (m[0] + gx * (0.3f + m[2] * 0.3f) * d) * 0.9f
-            m[1] = (m[1] + gy * (0.3f + m[2] * 0.3f) * d) * 0.9f
-        }
-        solve(null, speed)
-    }
-
-    /**
-     * Déplace les bulles puis écarte celles qui se chevauchent, sans les faire sortir de la zone.
-     * [held] est la bulle tenue au doigt : elle ne bouge pas, les autres lui cèdent la place.
-     */
-    private fun solve(held: View?, speed: Float) {
-        val box = parent as? View ?: return
-        val boxAt = IntArray(2)
-        box.getLocationOnScreen(boxAt)
-        val d = resources.displayMetrics.density
-        val views = bubbleNodes.map { it.view }
-        val n = views.size
-        val at = IntArray(2)
-        // centres au repos (sans translation), puis centres visés
-        val restX = FloatArray(n)
-        val restY = FloatArray(n)
-        val x = FloatArray(n)
-        val y = FloatArray(n)
-        val r = FloatArray(n) { views[it].width / 2f }
-        for (i in 0 until n) {
-            val v = views[i]
-            v.getLocationOnScreen(at)
-            val cx = at[0] + v.width * v.scaleX / 2f
-            val cy = at[1] + v.height * v.scaleY / 2f
-            restX[i] = cx - v.translationX
-            restY[i] = cy - v.translationY
-            val m = if (v === held) null else motion[v]
-            x[i] = cx + (m?.get(0) ?: 0f) * speed
-            y[i] = cy + (m?.get(1) ?: 0f) * speed
-        }
-        repeat(12) {
-            for (i in 0 until n) for (j in i + 1 until n) {
-                var dx = x[j] - x[i]
-                val dy = y[j] - y[i]
-                if (dx == 0f && dy == 0f) dx = 1f
-                val dist = kotlin.math.hypot(dx, dy)
-                val overlap = r[i] + r[j] + d - dist
-                if (overlap <= 0f) continue
-                val ux = dx / dist
-                val uy = dy / dist
-                val shareI = if (views[i] === held) 0f else if (views[j] === held) 1f else 0.5f
-                x[i] -= ux * overlap * shareI
-                y[i] -= uy * overlap * shareI
-                x[j] += ux * overlap * (1f - shareI)
-                y[j] += uy * overlap * (1f - shareI)
-                // au contact, on annule la vitesse qui les pousse l'une vers l'autre
-                for ((k, sign) in listOf(i to 1f, j to -1f)) {
-                    val m = motion[views[k]] ?: continue
-                    val towards = (m[0] * ux + m[1] * uy) * sign
-                    if (towards > 0f) {
-                        m[0] -= towards * ux * sign
-                        m[1] -= towards * uy * sign
-                    }
-                }
-            }
-            for (i in 0 until n) {
-                if (views[i] === held) continue
-                val minX = boxAt[0] + r[i]
-                val minY = boxAt[1] + r[i]
-                val maxX = maxOf(minX, boxAt[0] + box.width - r[i])
-                val maxY = maxOf(minY, boxAt[1] + box.height - r[i])
-                val m = motion[views[i]]
-                if ((x[i] < minX || x[i] > maxX) && m != null) m[0] = 0f
-                if ((y[i] < minY || y[i] > maxY) && m != null) m[1] = 0f
-                x[i] = x[i].coerceIn(minX, maxX)
-                y[i] = y[i].coerceIn(minY, maxY)
-            }
-        }
-        for (i in 0 until n) {
-            val v = views[i]
-            if (v === held) continue
-            val tx = x[i] - restX[i]
-            val ty = y[i] - restY[i]
-            // zone morte : les micro-mouvements sont ignorés, ce sont eux qui font trembler
-            if (kotlin.math.hypot(tx - v.translationX, ty - v.translationY) > 0.2f * d) {
-                v.translationX = tx
-                v.translationY = ty
-            }
+    private fun startLoop() {
+        if (!loopRunning && shouldAnimate()) {
+            loopRunning = true
+            lastFrameNanos = 0L
+            postOnAnimation(frameRunnable)
         }
     }
 
-    private var lastRenderArgs: (() -> Unit)? = null
+    private fun stopLoop() {
+        loopRunning = false
+        lastFrameNanos = 0L
+        removeCallbacks(frameRunnable)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        startLoop()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopLoop()
+        handler.removeCallbacksAndMessages(null)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility == View.VISIBLE && isShown) {
+            if (!positionsInitialized && width > 0 && height > 0) {
+                layoutInitialPositions(width, height)
+            }
+            startLoop()
+        } else {
+            stopLoop()
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val hMode = MeasureSpec.getMode(heightMeasureSpec)
+        if (hMode == MeasureSpec.EXACTLY) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        val d = resources.displayMetrics.density
+        val sizeScale = PrefsManager.BUBBLE_SIZES[PrefsManager.getBubbleSize(context)].second
+        val desiredH = (240f * d * sizeScale.coerceIn(0.8f, 1.35f)).toInt()
+        val finalH = if (hMode == MeasureSpec.AT_MOST) {
+            min(desiredH, MeasureSpec.getSize(heightMeasureSpec))
+        } else {
+            desiredH
+        }
+        super.onMeasure(
+            widthMeasureSpec,
+            MeasureSpec.makeMeasureSpec(finalH, MeasureSpec.EXACTLY)
+        )
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (w > 0 && h > 0 && (w != oldw || h != oldh)) {
-            post { lastRenderArgs?.invoke() }
+        if (w <= 0 || h <= 0) return
+        if (bubbleNodes.isNotEmpty()) {
+            if (!positionsInitialized || lastW <= 0 || lastH <= 0) {
+                layoutInitialPositions(w, h)
+            } else if (w != lastW || h != lastH) {
+                remapPositionsOnResize(lastW, lastH, w, h)
+            }
         }
+        lastW = w
+        lastH = h
+        startLoop()
+    }
+
+    fun setTiltOffset(normX: Float, normY: Float) {
+        tiltX = normX.coerceIn(-1f, 1f)
+        tiltY = normY.coerceIn(-1f, 1f)
+        startLoop()
     }
 
     fun render(
@@ -301,79 +323,286 @@ class BubblesView @JvmOverloads constructor(
         onClick: (AppItem) -> Unit,
         onLongClick: (AppItem) -> Unit
     ) {
-        lastRenderArgs = {
-            render(apps, palette, showIcons, colorMode, customBubbleColor, onClick, onLongClick)
-        }
+        stopLoop()
         removeAllViews()
         bubbleNodes.clear()
-        activeTouchedNode = null
+        heldNode = null
+        positionsInitialized = false
         if (apps.isEmpty()) return
 
-        val displayApps = apps.take(10)
-        val rows = when {
-            displayApps.size <= 4 -> listOf(displayApps)
-            displayApps.size <= 7 -> listOf(displayApps.take(3), displayApps.drop(3))
-            else -> listOf(
-                displayApps.take(3),
-                displayApps.drop(3).take(4),
-                displayApps.drop(7).take(3)
+        val displayApps = apps.take(14)
+        val density = resources.displayMetrics.density
+        val sizeScale = PrefsManager.BUBBLE_SIZES[PrefsManager.getBubbleSize(context)].second
+
+        displayApps.forEachIndexed { idx, app ->
+            val baseDp = when {
+                idx == 0 -> 72f
+                idx < 4 -> 66f
+                idx < 9 -> 60f
+                else -> 56f
+            }
+            val sizePx = (baseDp * density * sizeScale).toInt().coerceIn((38 * density).toInt(), (116 * density).toInt())
+            val node = createBubbleNode(
+                app = app,
+                sizePx = sizePx,
+                palette = palette,
+                showIcons = showIcons,
+                colorMode = colorMode,
+                customBubbleColor = customBubbleColor,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            bubbleNodes.add(node)
+            addView(
+                node.view,
+                LayoutParams(sizePx, sizePx, Gravity.TOP or Gravity.START)
             )
         }
 
-        val density = resources.displayMetrics.density
-        val isMiddleLarge = rows.size >= 2
+        if (width > 0 && height > 0) {
+            lastW = width
+            lastH = height
+            layoutInitialPositions(width, height)
+            startLoop()
+        } else {
+            post {
+                if (width > 0 && height > 0 && !positionsInitialized && bubbleNodes.isNotEmpty()) {
+                    lastW = width
+                    lastH = height
+                    layoutInitialPositions(width, height)
+                    startLoop()
+                }
+            }
+        }
+    }
 
-        rows.forEachIndexed { rowIdx, rowApps ->
-            val rowLayout = LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER
-                clipChildren = false
-                clipToPadding = false
-                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    if (rowIdx > 0) topMargin = (-3 * density).toInt()
+    private fun layoutInitialPositions(w: Int, h: Int) {
+        val n = bubbleNodes.size
+        if (n == 0 || w <= 0 || h <= 0) return
+        val d = resources.displayMetrics.density
+        val pad = 4f * d
+        val isLandscape = w > h
+
+        val cols = when {
+            n <= 3 -> n
+            isLandscape -> min(n, max(4, (n + 1) / 2))
+            n <= 6 -> 3
+            n <= 10 -> 3
+            else -> 4
+        }
+        val rows = (n + cols - 1) / cols
+        val avgSize = bubbleNodes.map { it.sizePx }.average().toFloat()
+        val gap = 10f * d
+        val stepX = min(avgSize + gap, (w - pad * 2f) / max(1, cols))
+        val stepY = min(avgSize + gap, (h - pad * 2f) / max(1, rows))
+        val startY = (h - (rows - 1) * stepY) / 2f
+
+        for (i in 0 until n) {
+            val row = i / cols
+            val col = i % cols
+            val itemsInRow = if (row == rows - 1) n - row * cols else cols
+            val rowStartX = (w - (itemsInRow - 1) * stepX) / 2f
+            val stagger = if (row % 2 == 1 && itemsInRow < cols) 0f else if (row % 2 == 1) stepX * 0.16f else 0f
+            val node = bubbleNodes[i]
+            val jitterX = (Random.nextFloat() - 0.5f) * 6f * d
+            val jitterY = (Random.nextFloat() - 0.5f) * 6f * d
+            node.x = (rowStartX + col * stepX + stagger + jitterX)
+                .coerceIn(pad + node.radius, max(pad + node.radius, w - pad - node.radius))
+            node.y = (startY + row * stepY + jitterY)
+                .coerceIn(pad + node.radius, max(pad + node.radius, h - pad - node.radius))
+            node.vx = (Random.nextFloat() - 0.5f) * 36f * d
+            node.vy = (Random.nextFloat() - 0.5f) * 36f * d
+        }
+
+        resolveCollisionsAndWalls(w, h, pad, d, iterations = 4)
+        applyNodeTranslations()
+        positionsInitialized = true
+    }
+
+    private fun remapPositionsOnResize(oldW: Int, oldH: Int, newW: Int, newH: Int) {
+        val d = resources.displayMetrics.density
+        val pad = 4f * d
+        val wasLandscape = oldW > oldH
+        val isLandscape = newW > newH
+        if (wasLandscape != isLandscape) {
+            for (node in bubbleNodes) {
+                val nx = (node.x / oldW.toFloat()).coerceIn(0.08f, 0.92f)
+                val ny = (node.y / oldH.toFloat()).coerceIn(0.08f, 0.92f)
+                node.x = (nx * newW).coerceIn(pad + node.radius, max(pad + node.radius, newW - pad - node.radius))
+                node.y = (ny * newH).coerceIn(pad + node.radius, max(pad + node.radius, newH - pad - node.radius))
+                node.vx += (Random.nextFloat() - 0.5f) * 45f * d
+                node.vy += (Random.nextFloat() - 0.5f) * 45f * d
+            }
+        } else {
+            for (node in bubbleNodes) {
+                node.x = node.x.coerceIn(pad + node.radius, max(pad + node.radius, newW - pad - node.radius))
+                node.y = node.y.coerceIn(pad + node.radius, max(pad + node.radius, newH - pad - node.radius))
+            }
+        }
+        resolveCollisionsAndWalls(newW, newH, pad, d, iterations = 4)
+        applyNodeTranslations()
+    }
+
+    private fun stepPhysics(dt: Float) {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0 || bubbleNodes.isEmpty()) return
+        if (!positionsInitialized) {
+            layoutInitialPositions(w, h)
+            return
+        }
+
+        simTime += dt
+        val d = resources.displayMetrics.density
+        val pad = 4f * d
+        val speedPref = PrefsManager.BUBBLE_SPEEDS[PrefsManager.getBubbleSpeed(context)].second
+        val speedFactor = 0.55f + speedPref * 1.15f
+
+        val gx = if (abs(tiltX) < 0.03f) 0f else tiltX
+        val gy = if (abs(tiltY) < 0.03f) 0f else tiltY
+        val tiltMag = hypot(gx, gy)
+        val damping = exp(-2.0f * dt)
+        val maxSpeed = 950f * d
+        val centerX = w / 2f
+        val centerY = h / 2f
+
+        for (node in bubbleNodes) {
+            if (node === heldNode) continue
+
+            // Accelerometer gravity force scaled by screen density & user speed preset
+            var ax = gx * 820f * d * speedFactor * node.weightFactor
+            var ay = gy * 820f * d * speedFactor * node.weightFactor
+
+            // Gentle ambient buoyancy drift so bubbles breathe organically even when flat
+            val driftAmp = if (tiltMag < 0.08f) 65f * d else 24f * d
+            ax += cos(simTime * node.driftFreq + node.phase) * driftAmp
+            ay += sin(simTime * node.driftFreq * 0.87f + node.phase * 1.3f) * driftAmp
+
+            // Soft centering pull only when phone rests nearly flat
+            if (tiltMag < 0.14f) {
+                val flatFactor = (1f - tiltMag / 0.14f)
+                ax += (centerX - node.x) * 0.55f * flatFactor
+                ay += (centerY - node.y) * 0.55f * flatFactor
+            }
+
+            node.vx = (node.vx + ax * dt) * damping
+            node.vy = (node.vy + ay * dt) * damping
+
+            val spd = hypot(node.vx, node.vy)
+            if (spd > maxSpeed) {
+                val scale = maxSpeed / spd
+                node.vx *= scale
+                node.vy *= scale
+            }
+
+            node.x += node.vx * dt
+            node.y += node.vy * dt
+        }
+
+        resolveCollisionsAndWalls(w, h, pad, d, iterations = 3)
+        applyNodeTranslations()
+    }
+
+    private fun resolveCollisionsAndWalls(w: Int, h: Int, pad: Float, d: Float, iterations: Int) {
+        val n = bubbleNodes.size
+        val minGap = 2.5f * d
+        val wallRestitution = 0.58f
+        val pairRestitution = 0.62f
+
+        repeat(iterations) {
+            // Elastic mass-weighted bubble-bubble collisions
+            for (i in 0 until n) {
+                val a = bubbleNodes[i]
+                for (j in i + 1 until n) {
+                    val b = bubbleNodes[j]
+                    var dx = b.x - a.x
+                    var dy = b.y - a.y
+                    var dist = hypot(dx, dy)
+                    val targetDist = a.radius + b.radius + minGap
+                    if (dist >= targetDist) continue
+                    if (dist < 0.001f) {
+                        dx = 1f
+                        dy = 0f
+                        dist = 1f
+                    }
+                    val nx = dx / dist
+                    val ny = dy / dist
+                    val overlap = targetDist - dist
+
+                    val invMa = if (a === heldNode) 0f else 1f / a.mass
+                    val invMb = if (b === heldNode) 0f else 1f / b.mass
+                    val invSum = invMa + invMb
+                    if (invSum <= 0f) continue
+
+                    val moveA = overlap * (invMa / invSum)
+                    val moveB = overlap * (invMb / invSum)
+                    a.x -= nx * moveA
+                    a.y -= ny * moveA
+                    b.x += nx * moveB
+                    b.y += ny * moveB
+
+                    val rvx = b.vx - a.vx
+                    val rvy = b.vy - a.vy
+                    val relNormal = rvx * nx + rvy * ny
+                    if (relNormal < 0f) {
+                        val impulse = -(1f + pairRestitution) * relNormal / invSum
+                        if (a !== heldNode) {
+                            a.vx -= impulse * invMa * nx
+                            a.vy -= impulse * invMa * ny
+                        }
+                        if (b !== heldNode) {
+                            b.vx += impulse * invMb * nx
+                            b.vy += impulse * invMb * ny
+                        }
+                    }
                 }
             }
 
-            rowApps.forEachIndexed { colIdx, app ->
-                val isCenter = (rows.size == 3 && rowIdx == 1 && (colIdx == 1 || colIdx == 2)) ||
-                    (rows.size == 2 && rowIdx == 0 && colIdx == 1)
-                val sizeDp = when {
-                    isCenter && isMiddleLarge -> 66
-                    rowApps.size >= 4 -> 58
-                    else -> 62
+            // Elastic bounces off all 4 walls
+            for (node in bubbleNodes) {
+                val minX = pad + node.radius
+                val maxX = max(minX, w - pad - node.radius)
+                val minY = pad + node.radius
+                val maxY = max(minY, h - pad - node.radius)
+
+                if (node.x < minX) {
+                    node.x = minX
+                    if (node.vx < 0f) node.vx = -node.vx * wallRestitution
+                } else if (node.x > maxX) {
+                    node.x = maxX
+                    if (node.vx > 0f) node.vx = -node.vx * wallRestitution
                 }
-                val depthFactor = if (isCenter) 1.15f else 0.72f
-                val bubbleView = createBubble(
-                    app = app,
-                    sizePx = (sizeDp * density * PrefsManager.BUBBLE_SIZES[PrefsManager.getBubbleSize(context)].second).toInt(),
-                    depthFactor = depthFactor,
-                    palette = palette,
-                    showIcons = showIcons,
-                    colorMode = colorMode,
-                    customBubbleColor = customBubbleColor,
-                    onClick = onClick,
-                    onLongClick = onLongClick
-                )
-                rowLayout.addView(bubbleView)
+
+                if (node.y < minY) {
+                    node.y = minY
+                    if (node.vy < 0f) node.vy = -node.vy * wallRestitution
+                } else if (node.y > maxY) {
+                    node.y = maxY
+                    if (node.vy > 0f) node.vy = -node.vy * wallRestitution
+                }
             }
-            addView(rowLayout)
+        }
+    }
+
+    private fun applyNodeTranslations() {
+        for (node in bubbleNodes) {
+            node.view.translationX = node.x - node.radius
+            node.view.translationY = node.y - node.radius
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun createBubble(
+    private fun createBubbleNode(
         app: AppItem,
         sizePx: Int,
-        depthFactor: Float,
         palette: Palette,
         showIcons: Boolean,
         colorMode: Int,
         customBubbleColor: Int,
         onClick: (AppItem) -> Unit,
         onLongClick: (AppItem) -> Unit
-    ): FrameLayout {
+    ): BubbleNode {
         val density = resources.displayMetrics.density
-        val marginPx = (4 * density).toInt()
         val dominant = extractDominantColor(app.icon, app.uniqueKey(), palette.accent)
 
         val fillColor: Int
@@ -408,8 +637,8 @@ class BubblesView @JvmOverloads constructor(
             }
             else -> {
                 if (showIcons) {
-                    fillColor = ColorUtils.setAlphaComponent(dominant, 38)
-                    strokeColor = ColorUtils.setAlphaComponent(dominant, 155)
+                    fillColor = ColorUtils.setAlphaComponent(dominant, 44)
+                    strokeColor = ColorUtils.setAlphaComponent(dominant, 175)
                     useGrayscale = false
                     tintIconColor = null
                 } else {
@@ -424,13 +653,10 @@ class BubblesView @JvmOverloads constructor(
         val textColor = bestContrastTextColor(fillColor, palette.bg)
 
         val container = FrameLayout(context).apply {
-            layoutParams = LayoutParams(sizePx, sizePx).apply {
-                setMargins(marginPx, marginPx, marginPx, marginPx)
-            }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(fillColor)
-                val sw = if (palette.isEInkMax) palette.strokeWidthPx else (1.3f * density).toInt().coerceAtLeast(1)
+                val sw = if (palette.isEInkMax) palette.strokeWidthPx.coerceAtLeast(1) else (1.5f * density).toInt().coerceAtLeast(1)
                 setStroke(sw, strokeColor)
             }
         }
@@ -438,7 +664,7 @@ class BubblesView @JvmOverloads constructor(
         if (showIcons && app.icon != null) {
             val iconSize = (sizePx * 0.56f).toInt()
             val iv = ImageView(context).apply {
-                layoutParams = FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER)
+                layoutParams = LayoutParams(iconSize, iconSize, Gravity.CENTER)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setImageDrawable(cloneDrawableSafely(app.icon, context))
                 when {
@@ -451,11 +677,7 @@ class BubblesView @JvmOverloads constructor(
         } else {
             val initials = extractInitials(app.label)
             val tv = TextView(context).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    Gravity.CENTER
-                )
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER)
                 gravity = Gravity.CENTER
                 text = initials
                 maxLines = 1
@@ -467,36 +689,48 @@ class BubblesView @JvmOverloads constructor(
             container.addView(tv)
         }
 
-        val node = BubbleNode(container, depthFactor)
-        bubbleNodes.add(node)
+        val radius = sizePx / 2f
+        val node = BubbleNode(
+            view = container,
+            sizePx = sizePx,
+            radius = radius,
+            mass = (radius * radius).coerceAtLeast(1f)
+        )
 
         var downRawX = 0f
         var downRawY = 0f
+        var startNodeX = 0f
+        var startNodeY = 0f
+        var prevMoveTime = 0L
         var longPressed = false
         val longPressRunnable = Runnable {
             longPressed = true
-            resetAllBubbles(animate = true)
+            heldNode = null
+            container.elevation = 0f
+            container.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
             onLongClick(app)
         }
 
         container.setOnTouchListener { v, event ->
-            val maxDrag = 14f * density
+            val pad = 4f * density
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     parent?.requestDisallowInterceptTouchEvent(true)
                     downRawX = event.rawX
                     downRawY = event.rawY
+                    startNodeX = node.x
+                    startNodeY = node.y
+                    prevMoveTime = System.nanoTime()
                     longPressed = false
-                    activeTouchedNode = node
+                    heldNode = node
+                    node.vx = 0f
+                    node.vy = 0f
+                    v.bringToFront()
                     v.animate().cancel()
-                    v.elevation = 8f * density
-                    v.animate()
-                        .scaleX(1.14f)
-                        .scaleY(1.14f)
-                        .setDuration(130)
-                        .start()
-                    v.tag = floatArrayOf(v.translationX, v.translationY, 0f)
+                    v.elevation = 10f * density
+                    v.animate().scaleX(1.16f).scaleY(1.16f).setDuration(120).start()
                     handler.postDelayed(longPressRunnable, 620L)
+                    startLoop()
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -505,19 +739,29 @@ class BubblesView @JvmOverloads constructor(
                     if (hypot(dx.toDouble(), dy.toDouble()) > 10f * density) {
                         handler.removeCallbacks(longPressRunnable)
                     }
-                    val start = v.tag as FloatArray
-                    if (hypot(dx.toDouble(), dy.toDouble()) > 10f * density) start[2] = 1f
-                    if (!longPressed && start[2] == 1f) {
-                        v.translationX = start[0] + dx
-                        v.translationY = start[1] + dy
-                        solve(v, 0f)
+                    if (!longPressed && heldNode === node) {
+                        val now = System.nanoTime()
+                        val mdt = ((now - prevMoveTime) / 1_000_000_000f).coerceIn(0.008f, 0.08f)
+                        prevMoveTime = now
+                        val prevX = node.x
+                        val prevY = node.y
+                        val maxX = max(pad + node.radius, width - pad - node.radius)
+                        val maxY = max(pad + node.radius, height - pad - node.radius)
+                        node.x = (startNodeX + dx).coerceIn(pad + node.radius, maxX)
+                        node.y = (startNodeY + dy).coerceIn(pad + node.radius, maxY)
+                        node.vx = ((node.x - prevX) / mdt).coerceIn(-900f * density, 900f * density)
+                        node.vy = ((node.y - prevY) / mdt).coerceIn(-900f * density, 900f * density)
+                        resolveCollisionsAndWalls(width, height, pad, density, iterations = 2)
+                        applyNodeTranslations()
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPressRunnable)
                     parent?.requestDisallowInterceptTouchEvent(false)
-                    resetAllBubbles(animate = true)
+                    heldNode = null
+                    v.elevation = 0f
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
                     if (!longPressed) {
                         onClick(app)
                     }
@@ -526,73 +770,15 @@ class BubblesView @JvmOverloads constructor(
                 MotionEvent.ACTION_CANCEL -> {
                     handler.removeCallbacks(longPressRunnable)
                     parent?.requestDisallowInterceptTouchEvent(false)
-                    resetAllBubbles(animate = true)
+                    heldNode = null
+                    v.elevation = 0f
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
                     true
                 }
                 else -> false
             }
         }
 
-        return container
-    }
-
-    private fun isFingerInsideBubble(v: View, rawX: Float, rawY: Float, slopPx: Float): Boolean {
-        val loc = IntArray(2)
-        v.getLocationOnScreen(loc)
-        val cx = loc[0] + v.width / 2f
-        val cy = loc[1] + v.height / 2f
-        val radius = (v.width / 2f) + slopPx
-        return hypot((rawX - cx).toDouble(), (rawY - cy).toDouble()) <= radius
-    }
-
-    private fun nudgeNeighborsAway(pressed: View, pushPx: Float) {
-        val pLoc = IntArray(2)
-        pressed.getLocationOnScreen(pLoc)
-        val px = pLoc[0] + pressed.width / 2f
-        val py = pLoc[1] + pressed.height / 2f
-
-        val nLoc = IntArray(2)
-        for (other in bubbleNodes) {
-            if (other.view == pressed) continue
-            other.view.getLocationOnScreen(nLoc)
-            val ox = nLoc[0] + other.view.width / 2f
-            val oy = nLoc[1] + other.view.height / 2f
-            val dx = ox - px
-            val dy = oy - py
-            val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
-            val falloff = (1f - (dist / (pressed.width * 2.6f))).coerceIn(0f, 1f)
-            if (falloff > 0.05f) {
-                other.view.animate()
-                    .translationX((dx / dist) * pushPx * falloff)
-                    .translationY((dy / dist) * pushPx * falloff)
-                    .scaleX(0.95f)
-                    .scaleY(0.95f)
-                    .setDuration(140)
-                    .start()
-            }
-        }
-    }
-
-    private fun resetAllBubbles(animate: Boolean) {
-        activeTouchedNode = null
-        val interp = OvershootInterpolator(1.3f)
-        for (node in bubbleNodes) {
-            node.view.elevation = 0f
-            if (animate) {
-                node.view.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .translationX(tiltX * node.depthFactor)
-                    .translationY(tiltY * node.depthFactor)
-                    .setDuration(190)
-                    .setInterpolator(interp)
-                    .start()
-            } else {
-                node.view.scaleX = 1f
-                node.view.scaleY = 1f
-                node.view.translationX = 0f
-                node.view.translationY = 0f
-            }
-        }
+        return node
     }
 }

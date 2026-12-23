@@ -20,7 +20,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import java.text.SimpleDateFormat
@@ -50,7 +49,6 @@ object HubOverlay {
     private var activeAccount: String = ACCT_ALL
     private var drawerOpen: Boolean = false
     private var searchOpen: Boolean = false
-    private var displaySlidersOpen: Boolean = false
     private var searchQuery: String = ""
     private val expandedKeys = HashSet<String>()
 
@@ -427,14 +425,13 @@ object HubOverlay {
         val defaultSmsPkg = defaultSmsApp?.packageName
 
         val activeNotifPkgs = notifs.map { it.packageName }.distinct()
-        val drawerAppAccounts = (activeNotifPkgs + installedMsgApps.map { it.packageName })
-            .distinct()
+        val drawerAppAccounts = activeNotifPkgs
             .filter { it != ctx.packageName && it !in emailPkgSet && it != defaultSmsPkg }
             .mapNotNull { pkg ->
                 val app = allApps.firstOrNull { it.packageName == pkg }
                 val unread = MediaNotificationListener.unreadCountForPackage(ctx, pkg)
                 val total = notifs.count { it.packageName == pkg }
-                if (app != null && (total > 0 || pkg in msgPkgSet)) {
+                if (app != null && total > 0) {
                     Triple(app, unread, total)
                 } else null
             }
@@ -621,7 +618,8 @@ object HubOverlay {
         fun refresh() {
             renderInto(
                 ctx, container, basePalette, allApps, recentApps,
-                hasNotifAccess, onOpenApp, onOpenCalendar, onOpenSettings, onOpenWeather, 0, topInsetPx, textScale, spacingFactor
+                hasNotifAccess, onOpenApp, onOpenCalendar, onOpenSettings, onOpenWeather,
+                0, topInsetPx, 1.0f, PrefsManager.getHubSpacingFactor(ctx)
             )
         }
 
@@ -641,7 +639,7 @@ object HubOverlay {
 
         // Top Bar
         val topInset = topInsetPx.coerceAtLeast(0)
-        val hubScale = (palette.fontScale * textScale).coerceIn(0.75f, 1.45f)
+        val hubScale = palette.fontScale.coerceIn(0.75f, 1.45f)
         val sp = spacingFactor.coerceIn(0.55f, 1.5f)
         fun hpx(v: Int) = (px(v) * sp).toInt().coerceAtLeast(1)
         val topBar = LinearLayout(ctx).apply {
@@ -688,7 +686,7 @@ object HubOverlay {
             setOnClickListener { onClick() }
         }
 
-        // Top-right: Actualiser (↻), Tout marquer comme lu (✓), Police & Espacement (Aa)
+        // Top-right: Actualiser (↻) et Tout marquer comme lu (✓)
         topBar.addView(makeTopBtn("↻") { refresh() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             marginEnd = px(6)
         })
@@ -697,93 +695,8 @@ object HubOverlay {
                 MediaNotificationListener.markAllRead(ctx, filteredItems)
             }
             refresh()
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            marginEnd = px(6)
-        })
-        topBar.addView(makeTopBtn("Aa", activeTint = displaySlidersOpen) {
-            displaySlidersOpen = !displaySlidersOpen
-            refresh()
         })
         mainCol.addView(topBar)
-
-        // Inline sliders panel for Hub Font & Hub Spacing (homogeneous with global font slider)
-        if (displaySlidersOpen) {
-            val slidersBox = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(px(12), px(8), px(12), px(8))
-                background = GradientDrawable().apply {
-                    cornerRadius = 14 * d
-                    setColor(palette.surface)
-                    setStroke(strokeW, palette.border)
-                }
-            }
-            val fontMode = PrefsManager.getHubTextScaleMode(ctx)
-            val fontRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val tvFont = TextView(ctx).apply {
-                text = "Police : ${PrefsManager.HUB_TEXT_SCALE_LABELS[fontMode]}"
-                typeface = palette.typefaceBold
-                setTextColor(palette.textPrimary)
-                textSize = 12f
-            }
-            val sbFont = SeekBar(ctx).apply {
-                max = PrefsManager.HUB_TEXT_SCALE_LABELS.lastIndex
-                progress = fontMode
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                        val idx = p.coerceIn(0, PrefsManager.HUB_TEXT_SCALE_LABELS.lastIndex)
-                        tvFont.text = "Police : ${PrefsManager.HUB_TEXT_SCALE_LABELS[idx]}"
-                        if (fromUser && idx != PrefsManager.getHubTextScaleMode(ctx)) {
-                            PrefsManager.setHubTextScaleMode(ctx, idx)
-                            refresh()
-                        }
-                    }
-                    override fun onStartTrackingTouch(sb: SeekBar?) {}
-                    override fun onStopTrackingTouch(sb: SeekBar?) {}
-                })
-            }
-            fontRow.addView(tvFont, LinearLayout.LayoutParams(px(118), LinearLayout.LayoutParams.WRAP_CONTENT))
-            fontRow.addView(sbFont, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            slidersBox.addView(fontRow)
-
-            val spacingMode = PrefsManager.getHubSpacingMode(ctx)
-            val spacingRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, px(4), 0, 0)
-            }
-            val tvSpacing = TextView(ctx).apply {
-                text = "Espace : ${PrefsManager.HUB_SPACING_LABELS[spacingMode]}"
-                typeface = palette.typefaceBold
-                setTextColor(palette.textPrimary)
-                textSize = 12f
-            }
-            val sbSpacing = SeekBar(ctx).apply {
-                max = PrefsManager.HUB_SPACING_LABELS.lastIndex
-                progress = spacingMode
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                        val idx = p.coerceIn(0, PrefsManager.HUB_SPACING_LABELS.lastIndex)
-                        tvSpacing.text = "Espace : ${PrefsManager.HUB_SPACING_LABELS[idx]}"
-                        if (fromUser && idx != PrefsManager.getHubSpacingMode(ctx)) {
-                            PrefsManager.setHubSpacingMode(ctx, idx)
-                            refresh()
-                        }
-                    }
-                    override fun onStartTrackingTouch(sb: SeekBar?) {}
-                    override fun onStopTrackingTouch(sb: SeekBar?) {}
-                })
-            }
-            spacingRow.addView(tvSpacing, LinearLayout.LayoutParams(px(118), LinearLayout.LayoutParams.WRAP_CONTENT))
-            spacingRow.addView(sbSpacing, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            slidersBox.addView(spacingRow)
-
-            mainCol.addView(slidersBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(px(8), 0, px(8), px(6))
-            })
-        }
 
         // Optional inline search bar
         if (searchOpen) {
@@ -952,7 +865,7 @@ object HubOverlay {
                             typeface = palette.typeface
                             setTextColor(palette.textSecondary)
                             textSize = 13f
-                            setPadding(0, px(2), 0, 0)
+                            setPadding(0, hpx(2), 0, 0)
                         })
                         row.addView(txtCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                         feedCol.addView(row)
@@ -1040,7 +953,7 @@ object HubOverlay {
                                 typeface = palette.typeface
                                 setTextColor(palette.textSecondary)
                                 textSize = 15f * palette.fontScale.coerceAtMost(1.1f)
-                                setPadding(px(20), px(14), px(16), px(8))
+                                setPadding(px(20), hpx(14), px(16), hpx(8))
                             })
                             dayCard = LinearLayout(ctx).apply {
                                 orientation = LinearLayout.VERTICAL
@@ -1152,7 +1065,7 @@ object HubOverlay {
                                 textSize = 12.8f * hubScale
                                 maxLines = if (isExpanded) 16 else 4
                                 ellipsize = TextUtils.TruncateAt.END
-                                setPadding(0, px(2), 0, 0)
+                                setPadding(0, hpx(2), 0, 0)
                             })
                         }
                         if (canExpand) {
@@ -1338,7 +1251,8 @@ object HubOverlay {
             subtitle: String?,
             unreadCount: Int,
             onTap: () -> Unit,
-            onLongTap: (() -> Unit)? = null
+            onLongTap: (() -> Unit)? = null,
+            neutralCount: Int = 0
         ) {
             val active = activeAccount == accountKey
             val rowBg = Color.TRANSPARENT
@@ -1349,7 +1263,7 @@ object HubOverlay {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setBackgroundColor(rowBg)
-                setPadding(px(10), px(6), px(14), px(6))
+                setPadding(px(10), hpx(6), px(14), hpx(6))
                 setOnClickListener { onTap() }
                 if (onLongTap != null) {
                     setOnLongClickListener { onLongTap(); true }
@@ -1378,18 +1292,21 @@ object HubOverlay {
                     }, FrameLayout.LayoutParams(px(26), px(26), Gravity.CENTER))
                 }
                 leftRow.addView(iconHolder, LinearLayout.LayoutParams(px(28), px(26)))
-                if (unreadCount > 0) {
+                val badgeValue = if (unreadCount > 0) unreadCount else neutralCount
+                if (badgeValue > 0) {
+                    val isUnreadBadge = unreadCount > 0
                     leftRow.addView(TextView(ctx).apply {
-                        text = "$unreadCount"
+                        text = "$badgeValue"
                         typeface = palette.typefaceBold
-                        setTextColor(palette.accentText)
+                        setTextColor(if (isUnreadBadge) palette.accentText else palette.textSecondary)
                         textSize = 10.5f * palette.fontScale
                         gravity = Gravity.CENTER
                         minWidth = px(20)
                         setPadding(px(5), px(1), px(5), px(1))
                         background = GradientDrawable().apply {
-                            setColor(palette.accent)
+                            setColor(if (isUnreadBadge) palette.accent else palette.bg)
                             cornerRadius = px(10).toFloat()
+                            if (!isUnreadBadge) setStroke(strokeW.coerceAtLeast(1), palette.border)
                         }
                     }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                         marginStart = px(5)
@@ -1433,67 +1350,59 @@ object HubOverlay {
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
         }
 
-        // Standard Hub Accounts
+        // Standard Hub Accounts (dynamic: only active notification categories + Centre + Météo)
         addDrawerRow(ACCT_ALL, "✉", null, "Centre", "Tous les comptes", MediaNotificationListener.unreadCount(ctx, notifs), {
             activeAccount = ACCT_ALL; closeDrawer(palette); refresh()
         })
-        addDrawerRow(ACCT_NOTIFS, "🔔", null, "Notifications", "Alertes des apps", MediaNotificationListener.unreadCount(ctx, appAlertNotifs), {
-            activeAccount = ACCT_NOTIFS; closeDrawer(palette); refresh()
-        })
-        val msgSub = if (msgNotifs.isNotEmpty()) {
-            "SMS et discussions"
-        } else {
-            "Ouvrir ${defaultSmsApp?.label ?: "Messages"}"
+        if (appAlertNotifs.isNotEmpty() || activeAccount == ACCT_NOTIFS) {
+            val alertUnread = MediaNotificationListener.unreadCount(ctx, appAlertNotifs)
+            addDrawerRow(ACCT_NOTIFS, "🔔", null, "Notifications", "Alertes des apps", alertUnread, {
+                activeAccount = ACCT_NOTIFS; closeDrawer(palette); refresh()
+            }, neutralCount = if (alertUnread == 0) appAlertNotifs.size else 0)
         }
-        addDrawerRow(ACCT_MESSAGES, "💬", defaultSmsApp?.icon, "Messages", msgSub, MediaNotificationListener.unreadCount(ctx, msgNotifs), {
-            closeDrawer(palette)
-            if (msgNotifs.isEmpty()) {
-                openDefaultMessagesApp()
-            } else {
+        if (msgNotifs.isNotEmpty() || activeAccount == ACCT_MESSAGES) {
+            val msgUnread = MediaNotificationListener.unreadCount(ctx, msgNotifs)
+            addDrawerRow(ACCT_MESSAGES, "💬", defaultSmsApp?.icon, "Messages", "SMS et discussions", msgUnread, {
+                closeDrawer(palette)
                 activeAccount = ACCT_MESSAGES
                 refresh()
-            }
-        }, onLongTap = { closeDrawer(palette); openDefaultMessagesApp() })
-
-        // Dynamic rows for EVERY active / installed messaging app (Instagram, Telegram, LinkedIn, etc.)
-        for ((app, unread, total) in drawerAppAccounts) {
-            val key = "$ACCT_APP_PREFIX${app.packageName}"
-            val sub = if (total == 0) "Ouvrir" else null
-            addDrawerRow(key, null, app.icon, app.label, sub, unread, {
-                closeDrawer(palette)
-                if (total == 0) {
-                    onOpenApp(app)
-                } else {
-                    activeAccount = key
-                    refresh()
-                }
-            }, onLongTap = { closeDrawer(palette); onOpenApp(app) })
+            }, onLongTap = { closeDrawer(palette); openDefaultMessagesApp() },
+                neutralCount = if (msgUnread == 0) msgNotifs.size else 0)
         }
 
-        // Weather, Agenda, E-mail
+        // Dynamic rows ONLY for apps with active notifications
+        for ((app, unread, total) in drawerAppAccounts) {
+            val key = "$ACCT_APP_PREFIX${app.packageName}"
+            addDrawerRow(key, null, app.icon, app.label, null, unread, {
+                closeDrawer(palette)
+                activeAccount = key
+                refresh()
+            }, onLongTap = { closeDrawer(palette); onOpenApp(app) },
+                neutralCount = if (unread == 0) total else 0)
+        }
+
+        // Météo (always accessible) + Agenda & E-mail dynamically when active
         val weatherSub = cachedWeather?.let { "${it.city} · ${it.tempC}°C" }
         addDrawerRow(ACCT_WEATHER, "☁", null, "Météo", weatherSub, 0, {
             activeAccount = ACCT_WEATHER; closeDrawer(palette); refresh()
         }, onLongTap = { closeDrawer(palette); onOpenWeather() })
 
-        addDrawerRow(ACCT_AGENDA, "📅", null, "Agenda", if (upcomingEvents.isNotEmpty()) "${upcomingEvents.size} à venir" else "Aucun événement", upcomingEvents.size, {
-            activeAccount = ACCT_AGENDA; closeDrawer(palette); refresh()
-        }, onLongTap = { closeDrawer(palette); onOpenCalendar() })
-
-        val emailSub = if (emailNotifs.isNotEmpty()) {
-            "${installedEmailApps.size} appli(s) · appui long"
-        } else {
-            "Ouvrir ${defaultEmailApp?.label ?: "E-mail"}"
+        if (upcomingEvents.isNotEmpty() || activeAccount == ACCT_AGENDA) {
+            addDrawerRow(ACCT_AGENDA, "📅", null, "Agenda", if (upcomingEvents.isNotEmpty()) "${upcomingEvents.size} à venir" else "Aucun événement", upcomingEvents.size, {
+                activeAccount = ACCT_AGENDA; closeDrawer(palette); refresh()
+            }, onLongTap = { closeDrawer(palette); onOpenCalendar() })
         }
-        addDrawerRow(ACCT_EMAIL, "📧", defaultEmailApp?.icon, "E-mail", emailSub, MediaNotificationListener.unreadCount(ctx, emailNotifs), {
-            closeDrawer(palette)
-            if (emailNotifs.isEmpty()) {
-                openDefaultEmailApp()
-            } else {
+
+        if (emailNotifs.isNotEmpty() || activeAccount == ACCT_EMAIL) {
+            val emailUnread = MediaNotificationListener.unreadCount(ctx, emailNotifs)
+            val emailSub = if (installedEmailApps.isNotEmpty()) "${installedEmailApps.size} appli(s) · appui long" else null
+            addDrawerRow(ACCT_EMAIL, "📧", defaultEmailApp?.icon, "E-mail", emailSub, emailUnread, {
+                closeDrawer(palette)
                 activeAccount = ACCT_EMAIL
                 refresh()
-            }
-        }, onLongTap = { showEmailAppsPicker() })
+            }, onLongTap = { showEmailAppsPicker() },
+                neutralCount = if (emailUnread == 0) emailNotifs.size else 0)
+        }
 
         drawerScroll.addView(drawerList)
         drawerPanel.addView(drawerScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))

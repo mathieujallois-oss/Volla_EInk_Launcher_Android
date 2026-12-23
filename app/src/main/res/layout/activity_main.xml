@@ -3148,38 +3148,71 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="46dp"
         android:elevation="12dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:paddingHorizontal="14dp"
         android:paddingVertical="10dp"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/tvFontSliderLabel"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:text="Police 100%"
-            android:textSize="12.5sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <SeekBar
-            android:id="@+id/seekGlobalFont"
-            android:layout_width="0dp"
+            <TextView
+                android:id="@+id/tvFontSliderLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:text="Police 100%"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekGlobalFont"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="65"
+                android:progress="25" />
+
+            <TextView
+                android:id="@+id/btnCloseFontSlider"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginStart="8dp"
+                android:gravity="center"
+                android:text="✕"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/hubSpacingSliderRow"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:max="65"
-            android:progress="25" />
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
 
-        <TextView
-            android:id="@+id/btnCloseFontSlider"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
-            android:layout_marginStart="8dp"
-            android:gravity="center"
-            android:text="✕"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvHubSpacingLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:text="Espace : Normal"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/seekHubSpacing"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="3"
+                android:progress="2" />
+        </LinearLayout>
     </LinearLayout>
 
 </FrameLayout>
