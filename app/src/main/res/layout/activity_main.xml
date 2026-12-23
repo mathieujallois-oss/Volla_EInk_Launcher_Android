@@ -2215,13 +2215,6 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:padding="13dp"
                         android:textSize="14sp" />
 
-                    <TextView
-                        android:id="@+id/btnSetKpopPhotos"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="16dp"
-                        android:padding="13dp"
-                        android:textSize="14sp" />
 
                     <!-- Section Apps & Icons -->
                     <TextView
@@ -2332,6 +2325,14 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
 
                     <TextView
                         android:id="@+id/btnSetRecentStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnSetPulleyOnly"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
@@ -2482,12 +2483,20 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/btnSetSetupChecklist"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
                         android:id="@+id/btnSetDefaultHome"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
                         android:padding="13dp"
-                        android:text="Définir Springboard comme Launcher par défaut"
+                        android:text="Définir E-Ink Launcher comme lanceur par défaut"
                         android:textSize="14sp" />
 
                     <TextView

@@ -1104,6 +1104,15 @@ object PrefsManager {
 
     // Swipe haut maintenu depuis une application : ouvrir les fenêtres
     // E-Ink Launcher au lieu du multitâche système horizontal.
+    fun isPulleyOnlyMode(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("pulley_only_mode", false)
+    fun setPulleyOnlyMode(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("pulley_only_mode", v).apply()
+    fun isSetupChecklistShown(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("setup_checklist_shown", false)
+    fun setSetupChecklistShown(ctx: Context) =
+        prefs(ctx).edit().putBoolean("setup_checklist_shown", true).apply()
+
     fun isRecentsRedirectEnabled(ctx: Context): Boolean =
         prefs(ctx).getBoolean("recents_redirect_enabled", true)
     fun setRecentsRedirectEnabled(ctx: Context, v: Boolean) =

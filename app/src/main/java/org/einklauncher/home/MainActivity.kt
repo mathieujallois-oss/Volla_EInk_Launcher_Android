@@ -523,7 +523,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetWallpaperImage: TextView
     private lateinit var btnSetWallpaperBlur: TextView
     private lateinit var btnSetThemeAnim: TextView
-    private lateinit var btnSetKpopPhotos: TextView
     private lateinit var tvSetAppsHeader: TextView
     private lateinit var btnSetAppLayout: TextView
     private lateinit var btnSetGridSize: TextView
@@ -780,6 +779,9 @@ class MainActivity : AppCompatActivity() {
 
         applyThemeToUi()
         showTab(TAB_SPRINGBOARD)
+        if (!PrefsManager.isSetupChecklistShown(this)) {
+            window.decorView.postDelayed({ showSetupChecklist() }, 600L)
+        }
         loadDeviceData()
         refreshWeatherAsync(false)
     }
@@ -1153,14 +1155,6 @@ class MainActivity : AppCompatActivity() {
     private var pulleyItems: List<Pair<String, () -> Unit>> = emptyList()
     private var pulleySelected = -1
     private var pulleyOverlay: LinearLayout? = null
-    private var pulleyConsumed = false
-    private val pulleyDwellRunnable = Runnable {
-        if (pulleyDragging && pulleySelected in pulleyItems.indices) {
-            val action = pulleyItems[pulleySelected].second
-            pulleyConsumed = true
-            closePulley(action)
-        }
-    }
 
     /** Colonne d'un bouton latéral : le glissement y sert à choisir dans son menu. */
     private fun isAboveDockDot(x: Float): Boolean =
@@ -1319,6 +1313,112 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    // ==================== MODE GESTES SAILFISH (PULLEY) ====================
+    // Activé dans Paramètres > Navigation : presque tous les boutons sont
+    // masqués, la navigation se fait au pulley (glisser vers le bas) et aux
+    // swipes. Désactivé : tous les boutons reviennent.
+
+    private fun applyPulleyOnlyMode() {
+        val hide = PrefsManager.isPulleyOnlyMode(this)
+        val ids = listOf(
+            R.id.bottomDockBar, R.id.bottomDivider,
+            R.id.btnAfModeToggle, R.id.afColsSelector, R.id.btnAfBubbleSize,
+            R.id.chipAppAll, R.id.chipAppFreq, R.id.chipAppPersonal, R.id.chipAppWork,
+            R.id.btnAppTextMode, R.id.btnSmartSortToggle, R.id.btnAddAppFolder,
+            R.id.btnAppLayoutToggle, R.id.btnAppAlphaJump, R.id.appSearchBox,
+            R.id.btnHomeRssPrev, R.id.btnHomeRssNext,
+            R.id.btnHomeSportPrev, R.id.btnHomeSportNext
+        )
+        for (id in ids) {
+            findViewById<View>(id)?.visibility = if (hide) View.GONE else View.VISIBLE
+        }
+        if (!hide && activeTab == TAB_ACTIVE_FRAMES) renderActiveFramesPage3()
+    }
+
+    // ==================== CONFIGURATION / AUTORISATIONS ====================
+
+    private fun isDefaultHomeApp(): Boolean {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolved = packageManager.resolveActivity(intent, 0)
+        return resolved?.activityInfo?.packageName == packageName
+    }
+
+    private fun hasUsageAccess(): Boolean {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as? android.app.AppOpsManager ?: return false
+        val mode = appOps.checkOpNoThrow(
+            android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName
+        )
+        return mode == android.app.AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun hasPerm(perm: String): Boolean =
+        checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
+
+    /** Menu de configuration : tout ce qu'il faut activer pour que le lanceur fonctionne. */
+    private fun showSetupChecklist() {
+        PrefsManager.setSetupChecklistShown(this)
+        val items = listOf(
+            Triple(
+                "Lanceur par défaut",
+                "Le bouton Accueil et le swipe vers le haut arrivent ici",
+                isDefaultHomeApp()
+            ) to { try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (_: Exception) {} },
+            Triple(
+                "Aperçus d'écran et multitâche (Accessibilité)",
+                "Active « Active Frames (aperçus d'écran) » : vignettes réelles et swipe haut vers tes fenêtres",
+                ActiveFrameStore.isServiceEnabled(this)
+            ) to { showActiveFramesPermissionHelp() },
+            Triple(
+                "Accès aux notifications",
+                "Notifications dans le Hub, vignette et Play/Pause de la musique",
+                hasMediaNotificationAccess()
+            ) to { openNotificationListenerSettings() },
+            Triple(
+                "Accès d'utilisation",
+                "Applications récentes et fenêtres ouvertes",
+                hasUsageAccess()
+            ) to { try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) {} },
+            Triple(
+                "Contacts",
+                "Recherche de contacts dans Rédiger et page Contacts",
+                hasPerm(Manifest.permission.READ_CONTACTS)
+            ) to { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS) },
+            Triple(
+                "Calendrier",
+                "Prochain événement sur l'écran d'accueil",
+                hasPerm(Manifest.permission.READ_CALENDAR)
+            ) to { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CALENDAR), REQ_CALENDAR) },
+            Triple(
+                "Localisation",
+                "Météo locale et vitesse vélo",
+                hasPerm(Manifest.permission.ACCESS_FINE_LOCATION) || hasPerm(Manifest.permission.ACCESS_COARSE_LOCATION)
+            ) to {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    REQ_LOCATION_SPEED
+                )
+            },
+            Triple(
+                "Activité physique",
+                "Compteur de pas sur l'écran d'accueil",
+                hasPerm(Manifest.permission.ACTIVITY_RECOGNITION)
+            ) to { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_ACTIVITY_RECOGNITION) }
+        )
+        val labels = items.map { (info, _) ->
+            val (title, desc, ok) = info
+            "${if (ok) "✓" else "○"}  $title\n$desc"
+        }.toTypedArray()
+        val done = items.count { it.first.third }
+        AlertDialog.Builder(this)
+            .setTitle("Configuration d'E-Ink Launcher ($done/${items.size})")
+            .setMessage("Touche un élément pour l'activer. Tu pourras revenir ici à tout moment dans Paramètres > Système.")
+            .setItems(labels) { _, which -> items[which].second() }
+            .setPositiveButton("Terminé", null)
+            .showSafely()
+    }
+
     // ==================== MENU PULLEY SAILFISH ====================
     // Glisser vers le bas depuis le haut de la page : le menu descend en
     // suivant le doigt, l'option surlignée dépend de la distance parcourue,
@@ -1336,6 +1436,11 @@ class MainActivity : AppCompatActivity() {
             "Pro" to { chipAppWork.performClick() },
             "Toutes" to { chipAppAll.performClick() },
             "Fréquentes" to { chipAppFreq.performClick() },
+            "Rechercher" to {
+                findViewById<View>(R.id.appSearchBox).visibility = View.VISIBLE
+                etAppFilter.requestFocus()
+            },
+            "Accueil" to { showTab(TAB_SPRINGBOARD) },
             "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
             "Paramètres" to { showTab(TAB_SETTINGS) }
         )
@@ -1403,13 +1508,8 @@ class MainActivity : AppCompatActivity() {
         val box = pulleyOverlay ?: return
         if (selected == pulleySelected) return
         pulleySelected = selected
-        mainHandler.removeCallbacks(pulleyDwellRunnable)
-        if (selected >= 0) {
-            vibrateSoft()
-            // Garder le doigt arrêté sur une option l'active aussi,
-            // sans obliger à relâcher au bon moment.
-            mainHandler.postDelayed(pulleyDwellRunnable, 750L)
-        }
+        // L'option ne s'active qu'au relâchement du doigt, comme sur Sailfish.
+        if (selected >= 0) vibrateSoft()
         for (i in 0 until box.childCount) {
             val tv = box.getChildAt(i) as? TextView ?: continue
             val isSel = i == selected
@@ -1425,7 +1525,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun closePulley(action: (() -> Unit)?) {
-        mainHandler.removeCallbacks(pulleyDwellRunnable)
         val box = pulleyOverlay
         val page = pageViewForTab(activeTab)
         pulleyDragging = false
@@ -1466,7 +1565,6 @@ class MainActivity : AppCompatActivity() {
             MotionEvent.ACTION_DOWN -> {
                 pulleyStartX = ev.rawX
                 pulleyDragging = false
-                pulleyConsumed = false
                 pulleySelected = -1
                 // Départ facile : zone haute élargie, ou n'importe où sur la
                 // page quand son contenu est déjà tout en haut (façon Sailfish).
@@ -1510,11 +1608,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (pulleyConsumed) {
-                    pulleyConsumed = false
-                    pulleyStartY = -1f
-                    return true
-                }
                 if (pulleyDragging) {
                     val selected = pulleySelected
                     val action = if (ev.actionMasked == MotionEvent.ACTION_UP && selected in pulleyItems.indices)
@@ -2866,7 +2959,6 @@ class MainActivity : AppCompatActivity() {
         btnSetWallpaperImage = findViewById(R.id.btnSetWallpaperImage)
         btnSetWallpaperBlur = findViewById(R.id.btnSetWallpaperBlur)
         btnSetThemeAnim = findViewById(R.id.btnSetThemeAnim)
-        btnSetKpopPhotos = findViewById(R.id.btnSetKpopPhotos)
         tvSetAppsHeader = findViewById(R.id.tvSetAppsHeader)
         btnSetAppLayout = findViewById(R.id.btnSetAppLayout)
         btnSetGridSize = findViewById(R.id.btnSetGridSize)
@@ -3424,6 +3516,7 @@ class MainActivity : AppCompatActivity() {
         pageContacts.visibility = if (tab == TAB_CONTACTS) View.VISIBLE else View.GONE
         pageHub.visibility = if (tab == TAB_HUB) View.VISIBLE else View.GONE
         pageActiveFrames.visibility = if (tab == TAB_ACTIVE_FRAMES) View.VISIBLE else View.GONE
+        applyPulleyOnlyMode()
 
         // Transition fluide façon MeeGo / Sailfish : la nouvelle page monte
         // et se pose en douceur, l'ancienne s'efface en reculant légèrement.
@@ -7068,7 +7161,6 @@ class MainActivity : AppCompatActivity() {
             applyBackgroundLayers()
             renderSettingsTexts()
         }
-        btnSetKpopPhotos.setOnClickListener { showKpopPhotosSettingsDialog() }
 
         // Apps & Shortcuts
         btnSetAppLayout.setOnClickListener {
@@ -7119,6 +7211,21 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setRecentStyle(this, (PrefsManager.getRecentStyle(this) + 1) % RecentStrip.STYLES.size)
             renderSpringboard()
             renderSettingsTexts()
+        }
+        findViewById<TextView>(R.id.btnSetPulleyOnly).setOnClickListener {
+            val next = !PrefsManager.isPulleyOnlyMode(this)
+            PrefsManager.setPulleyOnlyMode(this, next)
+            applyPulleyOnlyMode()
+            renderSettingsTexts()
+            Toast.makeText(
+                this,
+                if (next) "Gestes Sailfish activés : boutons masqués, glissez vers le bas pour le menu"
+                else "Boutons réaffichés",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        findViewById<TextView>(R.id.btnSetSetupChecklist).setOnClickListener {
+            showSetupChecklist()
         }
         findViewById<TextView>(R.id.btnSetHubSwipe).setOnClickListener {
             PrefsManager.setHubSwipeEnabled(this, true)
@@ -8030,14 +8137,6 @@ class MainActivity : AppCompatActivity() {
         btnSetWallpaperImage.text = "Fond d'écran : $wallStatus"
         btnSetWallpaperBlur.text = "Flou du fond d'écran : $blurName"
         btnSetThemeAnim.text = "Décors de fond des thèmes : ${if (PrefsManager.isThemeAnimEnabled(this)) "Activés" else "Désactivés (sobre)"}"
-        val kpopEnabled = PrefsManager.isKpopSlideshowEnabled(this)
-        val kpopIntLabel = PrefsManager.KPOP_INTERVAL_LABELS[PrefsManager.getKpopIntervalIdx(this)]
-        val kpopSrcShort = when (PrefsManager.getKpopSourceMode(this)) {
-            PrefsManager.KPOP_SRC_MIXED -> "K-Pop varié"
-            PrefsManager.KPOP_SRC_CUSTOM_ONLY -> "Galerie (${KpopWallpaperManager.getCustomPhotoCount(this)})"
-            else -> "Stray Kids"
-        }
-        btnSetKpopPhotos.text = "Photos K-Pop (diaporama) : ${if (kpopEnabled) "$kpopSrcShort · $kpopIntLabel" else "Désactivé"}"
 
         val layoutName = PrefsManager.APP_LAYOUT_LABELS[PrefsManager.getAppLayoutMode(this)]
         val cols = PrefsManager.getAppGridCols(this)
@@ -8053,9 +8152,9 @@ class MainActivity : AppCompatActivity() {
             allApps.firstOrNull { it.packageName == musicPkg }?.label ?: musicPkg
         }
 
-        btnSetAppLayout.text = "Affichage des applis : $layoutName"
-        btnSetGridSize.text = "Grille d'applis : ${cols} col. × ${rows} lig."
-        btnSetShowIcons.text = "Listes d'applis : ${if (PrefsManager.isShowAppIcons(this)) "Icônes et texte" else "Texte seul"}"
+        btnSetAppLayout.text = "Affichage des applications : $layoutName"
+        btnSetGridSize.text = "Grille d'applications : ${cols} col. × ${rows} lig."
+        btnSetShowIcons.text = "Listes d'applications : ${if (PrefsManager.isShowAppIcons(this)) "Icônes et texte" else "Texte seul"}"
         btnSetIconPack.text = "Pack d'icônes : $packLabel"
         btnSetHiddenApps.text = "Applications masquées : $hiddenCount"
         btnSetDotSide.text = "Bulle Rouge (●) : ${if (PrefsManager.isDotOnLeft(this)) "À gauche" else "À droite"}"
@@ -8064,9 +8163,13 @@ class MainActivity : AppCompatActivity() {
         btnSetMusicShortcut.text = "Raccourci Musique (Accueil) : ${if (PrefsManager.isShowMusicShortcut(this)) "Affiché" else "Masqué"}"
         btnSetMusicApp.text = "Lecteur de musique : $musicLabel"
         btnOpenNotifPerm.text = "Vignette & Play/Pause média : ${if (hasMediaNotificationAccess()) "Autorisé ✓" else "Autoriser (Accès notifications)"}"
-        btnSetRecentBubbles.text = "Applis récentes (Accueil) : ${PrefsManager.HOME_RECENT_MODE_LABELS[PrefsManager.getHomeRecentMode(this)]}"
+        btnSetRecentBubbles.text = "Applications récentes (Accueil) : ${PrefsManager.HOME_RECENT_MODE_LABELS[PrefsManager.getHomeRecentMode(this)]}"
         findViewById<TextView>(R.id.btnSetRecentStyle).text =
             "Style des cartes récentes : ${RecentStrip.STYLES[PrefsManager.getRecentStyle(this).coerceIn(0, RecentStrip.STYLES.lastIndex)]}"
+        findViewById<TextView>(R.id.btnSetPulleyOnly).text =
+            "Gestes Sailfish (pulley) : ${if (PrefsManager.isPulleyOnlyMode(this)) "Activé · boutons masqués" else "Désactivé · boutons affichés"}"
+        findViewById<TextView>(R.id.btnSetSetupChecklist).text =
+            "Configuration et autorisations : vérifier / activer"
         findViewById<TextView>(R.id.btnSetHubSwipe).text =
             "Wall & swipe bords gauche/droit : Toujours actif (ouvrir →)"
         findViewById<TextView>(R.id.btnSetActiveFramesPerm).text =
@@ -8083,12 +8186,12 @@ class MainActivity : AppCompatActivity() {
         btnSetBubbleColor.text = "Couleur des bulles : $bubbleModeName$bubbleColorExtra"
         val favDockCount = PrefsManager.getHomeFavDockApps(this).size
         val favDockState = if (PrefsManager.isShowHomeFavDock(this)) "$favDockCount appli(s)" else "Masqué"
-        btnSetHomeFavDock.text = "Dock d'applis favorites (Accueil) : $favDockState"
+        btnSetHomeFavDock.text = "Dock d'applications favorites (Accueil) : $favDockState"
 
         btnSetEpubMode.text = "Lecture EPUB : ${if (PrefsManager.isEpubPageMode(this)) "Par pages (sans scroll)" else "Défilement continu (Scroll)"}"
         btnSetEpubVolumeKeys.text = "EPUB — Tourner les pages (Volume +/-) : ${if (PrefsManager.isEpubVolumeTurn(this)) "Activé" else "Désactivé"}"
-        btnSetWeatherCity.text = "Ville Météo : ${PrefsManager.getWeatherCity(this)}"
-        btnSetZodiac.text = "Signe Horoscope : ${DailyContent.ZODIAC_SIGNS[PrefsManager.getZodiacIndex(this)]}"
+        btnSetWeatherCity.text = "Météo (ville) : ${PrefsManager.getWeatherCity(this)}"
+        btnSetZodiac.text = "Horoscope (signe) : ${DailyContent.ZODIAC_SIGNS[PrefsManager.getZodiacIndex(this)]}"
         btnSetShowWisdom.text = "Horoscope & Citation : ${if (PrefsManager.isShowWisdom(this)) "Affichés" else "Masqués"}"
         btnSetShowFitness.text = "Pas & Vitesse vélo (Accueil) : ${if (PrefsManager.isShowFitnessBar(this)) "Affichés" else "Masqués"}"
         btnSetSearchEngine.text = "Recherche web privée : ${PrefsManager.SEARCH_ENGINES[PrefsManager.getSearchEngine(this)]}"
@@ -8365,7 +8468,7 @@ class MainActivity : AppCompatActivity() {
         val settingBtns = listOf(
             btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetDockOrder, btnSetHoldPageNav, btnSetImmersiveFullscreen, btnSetCameraPill,
             btnSetCustomAccent, btnSetCustomTextColor, btnSetCustomBgColor,
-            btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim, btnSetKpopPhotos,
+            btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
             btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, findViewById(R.id.btnSetRecentStyle), findViewById(R.id.btnSetHubSwipe), findViewById(R.id.btnSetActiveFramesPerm), findViewById(R.id.btnSetKeyboard), findViewById(R.id.btnSetBubbleSpeed), findViewById(R.id.btnSetBubbleSize), btnSetHomeFavDock,

@@ -28,15 +28,15 @@ object SettingsUi {
             R.id.btnSetRecentStyle, R.id.btnSetBubbleColor, R.id.btnSetBubbleSpeed, R.id.btnSetBubbleSize,
             R.id.btnSetHomeFavDock, R.id.btnSetWeatherCity, R.id.btnSetZodiac, R.id.btnSetShowWisdom,
             R.id.btnSetShowFitness, R.id.btnSetSearchEngine)),
-        Category("🧭", "Navigation", "Gestes et boutons", listOf(R.id.btnSetDockStyle,
-            R.id.btnSetDockOrder, R.id.btnSetHoldPageNav, R.id.btnSetHubSwipe, R.id.btnSetImmersiveFullscreen,
+        Category("🧭", "Navigation", "Gestes Sailfish, pulley et boutons", listOf(R.id.btnSetPulleyOnly,
+            R.id.btnSetHubSwipe, R.id.btnSetImmersiveFullscreen,
             R.id.btnSetDotSide, R.id.btnSetSecondDot, R.id.btnSetSecondDotApps)),
         Category("📱", "Applications", "Grille, icônes, musique", listOf(R.id.btnSetAppLayout, R.id.btnSetGridSize,
             R.id.btnSetShowIcons, R.id.btnSetIconPack, R.id.btnSetHiddenApps, R.id.btnSetMusicShortcut,
             R.id.btnSetMusicApp, R.id.btnSetActiveFramesPerm)),
         Category("📖", "Lecture et voix", "Livres, voix, actualités", listOf(R.id.btnSetEpubMode,
             R.id.btnSetEpubVolumeKeys, R.id.btnSetTtsEngine, R.id.btnOpenTtsSettings, R.id.btnSetRssFeeds)),
-        Category("⚙", "Système", "Autorisations, clavier, Wall", listOf(R.id.btnSetDefaultHome,
+        Category("⚙", "Système", "Autorisations, clavier, Wall", listOf(R.id.btnSetSetupChecklist, R.id.btnSetDefaultHome,
             R.id.btnOpenUsagePerm, R.id.btnOpenNotifPerm, R.id.btnSetKeyboard, R.id.btnOpenDisplaySettings,
             R.id.btnCopyAdbEInk, R.id.tvEInkSystemHint)))
 
@@ -72,7 +72,7 @@ object SettingsUi {
             val views = categories.map { c -> c.ids.mapNotNull { column.findViewById<View>(it) } }
             val used = views.flatten()
             val others = (0 until column.childCount).map { column.getChildAt(it) }
-                .filter { it.isClickable && it !in used && it.id != R.id.btnSetKpopPhotos }
+                .filter { it.isClickable && it !in used }
             (used + others).forEach { (it.parent as ViewGroup).removeView(it) }
             column.removeAllViews()
             column.addView(TextView(ctx).apply {
@@ -132,8 +132,7 @@ object SettingsUi {
         column.getChildAt(0).visibility =
             if (PrefsManager.isImmersiveFullscreen(ctx)) View.GONE else View.VISIBLE
         // réglages de l'ancienne barre d'onglets, qui n'existe plus
-        for (id in listOf(R.id.btnSetDockStyle, R.id.btnSetDockOrder, R.id.btnSetHoldPageNav,
-            R.id.btnSetKpopPhotos))
+        for (id in listOf(R.id.btnSetDockStyle, R.id.btnSetDockOrder, R.id.btnSetHoldPageNav))
             column.findViewById<View>(id)?.visibility = View.GONE
         for ((view, action) in extras) view.text = action.label()
         for (card in cards) {
