@@ -109,6 +109,8 @@ object SettingsUi {
         }
 
         (column.getChildAt(0) as TextView).setTextColor(palette.textPrimary)
+        column.getChildAt(0).visibility =
+            if (PrefsManager.isImmersiveFullscreen(ctx)) View.GONE else View.VISIBLE
         for ((view, action) in extras) view.text = action.label()
         for (card in cards) {
             card.box.background = box(palette.surface, 20)

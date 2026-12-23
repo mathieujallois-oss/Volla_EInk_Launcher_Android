@@ -735,6 +735,19 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        val bandHeight = if (immersive) maxOf(lastCutoutTopPx, dp(36)) else 0
+        val screenWidth = resources.displayMetrics.widthPixels
+        val room = (screenWidth - lastCutoutCenterWidthPx) / 2f - dp(24)
+        for ((page, title) in listOf(pageApps to "Applications", pageCollections to "Actualités",
+                pageBooks to "Loisirs", pageSettings to "Paramètres", pageContacts to "Contacts")) {
+            val show = immersive && !(page === pageBooks && inReader)
+            page.setPadding(page.paddingLeft, if (show) bandHeight else 0, page.paddingRight, page.paddingBottom)
+            page.foreground = if (show) CameraBand(title, palette.textPrimary, bandHeight, room,
+                resources.displayMetrics.density) else null
+        }
+        // la première ligne de l'accueil et du lecteur occupe la bande : la suite passe sous la caméra
+        homeCutoutTopBar.minimumHeight = bandHeight
+        readerCutoutTopBar.minimumHeight = bandHeight
         if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
             renderHubPage(animateDir = 0)
         }
@@ -1548,11 +1561,8 @@ class MainActivity : AppCompatActivity() {
         val inGbPlayer = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_GB && gbCore != null
         val inReader = activeTab == TAB_BOOKS && ((activeBooksSub == BOOKS_SUB_EPUB && openBookMeta != null && openBookParsed != null) || inGbPlayer)
 
-        val uniformTop = if (immersive) {
-            if (inGbPlayer) dp(2) else effectiveTopCameraInsetPx()
-        } else {
-            0
-        }
+        // le contenu commence tout en haut : les en-têtes contournent la caméra
+        val uniformTop = if (immersive) dp(2) else 0
         mainForegroundColumn.setPadding(0, uniformTop, 0, if (immersive) lastImeBottomPx else 0)
 
         pageSpringboard.setPadding(dp(14), 0, dp(14), dp(8))
