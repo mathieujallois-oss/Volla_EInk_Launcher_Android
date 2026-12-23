@@ -1897,6 +1897,8 @@ class MainActivity : AppCompatActivity() {
         return if (cutoutBase > 0) cutoutBase else dp(8)
     }
 
+    private var headerRetries = 0
+
     private fun applyCutoutAwareLayout() {
         val immersive = PrefsManager.isImmersiveFullscreen(this)
         val inGbPlayer = activeTab == TAB_BOOKS && activeBooksSub == BOOKS_SUB_GB && gbCore != null
@@ -1915,13 +1917,37 @@ class MainActivity : AppCompatActivity() {
             bookLibraryContainer.setPadding(dp(4), 0, dp(4), dp(8))
         }
         val bandHeight = if (immersive) maxOf(lastCutoutTopPx, dp(40)) else 0
-        val headerHeight = if (immersive) bandHeight + dp(28) else 0
+        val headerViews = listOf(R.id.tvClock, R.id.tvBatteryHome, R.id.tvDate, R.id.tvSaintOfDay)
+            .map { findViewById<View>(it) }
+        var headerHeight = 0
+        if (immersive) {
+            var current: View = headerViews[2]
+            var bottom = current.height
+            while (current !== pageSpringboard) {
+                bottom += current.top
+                current = current.parent as? View ?: break
+            }
+            headerHeight = if (headerViews[2].height > 0) bottom + dp(8) else bandHeight + dp(36)
+        }
         headerPages = listOf(pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub, pageActiveFrames)
+        // Hub et multitâche : leurs boutons montent à droite de l'heure, sans marge au-dessus
+        HubOverlay.headerHeight = headerHeight
         for (page in headerPages) {
             val show = immersive && !(page === pageBooks && inReader)
-            page.setPadding(page.paddingLeft, if (show) headerHeight else 0, page.paddingRight, page.paddingBottom)
-            page.foreground = if (show) CameraBand(palette.textPrimary, bandHeight, headerHeight,
-                resources.displayMetrics.density, palette.typefaceBold, palette.fontScale) else null
+            val own = page === pageHub || page === pageActiveFrames
+            page.setPadding(page.paddingLeft, if (show && !own) headerHeight else 0, page.paddingRight, page.paddingBottom)
+            page.foreground = if (show) CameraBand(pageSpringboard, headerViews) else null
+        }
+        (tvActiveFramesPageTitle.parent as? android.widget.LinearLayout)?.let { row ->
+            row.minimumHeight = headerHeight
+            row.gravity = android.view.Gravity.TOP
+            row.setPadding(row.paddingLeft, if (immersive) dp(6) else 0, row.paddingRight, row.paddingBottom)
+        }
+        tvActiveFramesPageTitle.setPadding(dp(8), (headerHeight - dp(6)).coerceAtLeast(0), 0, 0)
+        // l'accueil doit être mesuré avant de pouvoir être recopié
+        if (immersive && headerViews[2].height == 0 && headerRetries < 3) {
+            headerRetries++
+            pageSpringboard.post { applyCutoutAwareLayout() }
         }
         mainHandler.removeCallbacks(headerTick)
         mainHandler.postDelayed(headerTick, 15_000L)

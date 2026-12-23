@@ -2,35 +2,32 @@ package org.einklauncher.home
 
 import android.graphics.Canvas
 import android.graphics.ColorFilter
-import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import android.view.View
 
-/** Heure à gauche de la caméra frontale, date juste en dessous, sur toutes les pages. */
-class CameraBand(color: Int, private val band: Int, private val height: Int, private val d: Float,
-                 bold: Typeface, private val scale: Float) : Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = color
-        typeface = bold
-    }
-
+/** Reproduit l'en-tête de l'accueil (heure, batterie, date) au même pixel sur les autres pages. */
+class CameraBand(private val home: View, private val views: List<View>) : Drawable() {
     override fun draw(canvas: Canvas) {
-        val now = Date()
-        paint.textSize = 28f * d * scale.coerceIn(0.9f, 1.1f)
-        canvas.drawText(SimpleDateFormat("HH:mm", Locale.FRANCE).format(now), 14f * d,
-            band / 2f - (paint.ascent() + paint.descent()) / 2f, paint)
-        paint.textSize = 15f * d * scale.coerceIn(0.9f, 1.1f)
-        val date = SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(now)
-            .replaceFirstChar { it.uppercase(Locale.FRANCE) }
-        canvas.drawText(date, 14f * d, height - 9f * d, paint)
+        for (view in views) {
+            if (view.visibility != View.VISIBLE || view.width == 0) continue
+            var x = 0f
+            var y = 0f
+            var current: View = view
+            while (current !== home) {
+                x += current.left
+                y += current.top
+                current = current.parent as? View ?: break
+            }
+            canvas.save()
+            canvas.translate(x, y)
+            view.draw(canvas)
+            canvas.restore()
+        }
     }
 
-    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
-    override fun setColorFilter(filter: ColorFilter?) { paint.colorFilter = filter }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(filter: ColorFilter?) {}
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 }

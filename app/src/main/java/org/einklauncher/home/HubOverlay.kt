@@ -350,6 +350,8 @@ object HubOverlay {
         return n.isMessaging || n.packageName in msgSet
     }
 
+    var headerHeight = 0
+
     private fun dayHeaderLabel(postTime: Long): String {
         val nowCal = Calendar.getInstance()
         val msgCal = Calendar.getInstance().apply { timeInMillis = postTime }
@@ -357,7 +359,7 @@ object HubOverlay {
         val raw = fmt.format(Date(postTime))
         return when {
             nowCal.get(Calendar.YEAR) == msgCal.get(Calendar.YEAR) &&
-                nowCal.get(Calendar.DAY_OF_YEAR) == msgCal.get(Calendar.DAY_OF_YEAR) -> raw
+                nowCal.get(Calendar.DAY_OF_YEAR) == msgCal.get(Calendar.DAY_OF_YEAR) -> "Aujourd’hui"
             nowCal.get(Calendar.YEAR) == msgCal.get(Calendar.YEAR) &&
                 nowCal.get(Calendar.DAY_OF_YEAR) - msgCal.get(Calendar.DAY_OF_YEAR) == 1 -> "hier · $raw"
             else -> raw
@@ -662,6 +664,13 @@ object HubOverlay {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
+        if (headerHeight > 0) {
+            titleBtn.visibility = View.INVISIBLE
+            topBar.gravity = Gravity.TOP
+            topBar.minimumHeight = headerHeight
+            topBar.setPadding(px(14), px(6), px(14), 0)
+            topBar.setBackgroundColor(Color.TRANSPARENT)
+        }
         topBar.addView(titleBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val totalUnread = MediaNotificationListener.unreadCount(ctx, filteredItems)
@@ -1091,7 +1100,9 @@ object HubOverlay {
                             typeface = palette.typeface
                             setTextColor(if (unread) palette.accent else palette.textMuted)
                             textSize = TypeScale.META * palette.fontScale
-                            setSingleLine(true)
+                            minimumWidth = px(52)
+                            gravity = Gravity.END
+                            maxLines = 1
                         })
                         if (group.size > 1) {
                             rightCol.addView(TextView(ctx).apply {
