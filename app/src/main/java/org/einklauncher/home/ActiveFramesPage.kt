@@ -50,6 +50,7 @@ object ActiveFramesPage {
     ) {
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
+        val cols = columns.coerceIn(1, 4)
 
         container.removeAllViews()
 
@@ -152,7 +153,6 @@ object ActiveFramesPage {
             setPadding(0, px(2), 0, px(12))
         }
 
-        val cols = columns.coerceIn(1, 4)
         val gap = px(if (cols >= 4) 7 else 10)
         val cardHeight = px(when (cols) { 1 -> 210; 2 -> 196; 4 -> 146; else -> 176 })
 
