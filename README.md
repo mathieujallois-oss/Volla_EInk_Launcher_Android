@@ -1,5 +1,9 @@
 # E-Ink Launcher v4.0 (Springboard E-Ink)
 
+## Nouveautés v10.13.0
+- Swipe vers le haut façon MeeGo : la fenêtre en cours rétrécit en carte en suivant le doigt vers la grille des fenêtres, réversible en redescendant avant de relâcher.
+- Arrivée sur les fenêtres depuis une autre application : les cartes se posent en cascade.
+
 ## Nouveautés v10.12.0
 - Thèmes MeeGo (Nokia N9) et Sailfish OS dans le choix du thème : couleurs de leur univers, masque d'icônes assorti appliqué automatiquement.
 - Menu pulley plus facile à déclencher : départ n'importe où quand la page est en haut, seuil réduit, annulation de l'appui long, activation en gardant le doigt arrêté sur l'option ou en relâchant.

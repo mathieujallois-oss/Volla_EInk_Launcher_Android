@@ -795,7 +795,10 @@ class MainActivity : AppCompatActivity() {
             if (System.currentTimeMillis() - pendingFramesAt < 4000L &&
                 PrefsManager.isRecentsRedirectEnabled(this)
             ) {
-                window.decorView.post { showTab(TAB_ACTIVE_FRAMES) }
+                window.decorView.post {
+                    showTab(TAB_ACTIVE_FRAMES)
+                    animateFramesArrival()
+                }
             }
         }
         window.decorView.post { nextSlide(false); updateTiltSensorState() }
@@ -1195,22 +1198,34 @@ class MainActivity : AppCompatActivity() {
                         renderActiveFramesPage3()
                         pageActiveFrames.animate().cancel()
                         pageActiveFrames.visibility = View.VISIBLE
-                        pageActiveFrames.bringToFront()
-                        pageActiveFrames.translationY = h
+                        pageActiveFrames.alpha = 0f
+                        pageActiveFrames.scaleX = 0.94f
+                        pageActiveFrames.scaleY = 0.94f
+                        pageActiveFrames.translationY = h * 0.08f
+                        // La fenêtre actuelle reste devant : c'est elle qui
+                        // rétrécit en carte, façon MeeGo.
+                        pageViewForTab(activeTab).bringToFront()
                         val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
                         dispatchPages(cancel)
                         cancel.recycle()
                     }
                     if (bottomSwipeDragging) {
-                        val progress = (up / (h * 0.45f)).coerceIn(0f, 1f)
-                        pageActiveFrames.translationY = (h - up * 2.2f).coerceIn(0f, h)
-                        pageActiveFrames.alpha = 0.55f + 0.45f * progress
+                        // Réversible : redescendre le doigt ramène la fenêtre
+                        // à sa taille, on reste sur la page en cours.
+                        val progress = (up / (h * 0.38f)).coerceIn(0f, 1f)
+                        val w = rootContainer.width.toFloat()
                         val outgoing = pageViewForTab(activeTab)
-                        outgoing.translationY = -up * 0.22f
-                        val sc = 1f - 0.03f * progress
+                        val sc = 1f - 0.58f * progress
                         outgoing.scaleX = sc
                         outgoing.scaleY = sc
-                        outgoing.alpha = 1f - 0.35f * progress
+                        outgoing.translationX = -w * 0.30f * progress
+                        outgoing.translationY = -up.coerceAtLeast(0f) * 0.45f - h * 0.10f * progress
+                        outgoing.alpha = 1f - 0.10f * progress
+                        pageActiveFrames.alpha = progress
+                        val isc = 0.94f + 0.06f * progress
+                        pageActiveFrames.scaleX = isc
+                        pageActiveFrames.scaleY = isc
+                        pageActiveFrames.translationY = h * 0.08f * (1f - progress)
                         return true
                     }
                 }
@@ -1220,33 +1235,50 @@ class MainActivity : AppCompatActivity() {
                     val up = bottomSwipeY - ev.rawY
                     val dt = (SystemClock.uptimeMillis() - bottomSwipeStartMs).coerceAtLeast(1L)
                     val velocity = up / dt
+                    val progress = (up / (h * 0.38f)).coerceIn(0f, 1f)
                     val commit = ev.actionMasked == MotionEvent.ACTION_UP &&
-                        (up > dp(110) || (up > dp(50) && velocity > 0.45f))
+                        (progress > 0.45f || (up > dp(60) && velocity > 0.5f))
                     val outgoing = pageViewForTab(activeTab)
+                    val w = rootContainer.width.toFloat()
                     bottomSwipeDragging = false
                     bottomSwipeY = -1f
                     if (commit) {
                         vibrateSoft()
-                        pageActiveFrames.animate().translationY(0f).alpha(1f)
-                            .setDuration(260L).setInterpolator(DecelerateInterpolator(1.6f))
+                        // La fenêtre finit de se poser comme une carte,
+                        // puis les vraies cartes prennent le relais.
+                        outgoing.animate()
+                            .scaleX(0.40f).scaleY(0.40f)
+                            .translationX(-w * 0.30f).translationY(-h * 0.38f)
+                            .alpha(0f)
+                            .setDuration(280L).setInterpolator(DecelerateInterpolator(1.6f))
                             .withEndAction {
+                                outgoing.translationX = 0f
                                 outgoing.translationY = 0f
                                 outgoing.scaleX = 1f
                                 outgoing.scaleY = 1f
                                 outgoing.alpha = 1f
                                 showTab(TAB_ACTIVE_FRAMES, animate = false)
+                                animateFramesArrival()
                             }.start()
-                        outgoing.animate().alpha(0.35f).setDuration(220L).start()
+                        pageActiveFrames.animate()
+                            .translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
+                            .setDuration(280L).setInterpolator(DecelerateInterpolator(1.6f)).start()
                     } else {
-                        pageActiveFrames.animate().translationY(h).alpha(0.55f)
+                        // Redescendu ou relâché trop tôt : la fenêtre reprend
+                        // sa place, on reste dessus.
+                        outgoing.animate()
+                            .translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
+                            .setDuration(240L).setInterpolator(DecelerateInterpolator(1.5f)).start()
+                        pageActiveFrames.animate()
+                            .alpha(0f).scaleX(0.94f).scaleY(0.94f).translationY(h * 0.08f)
                             .setDuration(220L).setInterpolator(DecelerateInterpolator(1.4f))
                             .withEndAction {
                                 if (activeTab != TAB_ACTIVE_FRAMES) pageActiveFrames.visibility = View.GONE
                                 pageActiveFrames.translationY = 0f
+                                pageActiveFrames.scaleX = 1f
+                                pageActiveFrames.scaleY = 1f
                                 pageActiveFrames.alpha = 1f
                             }.start()
-                        outgoing.animate().translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
-                            .setDuration(220L).setInterpolator(DecelerateInterpolator(1.4f)).start()
                     }
                     return true
                 }
@@ -1254,6 +1286,37 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return dispatchPages(ev)
+    }
+
+    /** Les cartes se posent en cascade, comme dans le multitâche MeeGo. */
+    private fun animateFramesArrival() {
+        if (palette.isEInkMax || !::afCardsHost.isInitialized) return
+        if (afCardsHost.visibility != View.VISIBLE) return
+        val cards = mutableListOf<View>()
+        fun walk(view: View, depth: Int) {
+            if (cards.size >= 18) return
+            if (view is FrameLayout && depth >= 3) {
+                cards.add(view)
+                return
+            }
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) walk(view.getChildAt(i), depth + 1)
+            }
+        }
+        walk(afCardsHost, 0)
+        cards.forEachIndexed { index, card ->
+            card.animate().cancel()
+            card.alpha = 0f
+            card.translationY = dp(26).toFloat()
+            card.scaleX = 0.92f
+            card.scaleY = 0.92f
+            card.animate()
+                .alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setStartDelay(index * 28L)
+                .setDuration(300L)
+                .setInterpolator(DecelerateInterpolator(1.6f))
+                .start()
+        }
     }
 
     // ==================== MENU PULLEY SAILFISH ====================
