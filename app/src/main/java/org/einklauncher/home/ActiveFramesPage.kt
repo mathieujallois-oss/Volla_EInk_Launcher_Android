@@ -340,6 +340,30 @@ object ActiveFramesPage {
         }
         content.addView(tvTime)
 
+        // dernier aperçu connu de l'application, sous un voile pour garder le nom lisible
+        val preview = ActiveFrameStore.getBitmap(ctx, app.packageName)
+        if (preview != null) {
+            card.addView(ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.MATRIX
+                setImageBitmap(preview)
+                if (palette.isEInkMax) colorFilter = grayscaleFilter
+                addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    // remplit la carte en partant du haut de la capture
+                    val scale = maxOf(v.width / preview.width.toFloat(), v.height / preview.height.toFloat())
+                    imageMatrix = android.graphics.Matrix().apply { setScale(scale, scale) }
+                }
+            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            card.addView(View(ctx).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, 0xE6000000.toInt()))
+            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            content.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            iconBox.layoutParams = LinearLayout.LayoutParams(px(28), px(28)).apply { bottomMargin = px(4) }
+            tvName.setTextColor(Color.WHITE)
+            tvName.maxLines = 1
+            tvTime.setTextColor(Color.WHITE)
+        }
+
         card.addView(content)
 
         // Edit/close mode: top-right "✕" button (identical to 12046.png)

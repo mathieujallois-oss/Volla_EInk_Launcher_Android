@@ -1227,12 +1227,21 @@ class MainActivity : AppCompatActivity() {
     private var bottomSwipeX = 0f
     private var bottomSwipeY = -1f
 
+    /** Colonne d'un bouton latéral : le glissement y sert à choisir dans son menu. */
+    private fun isAboveDockDot(x: Float): Boolean =
+        listOf(R.id.btnRedDot, R.id.btnSecondDot).any { id ->
+            val dot = findViewById<View>(id) ?: return@any false
+            val at = IntArray(2)
+            dot.getLocationOnScreen(at)
+            dot.isShown && x >= at[0] - dp(16) && x <= at[0] + dot.width + dp(16)
+        }
+
     /** Glissement vers le haut parti du bas de l'écran : applications récentes. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 bottomSwipeX = ev.rawX
-                bottomSwipeY = if (ev.rawY > rootContainer.height - dp(110)) ev.rawY else -1f
+                bottomSwipeY = if (ev.rawY > rootContainer.height - dp(110) && !isAboveDockDot(ev.rawX)) ev.rawY else -1f
             }
             MotionEvent.ACTION_MOVE -> {
                 val up = bottomSwipeY - ev.rawY
@@ -1304,7 +1313,7 @@ class MainActivity : AppCompatActivity() {
                 val label = when (mode) {
                     PrefsManager.EINK_WHITE -> "E-Ink blanc"
                     PrefsManager.EINK_BLACK -> "E-Ink noir"
-                    else -> "E-Ink désactivé"
+                    else -> "E-Ink"
                 }
                 val isActive = mode != PrefsManager.EINK_OFF
                 tvDockEInk.text = label
@@ -1312,7 +1321,21 @@ class MainActivity : AppCompatActivity() {
                 tvDockEInk.setTextColor(if (isActive) palette.accentText else palette.textPrimary)
                 tvDockEInk.typeface = palette.typefaceBold
                 tvDockEInk.letterSpacing = palette.letterSpacingExtra
-                tvDockEInk.setTextSize(TypedValue.COMPLEX_UNIT_SP, (TypeScale.META * palette.fontScale).coerceIn(10f, 14f))
+                tvDockEInk.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.CONTROL * palette.fontScale)
+            }
+            if (::btnDockEInk.isInitialized) {
+                for (button in listOf<View>(btnDockHome, btnDockSearch, btnDockEInk)) {
+                    val lp = button.layoutParams as android.widget.LinearLayout.LayoutParams
+                    lp.width = 0
+                    lp.weight = 1f
+                    lp.height = dp(44)
+                    lp.setMargins(dp(4), 0, dp(4), 0)
+                    button.minimumWidth = 0
+                    button.layoutParams = lp
+                }
+                styleBox(btnDockHome, palette.surface, !palette.flatUi, 22f)
+                styleBox(btnDockSearch, palette.surface, !palette.flatUi, 22f)
+                if (PrefsManager.getEInkMode(this) == PrefsManager.EINK_OFF) styleBox(btnDockEInk, palette.surface, !palette.flatUi, 22f)
             }
         }
     }
@@ -1482,7 +1505,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderActiveFramesPage3() {
         if (!::pageActiveFrames.isInitialized) return
-        tvActiveFramesPageTitle.visibility = View.GONE
+        val canPreview = ActiveFrameStore.isServiceEnabled(this)
+        tvActiveFramesPageTitle.visibility = if (canPreview) View.GONE else View.VISIBLE
+        if (!canPreview) {
+            tvActiveFramesPageTitle.text = "Activer les aperçus ›"
+            tvActiveFramesPageTitle.setOnClickListener { ActiveFrameStore.openAccessibilitySettings(this) }
+            styleText(tvActiveFramesPageTitle, TypeScale.CONTROL, true, palette.accent)
+        }
         val activeCols = PrefsManager.getActiveFramesCols(this)
         afColsSelector.visibility = View.INVISIBLE
         listOf(1 to btnAfColS, 2 to btnAfColM, 3 to btnAfColL, 4 to btnAfColXL).forEach { (cols, btn) ->
@@ -1493,8 +1522,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnAfModeToggle.text = if (afShowBubbles) "Cartes" else "Bulles"
-        styleBox(btnAfModeToggle, palette.surface, !palette.flatUi, 14f)
-        btnAfModeToggle.setTextColor(palette.textPrimary)
+        stylePillButton(btnAfModeToggle, false)
+        btnAfModeToggle.gravity = android.view.Gravity.CENTER
+        btnAfModeToggle.minHeight = dp(44)
+        btnAfModeToggle.minWidth = dp(88)
 
         val sizeLabel = when (PrefsManager.getBubbleSize(this)) {
             0 -> "Taille : S"
@@ -7918,10 +7949,12 @@ class MainActivity : AppCompatActivity() {
         } else {
             tvRedDotGlyph.visibility = View.VISIBLE
             ivRedDotPill.visibility = View.GONE
+            tvRedDotGlyph.text = "●"
             tvRedDotGlyph.setTextColor(palette.accent)
             tvSecondDotGlyph.visibility = View.VISIBLE
             ivSecondDotPill.visibility = View.GONE
-            tvSecondDotGlyph.setTextColor(palette.secondAccent)
+            tvSecondDotGlyph.text = "●"
+            tvSecondDotGlyph.setTextColor(palette.accent)
         }
 
         if (::btnCameraFontSecret.isInitialized) {
