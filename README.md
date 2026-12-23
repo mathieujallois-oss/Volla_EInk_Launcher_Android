@@ -1,6 +1,6 @@
 # E-Ink Launcher v4.0 (Springboard E-Ink)
 
-## Correctifs v10.9.9
+## Correctifs v10.9.10
 - **Tiroir du Hub** : la liste démarre désormais sous la bande heure/date redessinée en foreground, donc plus de chevauchement avec Notifications/Messages.
 - **Page multitâche (Active Frames)** : le bouton **Bulles/Cartes** en haut à droite est de nouveau visible (alignement des baselines désactivé, contour forcé, titre déplacé sous l'en-tête).
 

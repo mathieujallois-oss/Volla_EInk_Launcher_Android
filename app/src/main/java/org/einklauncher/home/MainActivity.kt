@@ -1445,7 +1445,7 @@ class MainActivity : AppCompatActivity() {
         // Sans baselineAligned=false, l'alignement des baselines des vues
         // invisibles de la rangée poussait ce bouton hors de la zone visible.
         (btnAfModeToggle.parent as? android.widget.LinearLayout)?.let { row ->
-            row.baselineAligned = false
+            row.setBaselineAligned(false)
             row.gravity = android.view.Gravity.CENTER_VERTICAL
         }
         (btnAfModeToggle.layoutParams as? android.widget.LinearLayout.LayoutParams)?.gravity =
@@ -1958,7 +1958,7 @@ class MainActivity : AppCompatActivity() {
         // plus de padding géant qui décalait le bouton par les baselines.
         if (::btnAfModeToggle.isInitialized) {
             (btnAfModeToggle.parent as? android.widget.LinearLayout)?.let { row ->
-                row.baselineAligned = false
+                row.setBaselineAligned(false)
                 row.minimumHeight = headerHeight
                 row.gravity = android.view.Gravity.CENTER_VERTICAL
                 row.setPadding(row.paddingLeft, if (immersive) dp(6) else 0, row.paddingRight, row.paddingBottom)
