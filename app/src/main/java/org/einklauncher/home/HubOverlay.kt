@@ -1277,14 +1277,6 @@ object HubOverlay {
                 }
             }
 
-            // Selection indicator dot (replaces red banner)
-            row.addView(View(ctx).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (active) palette.accent else Color.TRANSPARENT)
-                }
-            }, LinearLayout.LayoutParams(px(8), px(8)).apply { marginEnd = px(8) })
-
             // Compact horizontal icon + unread count side-by-side (saves vertical space)
             if (PrefsManager.isShowAppIcons(ctx)) {
                 val leftRow = LinearLayout(ctx).apply {
@@ -1349,6 +1341,13 @@ object HubOverlay {
                 })
             }
             row.addView(textCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            // Selection indicator dot on the far right of the text
+            row.addView(View(ctx).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (active) palette.accent else Color.TRANSPARENT)
+                }
+            }, LinearLayout.LayoutParams(px(8), px(8)).apply { marginStart = px(8) })
             drawerList.addView(row)
             drawerList.addView(View(ctx).apply {
                 setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, 85))

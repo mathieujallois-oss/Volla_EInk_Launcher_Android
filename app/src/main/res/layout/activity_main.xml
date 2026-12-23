@@ -2588,6 +2588,7 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
 
                     <LinearLayout
                         android:id="@+id/afColsSelector"
+                        android:visibility="invisible"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -2653,6 +2654,45 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:paddingVertical="5dp"
                         android:text="Taille"
                         android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/afSizeSliderPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tvAfSizeSliderLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
+                        android:text="Taille : L"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <SeekBar
+                        android:id="@+id/seekAfSize"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:max="3"
+                        android:progress="2" />
+
+                    <TextView
+                        android:id="@+id/btnCloseAfSizeSlider"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_marginStart="8dp"
+                        android:gravity="center"
+                        android:text="✕"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 

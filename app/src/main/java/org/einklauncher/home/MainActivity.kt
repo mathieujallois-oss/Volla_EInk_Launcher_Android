@@ -273,6 +273,9 @@ class MainActivity : AppCompatActivity() {
             filteredTiltX += (gx - filteredTiltX) * 0.14f
             filteredTiltY += (gy - filteredTiltY) * 0.14f
             watchBubblesView.setTiltOffset(filteredTiltX, filteredTiltY)
+            if (::afBubblesView.isInitialized && afBubblesView.visibility == View.VISIBLE) {
+                afBubblesView.setTiltOffset(filteredTiltX, filteredTiltY)
+            }
         }
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
@@ -593,6 +596,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvFontSliderLabel: TextView
     private lateinit var seekGlobalFont: SeekBar
     private lateinit var btnCloseFontSlider: TextView
+    private lateinit var afSizeSliderPanel: LinearLayout
+    private lateinit var tvAfSizeSliderLabel: TextView
+    private lateinit var seekAfSize: SeekBar
+    private lateinit var btnCloseAfSizeSlider: TextView
     private lateinit var btnSecondDot: FrameLayout
     private lateinit var tvSecondDotGlyph: TextView
     private lateinit var ivSecondDotPill: ImageView
@@ -1449,7 +1456,7 @@ class MainActivity : AppCompatActivity() {
         if (!::pageActiveFrames.isInitialized) return
         tvActiveFramesPageTitle.visibility = View.GONE
         val activeCols = PrefsManager.getActiveFramesCols(this)
-        afColsSelector.visibility = if (afShowBubbles) View.INVISIBLE else View.VISIBLE
+        afColsSelector.visibility = View.INVISIBLE
         listOf(1 to btnAfColS, 2 to btnAfColM, 3 to btnAfColL, 4 to btnAfColXL).forEach { (cols, btn) ->
             val sel = cols == activeCols
             styleBox(btn, if (sel) palette.accent else palette.surface, !sel && !palette.flatUi, 12f)
@@ -1468,7 +1475,7 @@ class MainActivity : AppCompatActivity() {
             else -> "Taille : XL"
         }
         btnAfBubbleSize.text = sizeLabel
-        btnAfBubbleSize.visibility = if (afShowBubbles) View.VISIBLE else View.GONE
+        btnAfBubbleSize.visibility = View.GONE
         styleBox(btnAfBubbleSize, palette.surface, !palette.flatUi, 14f)
         btnAfBubbleSize.setTextColor(palette.textPrimary)
 
@@ -1994,10 +2001,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateTiltSensorState() {
-        val shouldRun = activeTab == TAB_SPRINGBOARD &&
-            scrollWatchBubbles.visibility == View.VISIBLE &&
-            !palette.isEInkMax &&
-            tiltSensor != null
+        val shouldRun = (
+            (activeTab == TAB_SPRINGBOARD && scrollWatchBubbles.visibility == View.VISIBLE) ||
+            (activeTab == TAB_ACTIVE_FRAMES && afShowBubbles)
+        ) && !palette.isEInkMax && tiltSensor != null
         if (shouldRun && !tiltRegistered) {
             try {
                 sensorManager?.registerListener(tiltListener, tiltSensor, SensorManager.SENSOR_DELAY_GAME)
@@ -2630,11 +2637,62 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        afSizeSliderPanel = findViewById(R.id.afSizeSliderPanel)
+        tvAfSizeSliderLabel = findViewById(R.id.tvAfSizeSliderLabel)
+        seekAfSize = findViewById(R.id.seekAfSize)
+        btnCloseAfSizeSlider = findViewById(R.id.btnCloseAfSizeSlider)
+
         btnAfModeToggle.setOnClickListener {
             afShowBubbles = !afShowBubbles
+            afSizeSliderPanel.visibility = View.GONE
             vibrateSoft()
             renderActiveFramesPage3()
+            updateTiltSensorState()
         }
+        btnAfModeToggle.setOnLongClickListener {
+            vibrateSoft()
+            val show = afSizeSliderPanel.visibility != View.VISIBLE
+            if (show) {
+                styleBox(afSizeSliderPanel, palette.surface, true, 16f)
+                tvAfSizeSliderLabel.setTextColor(palette.textPrimary)
+                btnCloseAfSizeSlider.setTextColor(palette.textPrimary)
+                if (afShowBubbles) {
+                    val sz = PrefsManager.getBubbleSize(this).coerceIn(0, 3)
+                    seekAfSize.progress = sz
+                    tvAfSizeSliderLabel.text = "Bulles : ${listOf("S", "M", "L", "XL")[sz]}"
+                } else {
+                    val cols = PrefsManager.getActiveFramesCols(this).coerceIn(1, 4)
+                    seekAfSize.progress = cols - 1
+                    tvAfSizeSliderLabel.text = "Cartes : ${listOf("S (1)", "M (2)", "L (3)", "XL (4)")[cols - 1]}"
+                }
+            }
+            afSizeSliderPanel.visibility = if (show) View.VISIBLE else View.GONE
+            true
+        }
+        btnCloseAfSizeSlider.setOnClickListener {
+            afSizeSliderPanel.visibility = View.GONE
+        }
+        seekAfSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                val p = progress.coerceIn(0, 3)
+                if (afShowBubbles) {
+                    tvAfSizeSliderLabel.text = "Bulles : ${listOf("S", "M", "L", "XL")[p]}"
+                    if (fromUser) {
+                        PrefsManager.setBubbleSize(this@MainActivity, p)
+                        renderActiveFramesPage3()
+                    }
+                } else {
+                    val cols = p + 1
+                    tvAfSizeSliderLabel.text = "Cartes : ${listOf("S (1)", "M (2)", "L (3)", "XL (4)")[p]}"
+                    if (fromUser) {
+                        PrefsManager.setActiveFramesCols(this@MainActivity, cols)
+                        renderActiveFramesPage3()
+                    }
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
         btnAfBubbleSize.setOnClickListener {
             val next = (PrefsManager.getBubbleSize(this) + 1) % 4
             PrefsManager.setBubbleSize(this, next)
