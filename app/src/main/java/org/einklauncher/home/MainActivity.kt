@@ -516,6 +516,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetDockOrder: TextView
     private lateinit var btnSetHoldPageNav: TextView
     private lateinit var btnSetImmersiveFullscreen: TextView
+    private lateinit var btnSetCameraPill: TextView
     private lateinit var btnSetCustomAccent: TextView
     private lateinit var btnSetCustomTextColor: TextView
     private lateinit var btnSetCustomBgColor: TextView
@@ -2467,6 +2468,14 @@ class MainActivity : AppCompatActivity() {
         btnSetDockOrder = findViewById(R.id.btnSetDockOrder)
         btnSetHoldPageNav = findViewById(R.id.btnSetHoldPageNav)
         btnSetImmersiveFullscreen = findViewById(R.id.btnSetImmersiveFullscreen)
+        btnSetCameraPill = findViewById(R.id.btnSetCameraPill)
+        btnSetCameraPill.setOnClickListener {
+            val next = !PrefsManager.isCameraPillVisible(this)
+            PrefsManager.setCameraPillVisible(this, next)
+            vibrateSoft()
+            applyThemeToUi()
+            Toast.makeText(this, if (next) "Pastille caméra affichée" else "Pastille caméra masquée", Toast.LENGTH_SHORT).show()
+        }
         btnSetCustomAccent = findViewById(R.id.btnSetCustomAccent)
         btnSetCustomTextColor = findViewById(R.id.btnSetCustomTextColor)
         btnSetCustomBgColor = findViewById(R.id.btnSetCustomBgColor)
@@ -7556,6 +7565,7 @@ class MainActivity : AppCompatActivity() {
         btnSetDockOrder.text = "Ordre des icônes : $orderPreview"
         btnSetHoldPageNav.text = "Navigation au maintien du doigt : ${if (PrefsManager.isHoldPageNavEnabled(this)) "Activée" else "Désactivée"}"
         btnSetImmersiveFullscreen.text = "Plein écran immersif : ${if (PrefsManager.isImmersiveFullscreen(this)) "Activé (barres masquées)" else "Désactivé (barres affichées)"}"
+        if (::btnSetCameraPill.isInitialized) btnSetCameraPill.text = "Pastille caméra (police) : ${if (PrefsManager.isCameraPillVisible(this)) "Affichée" else "Masquée"}"
         btnSetCustomAccent.text = "Couleur d'accentuation : $accentStr"
         btnSetCustomTextColor.text = "Couleur du texte : $textStr"
         btnSetCustomBgColor.text = "Couleur de fond unie : $bgStr"
@@ -7871,7 +7881,7 @@ class MainActivity : AppCompatActivity() {
         settingHeaders.forEach { styleText(it, TypeScale.SECTION, true, palette.accent) }
 
         val settingBtns = listOf(
-            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetDockOrder, btnSetHoldPageNav, btnSetImmersiveFullscreen,
+            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetDockOrder, btnSetHoldPageNav, btnSetImmersiveFullscreen, btnSetCameraPill,
             btnSetCustomAccent, btnSetCustomTextColor, btnSetCustomBgColor,
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim, btnSetKpopPhotos,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
@@ -7915,10 +7925,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (::btnCameraFontSecret.isInitialized) {
-            btnCameraFontSecret.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(android.graphics.Color.BLACK)
-                setStroke(dp(1), if (palette.isDark) palette.border else android.graphics.Color.WHITE)
+            if (PrefsManager.isCameraPillVisible(this)) {
+                btnCameraFontSecret.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(android.graphics.Color.BLACK)
+                    setStroke(dp(1), if (palette.isDark) palette.border else android.graphics.Color.WHITE)
+                }
+            } else {
+                btnCameraFontSecret.background = null
             }
         }
         // Refresh visible lists

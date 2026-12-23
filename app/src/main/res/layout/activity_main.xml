@@ -735,7 +735,10 @@
                                 android:layout_height="match_parent"
                                 android:clipToPadding="false"
                                 android:paddingEnd="4dp"
-                                android:paddingBottom="14dp" />
+                                android:paddingBottom="14dp" 
+                        android:scrollbars="none"
+                        android:scrollbarThumbVertical="@null"
+                        android:scrollbarTrackVertical="@null"/>
 
                             <LinearLayout
                                 android:id="@+id/appsPagedContainer"
@@ -2155,6 +2158,16 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:textSize="14sp" />
 
                     <TextView
+                        android:id="@+id/btnSetCameraPill"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:background="@drawable/dialog_bg_light"
+                        android:padding="12dp"
+                        android:text="Pastille caméra (police) : Masquée"
+                        android:textSize="14sp" />
+
+                    <TextView
                         android:id="@+id/btnSetCustomAccent"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -3257,12 +3270,10 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
     <!-- Bouton caché derrière la caméra frontale (taille de police globale en direct) -->
     <View
         android:id="@+id/btnCameraFontSecret"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
+        android:layout_width="68dp"
+        android:layout_height="42dp"
         android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="6dp"
-        android:background="@android:color/black"
-        android:elevation="14dp" />
+        android:background="@android:color/transparent" />
 
     <LinearLayout
         android:id="@+id/fontSliderPanel"

@@ -319,6 +319,12 @@ object PrefsManager {
     fun getFontStyle(ctx: Context): Int = prefs(ctx).getInt(KEY_FONT_STYLE, FONT_SANS)
     fun setFontStyle(ctx: Context, style: Int) = prefs(ctx).edit().putInt(KEY_FONT_STYLE, style).apply()
 
+    fun isCameraPillVisible(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("show_camera_font_pill_v1093", false)
+
+    fun setCameraPillVisible(ctx: Context, visible: Boolean) =
+        prefs(ctx).edit().putBoolean("show_camera_font_pill_v1093", visible).apply()
+
     fun getTextSizeIndex(ctx: Context): Int = prefs(ctx).getInt(KEY_TEXT_SIZE, 1).coerceIn(0, TEXT_SIZE_SCALES.lastIndex)
     fun setTextSizeIndex(ctx: Context, idx: Int) = prefs(ctx).edit().putInt(KEY_TEXT_SIZE, idx).apply()
     fun getCustomFontScale(ctx: Context): Float =
