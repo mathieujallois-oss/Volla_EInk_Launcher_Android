@@ -52,6 +52,9 @@ Le projet se compile avec GitHub Actions (JDK 17, Gradle 8.7) :
 
 ## Historique récent
 
+- v10.18.0 : pulley simplifié (sans Actualiser, Fenêtres ouvertes ni
+  Paramètres ; Accueil, Recherche et E-Ink dans le menu), option
+  « Dock à la place de la barre du bas » dans Paramètres > Navigation.
 - v10.17.0 : bulles du multitâche plus grandes avec l'aperçu Active Frame
   dans la bulle en plus du logo ; jeu du trou : déposer la bulle dans le
   trou « Lancer » pour ouvrir l'application, sinon elle repart sans lancer.

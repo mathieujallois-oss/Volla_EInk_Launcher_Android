@@ -1104,6 +1104,10 @@ object PrefsManager {
 
     // Swipe haut maintenu depuis une application : ouvrir les fenêtres
     // E-Ink Launcher au lieu du multitâche système horizontal.
+    fun isDockReplacesBottomBar(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("dock_replaces_bottom_bar", false)
+    fun setDockReplacesBottomBar(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("dock_replaces_bottom_bar", v).apply()
     fun isPulleyOnlyMode(ctx: Context): Boolean =
         prefs(ctx).getBoolean("pulley_only_mode", false)
     fun setPulleyOnlyMode(ctx: Context, v: Boolean) =

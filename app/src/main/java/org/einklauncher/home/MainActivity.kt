@@ -870,15 +870,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderHomeFavDock(showWhenIdle: Boolean) {
         val dock = homeFavDockContainer
-        val bar = findViewById<View>(R.id.bottomDockBar)
+        val bar = findViewById<android.widget.LinearLayout>(R.id.bottomDockBar)
         val column = bar.parent as android.view.ViewGroup
-        if (dock.parent !== column) {
+        val dockMode = PrefsManager.isDockReplacesBottomBar(this) && ::dockCenterActions.isInitialized
+        if (dockMode) {
+            // Le dock prend la place des boutons Accueil / Recherche / E-Ink,
+            // entre les deux pastilles latérales : une seule rangée en bas.
+            if (dock.parent !== bar) {
+                (dock.parent as? android.view.ViewGroup)?.removeView(dock)
+                val centerIdx = bar.indexOfChild(dockCenterActions).coerceAtLeast(0)
+                bar.addView(dock, centerIdx, android.widget.LinearLayout.LayoutParams(
+                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            dockCenterActions.visibility = View.GONE
+        } else if (dock.parent !== column) {
             (dock.parent as android.view.ViewGroup).removeView(dock)
             column.addView(dock, column.indexOfChild(bar), android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         dock.removeAllViews()
-        if (!showWhenIdle || activeTab != TAB_SPRINGBOARD || !PrefsManager.isShowHomeFavDock(this)) {
+        if (!showWhenIdle || (!PrefsManager.isDockReplacesBottomBar(this) && activeTab != TAB_SPRINGBOARD) ||
+            !PrefsManager.isShowHomeFavDock(this)) {
             dock.visibility = View.GONE
             return
         }
@@ -1441,56 +1453,34 @@ class MainActivity : AppCompatActivity() {
             .showSafely()
     }
 
-    private fun pulleyItemsForCurrentPage(): List<Pair<String, () -> Unit>> = when (activeTab) {
-        TAB_ACTIVE_FRAMES -> listOf(
-            "Actualiser" to { renderActiveFramesPage3() },
-            (if (afShowBubbles) "Vue Cartes" else "Vue Bulles") to { btnAfModeToggle.performClick() },
-            "Accueil" to { showTab(TAB_SPRINGBOARD) },
-            "Applications" to { showTab(TAB_APPS) },
-            "Paramètres" to { showTab(TAB_SETTINGS) }
-        )
-        TAB_APPS -> listOf(
-            "Actualiser" to { loadDeviceData(); renderAppsList() },
-            "Perso" to { chipAppPersonal.performClick() },
-            "Pro" to { chipAppWork.performClick() },
-            "Toutes" to { chipAppAll.performClick() },
-            "Récentes" to { chipAppFreq.performClick() },
-            "Rechercher" to {
-                findViewById<View>(R.id.appSearchBox).visibility = View.VISIBLE
-                etAppFilter.requestFocus()
-            },
-            "Affichage" to { showAppsDisplayMenu() },
-            "Accueil" to { showTab(TAB_SPRINGBOARD) },
-            "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
-            "Paramètres" to { showTab(TAB_SETTINGS) }
-        )
-        TAB_HUB -> listOf(
-            "Actualiser" to { refreshWeatherAsync(false); refreshRssFeeds(); renderHubPage(animateDir = 0) },
-            "Accueil" to { showTab(TAB_SPRINGBOARD) },
-            "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
-            "Applications" to { showTab(TAB_APPS) },
-            "Paramètres" to { showTab(TAB_SETTINGS) }
-        )
-        TAB_SETTINGS -> listOf(
-            "Accueil" to { showTab(TAB_SPRINGBOARD) },
-            "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
-            "Applications" to { showTab(TAB_APPS) }
-        )
-        TAB_SPRINGBOARD -> listOf(
-            "Actualiser" to { refreshWeatherAsync(false); refreshRssFeeds(); renderSpringboard() },
-            "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
-            "Applications" to { showTab(TAB_APPS) },
-            "Notifications" to { showTab(TAB_HUB) },
-            "Paramètres" to { showTab(TAB_SETTINGS) }
-        )
-        else -> listOf(
-            "Actualiser" to { refreshRssFeeds(); prepareTabViewContent(activeTab) },
-            "Accueil" to { showTab(TAB_SPRINGBOARD) },
-            "Fenêtres ouvertes" to { showTab(TAB_ACTIVE_FRAMES) },
-            "Applications" to { showTab(TAB_APPS) },
-            "Notifications" to { showTab(TAB_HUB) },
-            "Paramètres" to { showTab(TAB_SETTINGS) }
-        )
+    private fun pulleyItemsForCurrentPage(): List<Pair<String, () -> Unit>> {
+        val accueil = "Accueil" to { btnDockHome.performClick() }
+        val recherche = "Recherche" to { btnDockSearch.performClick() }
+        val eink = "E-Ink" to { cycleEInkMode() }
+        val applications = "Applications" to { showTab(TAB_APPS) }
+        val notifications = "Notifications" to { showTab(TAB_HUB) }
+        return when (activeTab) {
+            TAB_ACTIVE_FRAMES -> listOf(
+                (if (afShowBubbles) "Vue Cartes" else "Vue Bulles") to { btnAfModeToggle.performClick() },
+                accueil, recherche, eink, applications
+            )
+            TAB_APPS -> listOf(
+                "Perso" to { chipAppPersonal.performClick() },
+                "Pro" to { chipAppWork.performClick() },
+                "Toutes" to { chipAppAll.performClick() },
+                "Récentes" to { chipAppFreq.performClick() },
+                "Rechercher" to {
+                    findViewById<View>(R.id.appSearchBox).visibility = View.VISIBLE
+                    etAppFilter.requestFocus()
+                },
+                "Affichage" to { showAppsDisplayMenu() },
+                accueil, eink
+            )
+            TAB_HUB -> listOf(accueil, recherche, eink, applications)
+            TAB_SETTINGS -> listOf(accueil, recherche, eink, applications)
+            TAB_SPRINGBOARD -> listOf(recherche, eink, applications, notifications)
+            else -> listOf(accueil, recherche, eink, applications, notifications)
+        }
     }
 
     private fun buildPulleyOverlay(): LinearLayout {
@@ -1687,6 +1677,7 @@ class MainActivity : AppCompatActivity() {
         btnDockBackHome.visibility = View.GONE
         if (universalSearchOpen) {
             dockCenterActions.visibility = View.GONE
+            if (::homeFavDockContainer.isInitialized) homeFavDockContainer.visibility = View.GONE
             universalSearchBox.visibility = View.VISIBLE
             btnClearUniversalSearch.visibility = View.VISIBLE
             styleBox(universalSearchBox, palette.surface, !palette.flatUi, 20f)
@@ -1695,7 +1686,9 @@ class MainActivity : AppCompatActivity() {
             btnClearUniversalSearch.setTextColor(palette.textSecondary)
         } else {
             universalSearchBox.visibility = View.GONE
-            dockCenterActions.visibility = View.VISIBLE
+            dockCenterActions.visibility =
+                if (PrefsManager.isDockReplacesBottomBar(this)) View.GONE else View.VISIBLE
+            if (PrefsManager.isDockReplacesBottomBar(this)) renderHomeFavDock(true)
             styleBox(btnDockHome, palette.surface, !palette.flatUi, 18f)
             styleBox(btnDockSearch, palette.surface, !palette.flatUi, 18f)
             ivDockHome.setColorFilter(if (activeTab == TAB_SPRINGBOARD) palette.accent else palette.textPrimary)
@@ -7259,6 +7252,21 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_LONG
             ).show()
         }
+        findViewById<TextView>(R.id.btnSetDockBottom).setOnClickListener {
+            val next = !PrefsManager.isDockReplacesBottomBar(this)
+            PrefsManager.setDockReplacesBottomBar(this, next)
+            if (next) PrefsManager.setShowHomeFavDock(this, true)
+            universalSearchOpen = false
+            updateDockCenterMode()
+            renderHomeFavDock(true)
+            renderSettingsTexts()
+            Toast.makeText(
+                this,
+                if (next) "Dock en bas : Accueil, Recherche et E-Ink sont dans le menu pulley"
+                else "Barre du bas réaffichée",
+                Toast.LENGTH_LONG
+            ).show()
+        }
         findViewById<TextView>(R.id.btnSetSetupChecklist).setOnClickListener {
             showSetupChecklist()
         }
@@ -8203,6 +8211,8 @@ class MainActivity : AppCompatActivity() {
             "Style des cartes récentes : ${RecentStrip.STYLES[PrefsManager.getRecentStyle(this).coerceIn(0, RecentStrip.STYLES.lastIndex)]}"
         findViewById<TextView>(R.id.btnSetPulleyOnly).text =
             "Gestes Sailfish (pulley) : ${if (PrefsManager.isPulleyOnlyMode(this)) "Activé · boutons masqués" else "Désactivé · boutons affichés"}"
+        findViewById<TextView>(R.id.btnSetDockBottom).text =
+            "Dock à la place de la barre du bas : ${if (PrefsManager.isDockReplacesBottomBar(this)) "Activé" else "Désactivé"}"
         findViewById<TextView>(R.id.btnSetSetupChecklist).text =
             "Configuration et autorisations : vérifier / activer"
         findViewById<TextView>(R.id.btnSetHubSwipe).text =

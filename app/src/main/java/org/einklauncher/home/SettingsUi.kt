@@ -28,7 +28,7 @@ object SettingsUi {
             R.id.btnSetRecentStyle, R.id.btnSetBubbleColor, R.id.btnSetBubbleSpeed, R.id.btnSetBubbleSize,
             R.id.btnSetHomeFavDock, R.id.btnSetWeatherCity, R.id.btnSetZodiac, R.id.btnSetShowWisdom,
             R.id.btnSetShowFitness, R.id.btnSetSearchEngine)),
-        Category("🧭", "Navigation", "Gestes Sailfish, pulley et boutons", listOf(R.id.btnSetPulleyOnly,
+        Category("🧭", "Navigation", "Gestes Sailfish, pulley et boutons", listOf(R.id.btnSetPulleyOnly, R.id.btnSetDockBottom,
             R.id.btnSetHubSwipe, R.id.btnSetImmersiveFullscreen,
             R.id.btnSetDotSide, R.id.btnSetSecondDot, R.id.btnSetSecondDotApps)),
         Category("📱", "Applications", "Grille, icônes, musique", listOf(R.id.btnSetAppLayout, R.id.btnSetGridSize,
