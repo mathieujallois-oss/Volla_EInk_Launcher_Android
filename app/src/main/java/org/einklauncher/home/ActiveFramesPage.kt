@@ -77,7 +77,7 @@ object ActiveFramesPage {
             }
         }
         header.addView(TextView(ctx).apply {
-            text = if (embeddedOnHome) "ACTIVE FRAMES" else "ACTIVE FRAMES"
+            text = if (embeddedOnHome) "ACTIVE FRAMES" else ""
             typeface = palette.typefaceBold
             setTextColor(if (embeddedOnHome) palette.textSecondary else palette.textPrimary)
             textSize = (if (embeddedOnHome) 11f else 16f) * palette.fontScale.coerceAtMost(1.12f)

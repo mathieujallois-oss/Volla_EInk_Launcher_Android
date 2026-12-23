@@ -383,19 +383,119 @@
 
                 <!-- Springboard Input Box directly below header (never covered by soft keyboard) -->
                 <!-- Bubbles / Active Frames / Horizontal Cards for Recent Apps -->
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp" android:orientation="horizontal">
-                    <TextView android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
-                        android:layout_marginHorizontal="3dp" android:gravity="center" android:maxLines="1"
-                        android:textSize="13sp" android:tag="extra" android:onClick="openHomeRss" android:text="📰 Flux" />
-                    <TextView android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
-                        android:layout_marginHorizontal="3dp" android:gravity="center" android:maxLines="1"
-                        android:textSize="13sp" android:tag="extra" android:onClick="openHomeSport" android:text="⚽ Sports" />
-                    <TextView android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
-                        android:layout_marginHorizontal="3dp" android:gravity="center" android:maxLines="1"
-                        android:textSize="13sp" android:tag="extra" android:onClick="openTarot" android:text="✦ Tarot" />
-                    <TextView android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
-                        android:layout_marginHorizontal="3dp" android:gravity="center" android:maxLines="1"
-                        android:textSize="13sp" android:tag="extra" android:onClick="openHomeHub" android:text="✉ Hub" />
+                <LinearLayout
+                    android:id="@+id/homeModulesGrid"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginBottom="8dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="52dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:gravity="center"
+                            android:text="📰 Actualités"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:tag="extra"
+                            android:onClick="openHomeRss" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="52dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:gravity="center"
+                            android:text="⚽ Sport"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:tag="extra"
+                            android:onClick="openHomeSport" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="52dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:gravity="center"
+                            android:text="📝 Notes"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:tag="extra"
+                            android:onClick="openHomeNotes" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="52dp"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="📚 Livres"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:tag="extra"
+                            android:onClick="openHomeBooks" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="52dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:gravity="center"
+                            android:text="🎮 Jeux"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:tag="extra"
+                            android:onClick="openHomeGames" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="52dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:gravity="center"
+                            android:text="✦ Tarot"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:tag="extra"
+                            android:onClick="openTarot" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="52dp"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:gravity="center"
+                            android:text="✉ Hub"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:tag="extra"
+                            android:onClick="openHomeHub" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="52dp"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="⚙ Réglages"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            android:tag="extra"
+                            android:onClick="openHomeSettings" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <FrameLayout
@@ -581,6 +681,7 @@
                 <!-- App Filter Search Box (Bottom) -->
                 <LinearLayout
                     android:id="@+id/appSearchBox"
+                    android:visibility="gone"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"

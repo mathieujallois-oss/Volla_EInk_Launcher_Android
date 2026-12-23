@@ -763,7 +763,7 @@ class MainActivity : AppCompatActivity() {
             homeFavDockContainer.visibility = View.GONE
             return
         }
-        homeFavDockContainer.visibility = View.VISIBLE
+        homeFavDockContainer.visibility = View.GONE
         homeFavDockContainer.removeAllViews()
 
         val favKeys = PrefsManager.getHomeFavDockApps(this)
@@ -1173,6 +1173,25 @@ class MainActivity : AppCompatActivity() {
     fun openHomeSport(v: View) {
         showTab(TAB_COLLECTIONS)
         findViewById<View>(R.id.subSport).performClick()
+    }
+
+    fun openHomeNotes(v: View) {
+        showTab(TAB_COLLECTIONS)
+        findViewById<View>(R.id.subNotes).performClick()
+    }
+
+    fun openHomeBooks(v: View) {
+        activeBooksSub = BOOKS_SUB_EPUB
+        showTab(TAB_BOOKS)
+    }
+
+    fun openHomeGames(v: View) {
+        activeBooksSub = BOOKS_SUB_GB
+        showTab(TAB_BOOKS)
+    }
+
+    fun openHomeSettings(v: View) {
+        showTab(TAB_SETTINGS)
     }
 
     fun openActiveFramesPage3() {
@@ -3176,9 +3195,9 @@ class MainActivity : AppCompatActivity() {
         renderRecentStrip(showCards)
 
         when {
-            showBubbles -> {
+            false -> {
                 homeActiveFramesContainer.visibility = View.GONE
-                scrollWatchBubbles.visibility = View.VISIBLE
+                scrollWatchBubbles.visibility = View.GONE
                 val recentApps = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)
                 watchBubblesView.render(
                     apps = recentApps,
@@ -3190,10 +3209,9 @@ class MainActivity : AppCompatActivity() {
                     onLongClick = { app -> showAppLongPressMenu(app) }
                 )
             }
-            showActiveFrames -> {
+            false -> {
                 scrollWatchBubbles.visibility = View.GONE
-                homeActiveFramesContainer.visibility = View.VISIBLE
-                renderHomeActiveFrames()
+                homeActiveFramesContainer.visibility = View.GONE
             }
             else -> {
                 scrollWatchBubbles.visibility = View.GONE
