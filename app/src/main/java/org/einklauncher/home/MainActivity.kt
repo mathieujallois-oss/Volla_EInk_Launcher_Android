@@ -593,6 +593,7 @@ class MainActivity : AppCompatActivity() {
     private var afShowBubbles = false
     private lateinit var btnAddAppFolder: TextView
     private lateinit var btnSmartSortToggle: TextView
+    private lateinit var btnAppTextMode: TextView
     private lateinit var btnHomeRssPrev: TextView
     private lateinit var btnHomeRssNext: TextView
     private lateinit var tvHomeRssHeader: TextView
@@ -2567,6 +2568,14 @@ class MainActivity : AppCompatActivity() {
         btnClearUniversalSearch = findViewById(R.id.btnClearUniversalSearch)
         btnAddAppFolder = findViewById(R.id.btnAddAppFolder)
         btnSmartSortToggle = findViewById(R.id.btnSmartSortToggle)
+        btnAppTextMode = findViewById(R.id.btnAppTextMode)
+        btnAppTextMode.setOnClickListener {
+            val next = !PrefsManager.isShowAppIcons(this)
+            PrefsManager.setShowAppIcons(this, next)
+            vibrateSoft()
+            Toast.makeText(this, if (next) "Icônes affichées" else "Mode texte activé", Toast.LENGTH_SHORT).show()
+            renderAppsList()
+        }
         btnSmartSortToggle.setOnClickListener {
             val next = !PrefsManager.isSmartSort(this)
             PrefsManager.setSmartSort(this, next)
@@ -3972,8 +3981,12 @@ class MainActivity : AppCompatActivity() {
         if (::btnSmartSortToggle.isInitialized) {
             val smartOn = PrefsManager.isSmartSort(this)
             btnSmartSortToggle.text = if (smartOn) "✦ Tri" else "Tri"
-            styleBox(btnSmartSortToggle, if (smartOn) palette.accent else palette.surface, !smartOn && !palette.flatUi, 14f)
-            btnSmartSortToggle.setTextColor(if (smartOn) palette.accentText else palette.textPrimary)
+            stylePillButton(btnSmartSortToggle, smartOn)
+        }
+        if (::btnAppTextMode.isInitialized) {
+            val textOnly = !PrefsManager.isShowAppIcons(this)
+            btnAppTextMode.text = if (textOnly) "Icônes" else "Texte"
+            stylePillButton(btnAppTextMode, textOnly)
         }
         val visApps = visibleApps()
         val query = AlphabetHelper.normalizeForSearch(etAppFilter.text.toString())

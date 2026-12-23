@@ -1231,6 +1231,40 @@ object HubOverlay {
             visibility = if (drawerOpen) View.VISIBLE else View.GONE
         }
 
+        // Top red pill button: Paramètres (annotated in 12119.jpg)
+        val topParamsBtn = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(14), px(10), px(14), px(10))
+            background = GradientDrawable().apply {
+                cornerRadius = 18 * d
+                setColor(palette.accent)
+            }
+            setOnClickListener {
+                closeDrawer(palette)
+                onOpenSettings()
+            }
+            addView(TextView(ctx).apply {
+                text = "⚙"
+                setTextColor(palette.accentText)
+                textSize = TypeScale.TITLE * palette.fontScale
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(px(26), px(26)).apply { marginEnd = px(8) })
+            addView(TextView(ctx).apply {
+                text = "Paramètres"
+                typeface = palette.typefaceBold
+                setTextColor(palette.accentText)
+                textSize = TypeScale.TITLE * palette.fontScale
+                letterSpacing = palette.letterSpacingExtra
+            })
+        }
+        drawerPanel.addView(topParamsBtn, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            setMargins(px(10), (topInset + px(10)).coerceAtLeast(px(12)), px(10), px(8))
+        })
+
         val drawerScroll = ScrollView(ctx).apply {
             isFillViewport = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -1404,30 +1438,6 @@ object HubOverlay {
 
         drawerScroll.addView(drawerList)
         drawerPanel.addView(drawerScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        // Pinned Paramètres footer inside drawer (matches 11846.png!)
-        drawerPanel.addView(View(ctx).apply { setBackgroundColor(dividerCol) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
-        drawerPanel.addView(LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(16), px(14), px(16), px(14))
-            setOnClickListener {
-                closeDrawer(palette)
-                onOpenSettings()
-            }
-            addView(TextView(ctx).apply {
-                text = "⚙"
-                setTextColor(palette.textPrimary)
-                textSize = 18f
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(px(30), px(28)).apply { marginEnd = px(12) })
-            addView(TextView(ctx).apply {
-                text = "Paramètres"
-                typeface = palette.typefaceBold
-                setTextColor(palette.textPrimary)
-                textSize = TypeScale.TITLE * palette.fontScale
-            })
-        })
 
         drawerPanelRef = drawerPanel
 
