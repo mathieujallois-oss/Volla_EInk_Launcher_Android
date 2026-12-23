@@ -1018,7 +1018,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("OK") { _, _ ->
                 PrefsManager.setHomeFavDockApps(this, current.toList())
                 renderSpringboard()
-                if (::fastScrollApps.isInitialized) fastScrollApps.visibility = View.GONE
+                if (::fastScrollApps.isInitialized) { fastScrollApps.visibility = View.GONE; fastScrollApps.alpha = 0f }
         renderSettingsTexts()
             }
             .setNeutralButton(if (PrefsManager.isShowHomeFavDock(this)) "Masquer" else "Afficher") { _, _ ->
@@ -3984,7 +3984,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderAppsList() {
         updateAppFilterChips()
-        if (::fastScrollApps.isInitialized) fastScrollApps.visibility = View.GONE
+        if (::fastScrollApps.isInitialized) { fastScrollApps.visibility = View.GONE; fastScrollApps.alpha = 0f }
         if (::btnSmartSortToggle.isInitialized) {
             val smartOn = PrefsManager.isSmartSort(this)
             btnSmartSortToggle.text = if (smartOn) "✦ Tri" else "Tri"
