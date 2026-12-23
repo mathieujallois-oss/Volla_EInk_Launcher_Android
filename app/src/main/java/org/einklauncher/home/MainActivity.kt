@@ -563,6 +563,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvHomeSportItem2: TextView
     private var homeRssOffset = 0
     private var homeSportOffset = 0
+    private var homeAutoFetched = false
+    private lateinit var homeEpubCard: LinearLayout
+    private lateinit var tvHomeEpubTitle: TextView
+    private lateinit var tvHomeEpubStats: TextView
+    private lateinit var btnHomeAddEpub: TextView
+    private lateinit var homeGamesCard: LinearLayout
+    private lateinit var tvHomeGamesTitle: TextView
+    private lateinit var tvHomeGamesStats: TextView
+    private lateinit var btnHomeAddGame: TextView
+    private lateinit var btnCollBackHome: TextView
+    private lateinit var btnBooksBackHome: TextView
     private lateinit var btnSecondDot: FrameLayout
     private lateinit var tvSecondDotGlyph: TextView
     private lateinit var ivSecondDotPill: ImageView
@@ -1209,59 +1220,77 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderHomeNewsAndSport() {
         if (!::tvHomeRssItem1.isInitialized) return
-        for (b in listOf(btnHomeRssPrev, btnHomeRssNext, btnHomeSportPrev, btnHomeSportNext)) {
+        if (!homeAutoFetched) {
+            homeAutoFetched = true
+            if (rssArticles.isEmpty()) refreshRssFeeds()
+            if (sportMatches.isEmpty()) refreshSportsAsync(false)
+        }
+
+        for (b in listOf(btnHomeRssPrev, btnHomeRssNext, btnHomeSportPrev, btnHomeSportNext, btnHomeAddEpub, btnHomeAddGame)) {
             styleBox(b, palette.surface, !palette.flatUi, 14f)
             b.setTextColor(palette.textPrimary)
+        }
+        if (::btnCollBackHome.isInitialized) {
+            styleBox(btnCollBackHome, palette.accent, false, 16f)
+            btnCollBackHome.setTextColor(palette.accentText)
+        }
+        if (::btnBooksBackHome.isInitialized) {
+            styleBox(btnBooksBackHome, palette.accent, false, 16f)
+            btnBooksBackHome.setTextColor(palette.accentText)
         }
         tvHomeRssHeader.setTextColor(palette.accent)
         tvHomeSportHeader.setTextColor(palette.accent)
 
-        // RSS (2 visible items)
-        val a1 = rssArticles.getOrNull(homeRssOffset)
-        val a2 = rssArticles.getOrNull(homeRssOffset + 1)
+        // 1. Actualités : 1er flux RSS affiché, clic -> page tous les flux
+        val a1 = rssArticles.getOrNull(homeRssOffset.coerceIn(0, (rssArticles.size - 1).coerceAtLeast(0)))
         styleBox(tvHomeRssItem1, palette.surface, !palette.flatUi, 12f)
-        styleBox(tvHomeRssItem2, palette.surface, !palette.flatUi, 12f)
         tvHomeRssItem1.setTextColor(palette.textPrimary)
-        tvHomeRssItem2.setTextColor(palette.textPrimary)
         if (a1 != null) {
             tvHomeRssItem1.text = "• ${a1.title}"
-            tvHomeRssItem1.setOnClickListener {
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a1.link))) } catch (_: Exception) { openHomeRss(it) }
-            }
         } else {
-            tvHomeRssItem1.text = "Appuyer pour charger les actualités RSS"
-            tvHomeRssItem1.setOnClickListener { openHomeRss(it) }
+            tvHomeRssItem1.text = "Chargement des actualités RSS..."
         }
-        if (a2 != null) {
-            tvHomeRssItem2.visibility = View.VISIBLE
-            tvHomeRssItem2.text = "• ${a2.title}"
-            tvHomeRssItem2.setOnClickListener {
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a2.link))) } catch (_: Exception) { openHomeRss(it) }
-            }
-        } else {
-            tvHomeRssItem2.visibility = View.GONE
-        }
+        tvHomeRssItem1.setOnClickListener { openHomeRss(it) }
+        tvHomeRssItem2.visibility = View.GONE
 
-        // Sport (2 visible items)
-        val s1 = sportMatches.getOrNull(homeSportOffset)
-        val s2 = sportMatches.getOrNull(homeSportOffset + 1)
+        // 2. Sport : 1er résultat affiché, clic -> page Sport
+        val s1 = sportMatches.getOrNull(homeSportOffset.coerceIn(0, (sportMatches.size - 1).coerceAtLeast(0)))
         styleBox(tvHomeSportItem1, palette.surface, !palette.flatUi, 12f)
-        styleBox(tvHomeSportItem2, palette.surface, !palette.flatUi, 12f)
         tvHomeSportItem1.setTextColor(palette.textPrimary)
-        tvHomeSportItem2.setTextColor(palette.textPrimary)
         if (s1 != null) {
             tvHomeSportItem1.text = "${s1.homeTeam} ${s1.homeScore}-${s1.awayScore} ${s1.awayTeam} (${s1.leagueName})"
-            tvHomeSportItem1.setOnClickListener { openHomeSport(it) }
         } else {
-            tvHomeSportItem1.text = "Appuyer pour charger les résultats sportifs"
-            tvHomeSportItem1.setOnClickListener { openHomeSport(it) }
+            tvHomeSportItem1.text = "Chargement des résultats sportifs..."
         }
-        if (s2 != null) {
-            tvHomeSportItem2.visibility = View.VISIBLE
-            tvHomeSportItem2.text = "${s2.homeTeam} ${s2.homeScore}-${s2.awayScore} ${s2.awayTeam} (${s2.leagueName})"
-            tvHomeSportItem2.setOnClickListener { openHomeSport(it) }
+        tvHomeSportItem1.setOnClickListener { openHomeSport(it) }
+        tvHomeSportItem2.visibility = View.GONE
+
+        // 3. EPUB : dernier livre ouvert + stats + bouton "+"
+        styleBox(homeEpubCard, palette.surface, !palette.flatUi, 12f)
+        tvHomeEpubTitle.setTextColor(palette.textPrimary)
+        tvHomeEpubStats.setTextColor(palette.textSecondary)
+        val lastBook = books.maxByOrNull { it.lastOpenedAt }
+        val todayStr = formatDurationFr(PrefsManager.getReadingTodaySeconds(this))
+        val pages = PrefsManager.getReadingPagesTotal(this)
+        if (lastBook != null) {
+            tvHomeEpubTitle.text = "📚 ${lastBook.title}"
+            tvHomeEpubStats.text = "Aujourd'hui : $todayStr · $pages p. · ${books.size} livre(s)"
         } else {
-            tvHomeSportItem2.visibility = View.GONE
+            tvHomeEpubTitle.text = "📚 EPUB · Aucun livre"
+            tvHomeEpubStats.text = "Appuyer sur + pour importer un EPUB"
+        }
+
+        // 4. Jeux : dernier jeu + stats + bouton "+"
+        styleBox(homeGamesCard, palette.surface, !palette.flatUi, 12f)
+        tvHomeGamesTitle.setTextColor(palette.textPrimary)
+        tvHomeGamesStats.setTextColor(palette.textSecondary)
+        val lastRom = gbRoms.firstOrNull()
+        if (lastRom != null) {
+            tvHomeGamesTitle.text = "🎮 ${lastRom.title}"
+            tvHomeGamesStats.text = "${gbRoms.size} jeu(x) installé(s) · Appuyer pour jouer"
+        } else {
+            tvHomeGamesTitle.text = "🎮 Jeux · Aucune ROM"
+            tvHomeGamesStats.text = "Appuyer sur + pour ajouter un jeu"
         }
     }
 
@@ -2346,29 +2375,62 @@ class MainActivity : AppCompatActivity() {
         tvHomeSportHeader = findViewById(R.id.tvHomeSportHeader)
         tvHomeSportItem1 = findViewById(R.id.tvHomeSportItem1)
         tvHomeSportItem2 = findViewById(R.id.tvHomeSportItem2)
+        homeEpubCard = findViewById(R.id.homeEpubCard)
+        tvHomeEpubTitle = findViewById(R.id.tvHomeEpubTitle)
+        tvHomeEpubStats = findViewById(R.id.tvHomeEpubStats)
+        btnHomeAddEpub = findViewById(R.id.btnHomeAddEpub)
+        homeGamesCard = findViewById(R.id.homeGamesCard)
+        tvHomeGamesTitle = findViewById(R.id.tvHomeGamesTitle)
+        tvHomeGamesStats = findViewById(R.id.tvHomeGamesStats)
+        btnHomeAddGame = findViewById(R.id.btnHomeAddGame)
+        btnCollBackHome = findViewById(R.id.btnCollBackHome)
+        btnBooksBackHome = findViewById(R.id.btnBooksBackHome)
+
+        btnHomeAddEpub.setOnClickListener {
+            try {
+                pickEpubLauncher.launch(arrayOf("application/epub+zip", "application/octet-stream", "*/*"))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Sélecteur de fichiers indisponible", Toast.LENGTH_SHORT).show()
+            }
+        }
+        btnHomeAddGame.setOnClickListener {
+            try {
+                pickGbRomLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Sélecteur de fichiers indisponible", Toast.LENGTH_SHORT).show()
+            }
+        }
+        btnCollBackHome.setOnClickListener {
+            vibrateSoft()
+            showTab(TAB_SPRINGBOARD)
+        }
+        btnBooksBackHome.setOnClickListener {
+            vibrateSoft()
+            showTab(TAB_SPRINGBOARD)
+        }
 
         btnAddAppFolder.setOnClickListener { showCreateFolderDialog() }
         btnHomeRssPrev.setOnClickListener {
             if (rssArticles.isNotEmpty()) {
-                homeRssOffset = (homeRssOffset - 2).let { if (it < 0) ((rssArticles.size - 1) / 2) * 2 else it }
+                homeRssOffset = (homeRssOffset - 1 + rssArticles.size) % rssArticles.size
                 renderHomeNewsAndSport()
             }
         }
         btnHomeRssNext.setOnClickListener {
             if (rssArticles.isNotEmpty()) {
-                homeRssOffset = (homeRssOffset + 2) % rssArticles.size
+                homeRssOffset = (homeRssOffset + 1) % rssArticles.size
                 renderHomeNewsAndSport()
             }
         }
         btnHomeSportPrev.setOnClickListener {
             if (sportMatches.isNotEmpty()) {
-                homeSportOffset = (homeSportOffset - 2).let { if (it < 0) ((sportMatches.size - 1) / 2) * 2 else it }
+                homeSportOffset = (homeSportOffset - 1 + sportMatches.size) % sportMatches.size
                 renderHomeNewsAndSport()
             }
         }
         btnHomeSportNext.setOnClickListener {
             if (sportMatches.isNotEmpty()) {
-                homeSportOffset = (homeSportOffset + 2) % sportMatches.size
+                homeSportOffset = (homeSportOffset + 1) % sportMatches.size
                 renderHomeNewsAndSport()
             }
         }
@@ -4018,6 +4080,7 @@ class MainActivity : AppCompatActivity() {
             val list = RssRepository.fetchFeeds(feeds, 12)
             mainHandler.post {
                 rssArticles = list
+                    renderHomeNewsAndSport()
                 renderCollections()
             }
         }
@@ -5806,6 +5869,7 @@ class MainActivity : AppCompatActivity() {
                 sportsLoading = false
                 lastSportsFetchMs = System.currentTimeMillis()
                 sportMatches = fetched
+                    renderHomeNewsAndSport()
                 tvSportsUpdated.text = "MàJ $timeStr"
                 if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
                 if (notifyUser) {
