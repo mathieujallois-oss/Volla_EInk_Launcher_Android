@@ -1,12 +1,11 @@
 package org.einklauncher.home
 
-import android.app.AlertDialog
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -15,13 +14,20 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 
 /**
- * Ripe / BlackBerry 10 style 2-column Active Frames grid showing real captured
- * app screenshots with a crisp bottom title bar (icon + name + close ×).
- * Rendered directly inside the Home screen recents area as an alternative to bubbles.
+ * MeeGo-style 3-column Active Frames grid:
+ * - Dominant-color vertical rounded cards
+ * - Top "•••" menu button (Lock / Hide overlay)
+ * - Long-press edit mode with top-right "✕" close buttons
+ * - Centered app icon, bold title and relative last-used time
  */
 object ActiveFramesPage {
+
+    private var editCloseMode = false
+    private var openMenuKey: String? = null
+    private val lockedKeys = mutableSetOf<String>()
 
     private val grayscaleFilter by lazy {
         val cm = ColorMatrix().apply { setSaturation(0f) }
@@ -43,329 +49,373 @@ object ActiveFramesPage {
     ) {
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
-        val bordered = !palette.flatUi || palette.isEInkMax
-        val strokeW = palette.strokeWidthPx.coerceAtLeast(1)
 
-        if (embeddedOnHome && container.height == 0) {
-            container.post {
-                if (container.height > 0) {
-                    renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
-                }
-            }
-            return
-        }
         container.removeAllViews()
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.TRANSPARENT)
-            if (embeddedOnHome) {
-                setPadding(0, px(2), 0, 0)
-            } else {
-                setPadding(px(10), px(8), px(10), px(4))
-            }
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
         }
 
-        // Compact header
-        val header = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            if (embeddedOnHome) {
-                setPadding(px(2), 0, px(2), px(6))
-            } else {
-                setPadding(px(4), px(2), px(4), px(8))
-            }
-        }
-        header.addView(TextView(ctx).apply {
-            text = if (embeddedOnHome) "ACTIVE FRAMES" else ""
-            typeface = palette.typefaceBold
-            setTextColor(if (embeddedOnHome) palette.textSecondary else palette.textPrimary)
-            textSize = (if (embeddedOnHome) 11f else 16f) * palette.fontScale.coerceAtMost(1.12f)
-            letterSpacing = 0.08f
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
-        if (apps.isNotEmpty()) {
-            header.addView(TextView(ctx).apply {
-                text = "Tout fermer (${apps.size})"
-                typeface = palette.typefaceBold
-                setTextColor(palette.accent)
-                textSize = (if (embeddedOnHome) 11f else 11.5f) * palette.fontScale.coerceAtMost(1.08f)
-                setPadding(px(9), px(4), px(9), px(4))
-                background = GradientDrawable().apply {
-                    cornerRadius = 10 * d
-                    setColor(palette.surface)
-                    if (bordered) setStroke(strokeW, palette.border)
-                }
-                setOnClickListener { onClearAll() }
-            })
-        } else if (hasHiddenFrames && onRestoreAll != null) {
-            header.addView(TextView(ctx).apply {
-                text = "Tout réafficher"
-                typeface = palette.typefaceBold
-                setTextColor(palette.accent)
-                textSize = 11f * palette.fontScale.coerceAtMost(1.08f)
-                setPadding(px(9), px(4), px(9), px(4))
-                background = GradientDrawable().apply {
-                    cornerRadius = 10 * d
-                    setColor(palette.surface)
-                    if (bordered) setStroke(strokeW, palette.border)
-                }
-                setOnClickListener { onRestoreAll() }
-            })
-        }
-        root.addView(header)
-
-        // Optional slim Accessibility activation banner (only on API 30+ when service not active yet)
-        val serviceOn = ActiveFrameStore.isServiceEnabled(ctx)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !serviceOn) {
-            root.addView(LinearLayout(ctx).apply {
+        // Optional compact action bar only when in close mode or when all frames are hidden
+        if (editCloseMode || (apps.isEmpty() && hasHiddenFrames)) {
+            val topBar = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(10), px(7), px(10), px(7))
-                background = GradientDrawable().apply {
-                    cornerRadius = 10 * d
-                    setColor(palette.surface)
-                    setStroke(strokeW, palette.accent)
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = px(6) }
-                addView(TextView(ctx).apply {
-                    text = "Activer l’aperçu réel d’écran (Accessibilité)"
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+                setPadding(0, 0, 0, px(8))
+            }
+            if (editCloseMode && apps.isNotEmpty()) {
+                topBar.addView(TextView(ctx).apply {
+                    text = "Tout fermer"
+                    textSize = 12f
                     typeface = palette.typefaceBold
                     setTextColor(palette.textPrimary)
-                    textSize = 11.5f * palette.fontScale.coerceAtMost(1.08f)
-                    maxLines = 2
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(TextView(ctx).apply {
-                    text = "Activer →"
-                    typeface = palette.typefaceBold
-                    setTextColor(palette.accent)
-                    textSize = 11.5f
-                    setPadding(px(8), 0, 0, 0)
+                    setPadding(px(12), px(6), px(12), px(6))
+                    background = GradientDrawable().apply {
+                        setColor(palette.surface)
+                        cornerRadius = px(14).toFloat()
+                    }
+                    setOnClickListener {
+                        editCloseMode = false
+                        openMenuKey = null
+                        onClearAll()
+                    }
                 })
-                setOnClickListener { ActiveFrameStore.openAccessibilitySettings(ctx) }
-            })
+                topBar.addView(View(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(px(8), 1)
+                })
+                topBar.addView(TextView(ctx).apply {
+                    text = "Terminer"
+                    textSize = 12f
+                    typeface = palette.typefaceBold
+                    setTextColor(palette.accentText)
+                    setPadding(px(12), px(6), px(12), px(6))
+                    background = GradientDrawable().apply {
+                        setColor(palette.accent)
+                        cornerRadius = px(14).toFloat()
+                    }
+                    setOnClickListener {
+                        editCloseMode = false
+                        openMenuKey = null
+                        renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                    }
+                })
+            } else if (hasHiddenFrames && onRestoreAll != null) {
+                topBar.addView(TextView(ctx).apply {
+                    text = "Tout restaurer"
+                    textSize = 12f
+                    typeface = palette.typefaceBold
+                    setTextColor(palette.accentText)
+                    setPadding(px(12), px(6), px(12), px(6))
+                    background = GradientDrawable().apply {
+                        setColor(palette.accent)
+                        cornerRadius = px(14).toFloat()
+                    }
+                    setOnClickListener { onRestoreAll() }
+                })
+            }
+            root.addView(topBar)
         }
 
         if (apps.isEmpty()) {
-            val emptyMsg = if (hasHiddenFrames) {
-                "Toutes les frames sont fermées.\nTouchez « Tout réafficher » ou ouvrez une application."
-            } else {
-                "Aucune application récente active.\nOuvrez une application pour voir son aperçu ici."
-            }
-            root.addView(TextView(ctx).apply {
-                text = emptyMsg
+            val empty = TextView(ctx).apply {
+                text = if (hasHiddenFrames) "Toutes les cartes sont fermées." else "Aucune application récente."
+                textSize = 13.5f
                 typeface = palette.typeface
                 setTextColor(palette.textSecondary)
-                textSize = 12.5f * palette.fontScale.coerceAtMost(1.08f)
                 gravity = Gravity.CENTER
-                setPadding(px(18), px(22), px(18), px(16))
-                if (hasHiddenFrames && onRestoreAll != null) {
-                    setOnClickListener { onRestoreAll() }
-                }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-            container.addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                setPadding(px(16), px(48), px(16), px(16))
+            }
+            root.addView(empty)
+            container.addView(root)
             return
         }
 
-        val dm = ctx.resources.displayMetrics
-        val colWidth = (dm.widthPixels - px(if (embeddedOnHome) 36 else 28)) / 2
-        val serviceBannerH = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !serviceOn) px(46) else 0
-        val cardTotalH = if (embeddedOnHome) {
-            val avail = (container.height - px(34) - serviceBannerH - px(12)).takeIf { container.height > 0 }
-                ?: (dm.heightPixels * 0.42f).toInt()
-            (avail / 2).coerceIn(px(150), px(228))
-        } else {
-            val availableH = (dm.heightPixels - px(175)).coerceAtLeast(px(360))
-            (availableH / 3).coerceIn(px(190), px(255))
-        }
-        val footerH = if (embeddedOnHome) px(34) else px(38)
-        val previewH = (cardTotalH - footerH).coerceAtLeast(px(116))
-
-        val barBg = when {
-            palette.isEInkMax -> palette.surface
-            palette.isDark -> Color.parseColor("#F4F5F7")
-            else -> palette.surface
-        }
-        val barFg = when {
-            palette.isEInkMax -> palette.textPrimary
-            palette.isDark -> Color.parseColor("#14171D")
-            else -> palette.textPrimary
-        }
-        val frameBg = if (palette.isEInkMax) palette.bg else if (palette.isDark) Color.parseColor("#16181E") else Color.parseColor("#E6E7EB")
+        val lastUsedMap = queryLastUsedTimes(ctx)
 
         val scroll = ScrollView(ctx).apply {
-            isFillViewport = true
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             isVerticalScrollBarEnabled = false
-        }
-        val col = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, px(6))
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
         }
 
-        val pairs = apps.chunked(2)
-        for (pair in pairs) {
+        val grid = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, px(2), 0, px(12))
+        }
+
+        val cols = 3
+        val gap = px(10)
+        val cardHeight = px(176)
+
+        val rows = apps.chunked(cols)
+        for (rowApps in rows) {
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = px(8) }
+                ).apply { bottomMargin = gap }
             }
-            for (i in 0..1) {
-                val app = pair.getOrNull(i)
+
+            for (c in 0 until cols) {
+                val app = rowApps.getOrNull(c)
                 if (app == null) {
-                    row.addView(View(ctx), LinearLayout.LayoutParams(0, cardTotalH, 1f).apply {
-                        if (i == 0) marginEnd = px(4) else marginStart = px(4)
-                    })
-                    continue
-                }
-                val shot = ActiveFrameStore.getBitmap(ctx, app.packageName)
-                val liveNotif = MediaNotificationListener.latestForPackage(app.packageName)
-
-                val card = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
-                    clipToOutline = true
-                    background = GradientDrawable().apply {
-                        cornerRadius = 10 * d
-                        setColor(frameBg)
-                        if (bordered || !palette.isDark) {
-                            setStroke(strokeW, palette.border)
+                    row.addView(View(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, cardHeight, 1f).apply {
+                            if (c < cols - 1) marginEnd = gap
                         }
-                    }
-                    setOnClickListener { onOpenApp(app) }
-                    setOnLongClickListener {
-                        AlertDialog.Builder(ctx)
-                            .setTitle(app.label)
-                            .setItems(arrayOf("Ouvrir", "Effacer la capture d'écran", "Retirer des Active Frames", "Infos de l'application")) { _, which ->
-                                when (which) {
-                                    0 -> onOpenApp(app)
-                                    1 -> {
-                                        ActiveFrameStore.remove(ctx, app.packageName)
-                                        renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
-                                    }
-                                    2 -> onCloseApp(app)
-                                    3 -> onOpenAppInfo(app)
-                                }
-                            }
-                            .setNegativeButton("Annuler", null)
-                            .show()
-                        true
-                    }
-                }
-
-                // Top preview area
-                val previewBox = FrameLayout(ctx).apply {
-                    setBackgroundColor(frameBg)
-                }
-                if (shot != null && !shot.isRecycled) {
-                    previewBox.addView(ImageView(ctx).apply {
-                        setImageBitmap(shot)
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        if (palette.isEInkMax) colorFilter = grayscaleFilter
-                    }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-                    val unread = MediaNotificationListener.unreadCountForPackage(ctx, app.packageName)
-                    if (unread > 0) {
-                        previewBox.addView(TextView(ctx).apply {
-                            text = if (unread > 9) "9+" else "$unread"
-                            typeface = palette.typefaceBold
-                            setTextColor(palette.accentText)
-                            textSize = 10f
-                            setPadding(px(6), px(2), px(6), px(2))
-                            background = GradientDrawable().apply {
-                                cornerRadius = 10 * d
-                                setColor(palette.accent)
-                            }
-                        }, FrameLayout.LayoutParams(
-                            FrameLayout.LayoutParams.WRAP_CONTENT,
-                            FrameLayout.LayoutParams.WRAP_CONTENT,
-                            Gravity.TOP or Gravity.END
-                        ).apply {
-                            topMargin = px(6)
-                            marginEnd = px(6)
-                        })
-                    }
+                    })
                 } else {
-                    val fb = LinearLayout(ctx).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        setPadding(px(10), px(8), px(10), px(6))
+                    val card = buildMeegoCard(
+                        ctx = ctx,
+                        app = app,
+                        palette = palette,
+                        cardHeight = cardHeight,
+                        lastUsedMs = lastUsedMap[app.packageName] ?: 0L,
+                        onOpen = {
+                            if (openMenuKey != null) {
+                                openMenuKey = null
+                                renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                            } else {
+                                onOpenApp(app)
+                            }
+                        },
+                        onClose = {
+                            if (app.uniqueKey() !in lockedKeys) {
+                                openMenuKey = null
+                                onCloseApp(app)
+                            }
+                        },
+                        onToggleMenu = {
+                            openMenuKey = if (openMenuKey == app.uniqueKey()) null else app.uniqueKey()
+                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                        },
+                        onToggleLock = {
+                            val k = app.uniqueKey()
+                            if (k in lockedKeys) lockedKeys.remove(k) else lockedKeys.add(k)
+                            openMenuKey = null
+                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                        },
+                        onToggleEditMode = {
+                            editCloseMode = !editCloseMode
+                            openMenuKey = null
+                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll)
+                        }
+                    )
+                    card.layoutParams = LinearLayout.LayoutParams(0, cardHeight, 1f).apply {
+                        if (c < cols - 1) marginEnd = gap
                     }
-                    fb.addView(ImageView(ctx).apply {
-                        setImageDrawable(app.icon?.constantState?.newDrawable()?.mutate() ?: app.icon)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        if (palette.isEInkMax) colorFilter = grayscaleFilter
-                    }, LinearLayout.LayoutParams(px(40), px(40)))
-                    if (liveNotif != null) {
-                        val txt = listOf(liveNotif.title, liveNotif.text).filter { it.isNotBlank() }.joinToString("\n")
-                        fb.addView(TextView(ctx).apply {
-                            text = txt
-                            typeface = palette.typeface
-                            setTextColor(palette.textSecondary)
-                            textSize = 10f
-                            maxLines = 3
-                            ellipsize = TextUtils.TruncateAt.END
-                            gravity = Gravity.CENTER_HORIZONTAL
-                            setPadding(0, px(5), 0, 0)
-                        })
-                    } else if (colWidth > 0) {
-                        fb.addView(TextView(ctx).apply {
-                            text = if (serviceOn) "En attente d’aperçu" else "Actif"
-                            typeface = palette.typeface
-                            setTextColor(palette.textMuted)
-                            textSize = 10f
-                            gravity = Gravity.CENTER
-                            setPadding(0, px(5), 0, 0)
-                        })
-                    }
-                    previewBox.addView(fb, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                    row.addView(card)
                 }
-                card.addView(previewBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, previewH))
-
-                card.addView(View(ctx).apply {
-                    setBackgroundColor((barFg and 0x00FFFFFF) or 0x22000000)
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
-
-                // Bottom title bar (icon + name + × close button)
-                val footer = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundColor(barBg)
-                    setPadding(px(7), 0, px(2), 0)
-                }
-                footer.addView(ImageView(ctx).apply {
-                    setImageDrawable(app.icon?.constantState?.newDrawable()?.mutate() ?: app.icon)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                }, LinearLayout.LayoutParams(px(20), px(20)).apply { marginEnd = px(6) })
-                footer.addView(TextView(ctx).apply {
-                    text = app.label
-                    typeface = palette.typefaceBold
-                    setTextColor(barFg)
-                    textSize = 12f * palette.fontScale.coerceAtMost(1.06f)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                footer.addView(TextView(ctx).apply {
-                    text = "✕"
-                    setTextColor((barFg and 0x00FFFFFF) or 0xAA000000.toInt())
-                    textSize = 13.5f
-                    gravity = Gravity.CENTER
-                    setOnClickListener { onCloseApp(app) }
-                }, LinearLayout.LayoutParams(px(30), footerH))
-                card.addView(footer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, footerH))
-
-                row.addView(card, LinearLayout.LayoutParams(0, cardTotalH, 1f).apply {
-                    if (i == 0) marginEnd = px(4) else marginStart = px(4)
-                })
             }
-            col.addView(row)
+            grid.addView(row)
         }
 
-        scroll.addView(col)
-        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        container.addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        scroll.addView(grid)
+        root.addView(scroll)
+        container.addView(root)
+    }
+
+    private fun buildMeegoCard(
+        ctx: Context,
+        app: AppItem,
+        palette: Palette,
+        cardHeight: Int,
+        lastUsedMs: Long,
+        onOpen: () -> Unit,
+        onClose: () -> Unit,
+        onToggleMenu: () -> Unit,
+        onToggleLock: () -> Unit,
+        onToggleEditMode: () -> Unit
+    ): FrameLayout {
+        val d = ctx.resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        val key = app.uniqueKey()
+        val isLocked = key in lockedKeys
+        val isMenuOpen = openMenuKey == key
+
+        val dom = BubblesView.extractDominantColor(app.icon, key, palette.accent)
+        val cardBg = if (palette.isEInkMax) {
+            palette.surface
+        } else {
+            // Rich MeeGo muted tone so white text always pops cleanly
+            ColorUtils.blendARGB(dom, Color.parseColor("#181A1F"), 0.40f)
+        }
+        val fgPrimary = if (palette.isEInkMax) palette.textPrimary else Color.WHITE
+        val fgSecondary = if (palette.isEInkMax) palette.textSecondary else ColorUtils.setAlphaComponent(Color.WHITE, 185)
+
+        val card = FrameLayout(ctx).apply {
+            background = GradientDrawable().apply {
+                setColor(cardBg)
+                cornerRadius = px(18).toFloat()
+                if (palette.isEInkMax) {
+                    setStroke(palette.strokeWidthPx.coerceAtLeast(1), palette.border)
+                }
+            }
+            clipToOutline = true
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onOpen() }
+            setOnLongClickListener {
+                onToggleEditMode()
+                true
+            }
+        }
+
+        // Main centered content: top "•••", icon, title, relative time
+        val content = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(px(8), px(8), px(8), px(12))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val dots = TextView(ctx).apply {
+            text = if (isLocked) "🔒" else "•••"
+            textSize = if (isLocked) 11f else 13f
+            setTextColor(fgSecondary)
+            gravity = Gravity.CENTER
+            setPadding(px(12), px(2), px(12), px(6))
+            setOnClickListener { onToggleMenu() }
+        }
+        content.addView(dots)
+
+        val iconBox = FrameLayout(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(px(50), px(50)).apply {
+                topMargin = px(4)
+                bottomMargin = px(10)
+            }
+        }
+        val iv = ImageView(ctx).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val dr = BubblesView.cloneDrawableSafely(app.icon, ctx)
+            setImageDrawable(dr)
+            if (palette.isEInkMax) colorFilter = grayscaleFilter
+        }
+        iconBox.addView(iv)
+        content.addView(iconBox)
+
+        val tvName = TextView(ctx).apply {
+            text = app.label
+            textSize = 13f
+            typeface = palette.typefaceBold
+            setTextColor(fgPrimary)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        content.addView(tvName)
+
+        val tvTime = TextView(ctx).apply {
+            text = formatRelativeTimeFr(lastUsedMs)
+            textSize = 10.5f
+            typeface = palette.typeface
+            setTextColor(fgSecondary)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = px(4) }
+        }
+        content.addView(tvTime)
+
+        card.addView(content)
+
+        // Edit/close mode: top-right "✕" button (identical to 12046.png)
+        if (editCloseMode && !isLocked) {
+            val btnX = TextView(ctx).apply {
+                text = "✕"
+                textSize = 14f
+                typeface = palette.typefaceBold
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(ColorUtils.setAlphaComponent(Color.BLACK, 110))
+                }
+                layoutParams = FrameLayout.LayoutParams(px(28), px(28), Gravity.TOP or Gravity.END).apply {
+                    topMargin = px(6)
+                    marginEnd = px(6)
+                }
+                setOnClickListener { onClose() }
+            }
+            card.addView(btnX)
+        }
+
+        // "•••" quick actions overlay: Lock + Hide/Close circles (identical to 12045.png)
+        if (isMenuOpen) {
+            val overlay = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            }
+            fun circleBtn(glyph: String, onClick: () -> Unit): TextView = TextView(ctx).apply {
+                text = glyph
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(ColorUtils.setAlphaComponent(Color.BLACK, 175))
+                }
+                layoutParams = LinearLayout.LayoutParams(px(38), px(38)).apply {
+                    marginStart = px(4)
+                    marginEnd = px(4)
+                }
+                setOnClickListener { onClick() }
+            }
+            overlay.addView(circleBtn(if (isLocked) "🔓" else "🔒", onToggleLock))
+            if (!isLocked) {
+                overlay.addView(circleBtn("✕", onClose))
+            }
+            card.addView(overlay)
+        }
+
+        return card
+    }
+
+    private fun queryLastUsedTimes(ctx: Context): Map<String, Long> {
+        return try {
+            val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return emptyMap()
+            val now = System.currentTimeMillis()
+            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 24 * 3600_000L, now)
+            stats.associate { it.packageName to it.lastTimeUsed }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun formatRelativeTimeFr(lastUsedMs: Long): String {
+        if (lastUsedMs <= 0L) return "Actif"
+        val diffMin = ((System.currentTimeMillis() - lastUsedMs) / 60_000L).coerceAtLeast(0L)
+        return when {
+            diffMin < 1L -> "À l'instant"
+            diffMin < 60L -> "${diffMin} min"
+            else -> "${diffMin / 60L} h"
+        }
     }
 }

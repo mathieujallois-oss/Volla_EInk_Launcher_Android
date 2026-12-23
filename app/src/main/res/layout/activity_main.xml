@@ -49,15 +49,23 @@
             android:layout_weight="1">
 
             <!-- ==================== PAGE 0: SPRINGBOARD (ACCUEIL) ==================== -->
-            <LinearLayout
+            <ScrollView
                 android:id="@+id/pageSpringboard"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:paddingHorizontal="14dp"
-                android:paddingTop="0dp"
-                android:paddingBottom="8dp"
+                android:fillViewport="true"
+                android:scrollbars="none"
+                android:overScrollMode="never"
                 android:visibility="visible">
+
+                <LinearLayout
+                    android:id="@+id/pageSpringboardContent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="14dp"
+                    android:paddingTop="0dp"
+                    android:paddingBottom="16dp">
 
                 <!-- Cutout-Aware Top Info Strip: Time + Battery (Left) | Camera Gap | Weather (Right) -->
                 <LinearLayout
@@ -726,7 +734,8 @@
                     android:orientation="horizontal"
                     android:paddingHorizontal="6dp"
                     android:paddingVertical="6dp" />
-            </LinearLayout>
+                </LinearLayout>
+            </ScrollView>
 
             <!-- ==================== PAGE 1: APPLICATIONS ==================== -->
             <LinearLayout
