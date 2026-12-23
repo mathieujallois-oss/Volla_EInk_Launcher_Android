@@ -645,7 +645,7 @@ object HubOverlay {
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(16), (topInset - px(2)).coerceAtLeast(0), px(12), hpx(5))
+            setPadding(px(14), (topInset + px(4)).coerceAtLeast(px(6)), px(14), hpx(6))
             setBackgroundColor(palette.bg)
         }
         val titleBtn = LinearLayout(ctx).apply {
@@ -672,18 +672,20 @@ object HubOverlay {
             setTextColor(if (activeTint) palette.accentText else palette.textPrimary)
             textSize = TypeScale.CONTROL * palette.fontScale
             gravity = Gravity.CENTER
-            setPadding(px(9), px(5), px(9), px(5))
+            minWidth = px(36)
+            minHeight = px(34)
+            setPadding(px(11), px(6), px(11), px(6))
             background = GradientDrawable().apply {
-                cornerRadius = 10 * d
+                cornerRadius = 16 * d
                 setColor(if (activeTint) palette.accent else palette.surface)
-                if (palette.isEInkMax) setStroke(strokeW, palette.border)
+                if ((!activeTint && !palette.flatUi) || palette.isEInkMax) setStroke(strokeW, palette.border)
             }
             setOnClickListener { onClick() }
         }
 
         // Top-right: Actualiser (↻) et Tout marquer comme lu (✓)
         topBar.addView(makeTopBtn("↻") { refresh() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            marginEnd = px(6)
+            marginEnd = px(8)
         })
         topBar.addView(makeTopBtn("✓") {
             if (filteredItems.isNotEmpty()) {
@@ -1345,10 +1347,7 @@ object HubOverlay {
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
         }
 
-        // Standard Hub Accounts (dynamic: only active notification categories + Centre + Météo)
-        addDrawerRow(ACCT_ALL, "✉", null, "Centre", "Tous les comptes", MediaNotificationListener.unreadCount(ctx, notifs), {
-            activeAccount = ACCT_ALL; closeDrawer(palette); refresh()
-        })
+        // Dynamic active categories & apps first so Centre naturally moves down as new apps arrive
         if (appAlertNotifs.isNotEmpty() || activeAccount == ACCT_NOTIFS) {
             val alertUnread = MediaNotificationListener.unreadCount(ctx, appAlertNotifs)
             addDrawerRow(ACCT_NOTIFS, "🔔", null, "Notifications", "Alertes des apps", alertUnread, {
@@ -1365,7 +1364,6 @@ object HubOverlay {
                 neutralCount = if (msgUnread == 0) msgNotifs.size else 0)
         }
 
-        // Dynamic rows ONLY for apps with active notifications
         for ((app, unread, total) in drawerAppAccounts) {
             val key = "$ACCT_APP_PREFIX${app.packageName}"
             addDrawerRow(key, null, app.icon, app.label, null, unread, {
@@ -1375,12 +1373,6 @@ object HubOverlay {
             }, onLongTap = { closeDrawer(palette); onOpenApp(app) },
                 neutralCount = if (unread == 0) total else 0)
         }
-
-        // Météo (always accessible) + Agenda & E-mail dynamically when active
-        val weatherSub = cachedWeather?.let { "${it.city} · ${it.tempC}°C" }
-        addDrawerRow(ACCT_WEATHER, "☁", null, "Météo", weatherSub, 0, {
-            activeAccount = ACCT_WEATHER; closeDrawer(palette); refresh()
-        }, onLongTap = { closeDrawer(palette); onOpenWeather() })
 
         if (upcomingEvents.isNotEmpty() || activeAccount == ACCT_AGENDA) {
             addDrawerRow(ACCT_AGENDA, "📅", null, "Agenda", if (upcomingEvents.isNotEmpty()) "${upcomingEvents.size} à venir" else "Aucun événement", upcomingEvents.size, {
@@ -1398,6 +1390,17 @@ object HubOverlay {
             }, onLongTap = { showEmailAppsPicker() },
                 neutralCount = if (emailUnread == 0) emailNotifs.size else 0)
         }
+
+        // Centre ("Tous les comptes") placed after active apps so it slides down dynamically
+        addDrawerRow(ACCT_ALL, "✉", null, "Centre", "Tous les comptes", MediaNotificationListener.unreadCount(ctx, notifs), {
+            activeAccount = ACCT_ALL; closeDrawer(palette); refresh()
+        })
+
+        // Météo always accessible
+        val weatherSub = cachedWeather?.let { "${it.city} · ${it.tempC}°C" }
+        addDrawerRow(ACCT_WEATHER, "☁", null, "Météo", weatherSub, 0, {
+            activeAccount = ACCT_WEATHER; closeDrawer(palette); refresh()
+        }, onLongTap = { closeDrawer(palette); onOpenWeather() })
 
         drawerScroll.addView(drawerList)
         drawerPanel.addView(drawerScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))

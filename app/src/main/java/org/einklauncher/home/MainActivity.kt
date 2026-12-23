@@ -3873,6 +3873,7 @@ class MainActivity : AppCompatActivity() {
         )
         rvApps.layoutManager = appsLinearLM
         rvApps.adapter = appListAdapter
+        rvApps.isVerticalScrollBarEnabled = false
 
         appGridPagerAdapter = AppGridPagerAdapter(
             palette = palette,
@@ -4278,6 +4279,7 @@ class MainActivity : AppCompatActivity() {
         collectionAdapter = CollectionAdapter(palette) {}
         rvCollections.layoutManager = LinearLayoutManager(this)
         rvCollections.adapter = collectionAdapter
+        rvCollections.isVerticalScrollBarEnabled = false
 
         subNotes.setOnClickListener {
             activeCollSub = COLL_NOTES
@@ -6170,6 +6172,7 @@ class MainActivity : AppCompatActivity() {
         }
         rvSports.layoutManager = LinearLayoutManager(this)
         rvSports.adapter = sportMatchAdapter
+        rvSports.isVerticalScrollBarEnabled = false
 
         btnRefreshSports.setOnClickListener {
             vibrateSoft()
