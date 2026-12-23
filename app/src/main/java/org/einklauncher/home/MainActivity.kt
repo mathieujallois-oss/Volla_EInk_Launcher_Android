@@ -1190,7 +1190,7 @@ class MainActivity : AppCompatActivity() {
                 bottomSwipeX = ev.rawX
                 bottomSwipeDragging = false
                 bottomSwipeStartMs = SystemClock.uptimeMillis()
-                bottomSwipeY = if (activeTab != TAB_ACTIVE_FRAMES && !palette.isEInkMax &&
+                bottomSwipeY = if (activeTab != TAB_ACTIVE_FRAMES &&
                     ev.rawY > rootContainer.height - dp(110) && !isAboveDockDot(ev.rawX)
                 ) ev.rawY else -1f
             }
@@ -1216,6 +1216,7 @@ class MainActivity : AppCompatActivity() {
                         cancel.recycle()
                     }
                     if (bottomSwipeDragging) {
+                        if (palette.isEInkMax) return true
                         // Réversible : redescendre le doigt ramène la fenêtre
                         // à sa taille, on reste sur la page en cours.
                         val progress = (up / (h * 0.38f)).coerceIn(0f, 1f)
@@ -1248,7 +1249,14 @@ class MainActivity : AppCompatActivity() {
                     val w = rootContainer.width.toFloat()
                     bottomSwipeDragging = false
                     bottomSwipeY = -1f
-                    if (commit) {
+                    if (commit && palette.isEInkMax) {
+                        vibrateSoft()
+                        pageActiveFrames.alpha = 1f
+                        pageActiveFrames.scaleX = 1f
+                        pageActiveFrames.scaleY = 1f
+                        pageActiveFrames.translationY = 0f
+                        showTab(TAB_ACTIVE_FRAMES, animate = false)
+                    } else if (commit) {
                         vibrateSoft()
                         // La fenêtre finit de se poser comme une carte,
                         // puis les vraies cartes prennent le relais.
@@ -1269,6 +1277,12 @@ class MainActivity : AppCompatActivity() {
                         pageActiveFrames.animate()
                             .translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
                             .setDuration(280L).setInterpolator(DecelerateInterpolator(1.6f)).start()
+                    } else if (palette.isEInkMax) {
+                        if (activeTab != TAB_ACTIVE_FRAMES) pageActiveFrames.visibility = View.GONE
+                        pageActiveFrames.alpha = 1f
+                        pageActiveFrames.scaleX = 1f
+                        pageActiveFrames.scaleY = 1f
+                        pageActiveFrames.translationY = 0f
                     } else {
                         // Redescendu ou relâché trop tôt : la fenêtre reprend
                         // sa place, on reste dessus.
@@ -1549,14 +1563,20 @@ class MainActivity : AppCompatActivity() {
         pulleyDragging = false
         pulleyStartY = -1f
         pulleySelected = -1
-        box?.animate()?.translationY(-dp(90).toFloat())?.alpha(0f)
-            ?.setDuration(200L)?.setInterpolator(DecelerateInterpolator(1.4f))
-            ?.withEndAction {
-                rootContainer.removeView(box)
-                if (pulleyOverlay === box) pulleyOverlay = null
-            }?.start()
-        page.animate().translationY(0f).setDuration(220L)
-            .setInterpolator(DecelerateInterpolator(1.4f)).start()
+        if (palette.isEInkMax) {
+            if (box != null) rootContainer.removeView(box)
+            if (pulleyOverlay === box) pulleyOverlay = null
+            page.translationY = 0f
+        } else {
+            box?.animate()?.translationY(-dp(90).toFloat())?.alpha(0f)
+                ?.setDuration(200L)?.setInterpolator(DecelerateInterpolator(1.4f))
+                ?.withEndAction {
+                    rootContainer.removeView(box)
+                    if (pulleyOverlay === box) pulleyOverlay = null
+                }?.start()
+            page.animate().translationY(0f).setDuration(220L)
+                .setInterpolator(DecelerateInterpolator(1.4f)).start()
+        }
         if (action != null) {
             vibrateSoft()
             mainHandler.postDelayed({ action() }, 120L)
@@ -1578,7 +1598,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handlePulleyTouch(ev: MotionEvent): Boolean {
-        if (palette.isEInkMax) return false
+        // Actif aussi en mode E-Ink : affichage net, sans animations.
         if (redDotScrim.visibility == View.VISIBLE || overlayAlphabetGrid.visibility == View.VISIBLE) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -1603,8 +1623,13 @@ class MainActivity : AppCompatActivity() {
                         clearHoldNavState(hideImmediately = true)
                         pulleyItems = pulleyItemsForCurrentPage()
                         val box = buildPulleyOverlay()
-                        box.translationY = -dp(60).toFloat()
-                        box.alpha = 0f
+                        if (palette.isEInkMax) {
+                            box.translationY = dp(6).toFloat()
+                            box.alpha = 1f
+                        } else {
+                            box.translationY = -dp(60).toFloat()
+                            box.alpha = 0f
+                        }
                         val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
                         dispatchPages(cancel)
                         cancel.recycle()
@@ -1612,10 +1637,11 @@ class MainActivity : AppCompatActivity() {
                     if (pulleyDragging) {
                         val box = pulleyOverlay ?: return true
                         val reveal = (down - dp(16)).coerceAtLeast(0f)
-                        box.translationY = (-dp(60) + reveal * 0.55f).coerceAtMost(dp(6).toFloat())
-                        box.alpha = (reveal / dp(60)).coerceIn(0f, 1f)
-                        val page = pageViewForTab(activeTab)
-                        page.translationY = reveal * 0.28f
+                        if (!palette.isEInkMax) {
+                            box.translationY = (-dp(60) + reveal * 0.55f).coerceAtMost(dp(6).toFloat())
+                            box.alpha = (reveal / dp(60)).coerceIn(0f, 1f)
+                            pageViewForTab(activeTab).translationY = reveal * 0.28f
+                        }
                         // Pas de sélection proportionnel à la taille de police.
                         val itemStep = dp((44 * palette.fontScale).toInt().coerceAtLeast(36)).toFloat()
                         val selected = if (reveal < dp(14)) -1
