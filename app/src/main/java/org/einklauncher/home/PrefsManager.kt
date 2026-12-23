@@ -349,7 +349,7 @@ object PrefsManager {
     fun dockItemLabel(key: String): String = when (key) {
         "home" -> "Accueil"
         "apps" -> "Applications"
-        "collections" -> "Actualités / Sport / Notes"
+        "collections" -> "Actualités / Sport"
         "books" -> "Livres & Jeux"
         "eink" -> "Mode E-Ink"
         "settings" -> "Paramètres"
@@ -449,6 +449,11 @@ object PrefsManager {
 
     fun getBubbleCustomColor(ctx: Context): Int = prefs(ctx).getInt(KEY_BUBBLE_CUSTOM_COLOR, 0)
     fun setBubbleCustomColor(ctx: Context, color: Int) = prefs(ctx).edit().putInt(KEY_BUBBLE_CUSTOM_COLOR, color).apply()
+
+    private const val KEY_SPORT_CATEGORY = "sport_selected_category"
+
+    fun getSportCategory(ctx: Context): String = prefs(ctx).getString(KEY_SPORT_CATEGORY, "foot") ?: "foot"
+    fun setSportCategory(ctx: Context, id: String) = prefs(ctx).edit().putString(KEY_SPORT_CATEGORY, id).apply()
 
     fun getSportLeague(ctx: Context): String = prefs(ctx).getString(KEY_SPORT_LEAGUE, "fra.1") ?: "fra.1"
     fun setSportLeague(ctx: Context, code: String) = prefs(ctx).edit().putString(KEY_SPORT_LEAGUE, code).apply()

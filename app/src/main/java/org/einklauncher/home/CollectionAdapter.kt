@@ -85,14 +85,14 @@ class CollectionAdapter(
                 h.title.typeface = palette.typefaceBold
                 h.title.setTextColor(palette.textPrimary)
                 h.title.letterSpacing = palette.letterSpacingExtra
-                h.title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * palette.fontScale)
+                h.title.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.TITLE * palette.fontScale)
 
                 if (!row.subtitle.isNullOrBlank()) {
                     h.sub.visibility = View.VISIBLE
                     h.sub.text = row.subtitle
                     h.sub.typeface = palette.typeface
                     h.sub.setTextColor(palette.textSecondary)
-                    h.sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * palette.fontScale)
+                    h.sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.META * palette.fontScale)
                 } else {
                     h.sub.visibility = View.GONE
                 }
@@ -114,6 +114,7 @@ class CollectionAdapter(
         tv.visibility = View.VISIBLE
         tv.text = label
         tv.typeface = palette.typefaceBold
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.CONTROL * palette.fontScale)
         tv.setTextColor(if (primary) palette.accentText else palette.textPrimary)
         tv.background = GradientDrawable().apply {
             cornerRadius = 8f * d

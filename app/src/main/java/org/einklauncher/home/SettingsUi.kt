@@ -36,7 +36,7 @@ object SettingsUi {
             R.id.btnSetMusicApp, R.id.btnSetActiveFramesPerm)),
         Category("📖", "Lecture et voix", "Livres, voix, actualités", listOf(R.id.btnSetEpubMode,
             R.id.btnSetEpubVolumeKeys, R.id.btnSetTtsEngine, R.id.btnOpenTtsSettings, R.id.btnSetRssFeeds)),
-        Category("⚙", "Système", "Autorisations, clavier, Hub", listOf(R.id.btnSetDefaultHome,
+        Category("⚙", "Système", "Autorisations, clavier, Wall", listOf(R.id.btnSetDefaultHome,
             R.id.btnOpenUsagePerm, R.id.btnOpenNotifPerm, R.id.btnSetKeyboard, R.id.btnOpenDisplaySettings,
             R.id.btnCopyAdbEInk, R.id.tvEInkSystemHint)))
 
@@ -77,7 +77,7 @@ object SettingsUi {
             column.removeAllViews()
             column.addView(TextView(ctx).apply {
                 text = "Paramètres"
-                textSize = 30f
+                textSize = TypeScale.PAGE_TITLE * palette.fontScale
                 tag = "title"
                 setPadding(px(4), px(8), 0, px(12))
             })
@@ -115,7 +115,7 @@ object SettingsUi {
         for (card in cards) {
             card.box.background = box(palette.surface, 20)
             card.head.text = text("${card.info.icon}   ${card.info.title}", card.info.hint)
-            card.head.textSize = 18f
+            card.head.textSize = TypeScale.TITLE * palette.fontScale
             card.head.setTextColor(palette.textPrimary)
             card.body.visibility = if (card.info.title == open) View.VISIBLE else View.GONE
             for (i in 0 until card.body.childCount) {
@@ -124,7 +124,7 @@ object SettingsUi {
                 val value = if (row.text.contains("\n")) row.text.toString().substringAfter("\n") else null
                 val cut = raw.indexOf(" : ")
                 row.text = if (cut > 0) text(raw.substring(0, cut), raw.substring(cut + 3)) else text(raw, value)
-                row.textSize = 15f
+                row.textSize = TypeScale.BODY * palette.fontScale
                 row.letterSpacing = 0f
                 row.setTextColor(palette.textPrimary)
                 row.background = box(palette.bg, 14)

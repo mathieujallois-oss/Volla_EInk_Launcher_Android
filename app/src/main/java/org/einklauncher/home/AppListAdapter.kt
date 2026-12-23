@@ -95,7 +95,7 @@ class AppListAdapter(
                 h.letter.text = row.letter
                 h.letter.typeface = palette.typefaceBold
                 h.letter.setTextColor(palette.accentText)
-                h.letter.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * palette.fontScale)
+                h.letter.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.TITLE * palette.fontScale)
                 h.letter.background = GradientDrawable().apply {
                     cornerRadius = 8f * h.itemView.resources.displayMetrics.density
                     setColor(palette.accent)
@@ -147,13 +147,14 @@ class AppListAdapter(
         h.name.typeface = if (!showIcons) palette.typefaceBold else palette.typeface
         h.name.setTextColor(palette.textPrimary)
         h.name.letterSpacing = palette.letterSpacingExtra
-        val baseSp = if (!showIcons) 18f else 16f
+        val baseSp = if (!showIcons) TypeScale.TITLE + 1.5f else TypeScale.TITLE
         h.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSp * palette.fontScale)
 
         if (badgeText.isNotEmpty()) {
             h.tag.visibility = View.VISIBLE
             h.tag.text = badgeText
             h.tag.typeface = palette.typefaceBold
+            h.tag.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.META * 0.9f * palette.fontScale)
             h.tag.setTextColor(palette.accent)
         } else {
             h.tag.visibility = View.GONE
@@ -184,11 +185,11 @@ class AppListAdapter(
             h.icon.visibility = View.VISIBLE
             h.icon.setImageDrawable(app.icon)
             h.icon.colorFilter = if (palette.isEInkMax) grayscaleFilter else null
-            h.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * palette.fontScale)
+            h.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.META * palette.fontScale)
             h.name.typeface = palette.typeface
         } else {
             h.icon.visibility = View.GONE
-            h.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * palette.fontScale)
+            h.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.BODY * palette.fontScale)
             h.name.typeface = palette.typefaceBold
         }
 
@@ -200,6 +201,7 @@ class AppListAdapter(
             h.badge.visibility = View.VISIBLE
             h.badge.text = badgeText
             h.badge.typeface = palette.typefaceBold
+            h.badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.META * 0.85f * palette.fontScale)
             h.badge.setTextColor(palette.accent)
         } else {
             h.badge.visibility = View.GONE

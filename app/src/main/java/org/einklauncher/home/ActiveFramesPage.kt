@@ -72,7 +72,7 @@ object ActiveFramesPage {
             if (editCloseMode && apps.isNotEmpty()) {
                 topBar.addView(TextView(ctx).apply {
                     text = "Tout fermer"
-                    textSize = 12f
+                    textSize = TypeScale.CONTROL * palette.fontScale
                     typeface = palette.typefaceBold
                     setTextColor(palette.textPrimary)
                     setPadding(px(12), px(6), px(12), px(6))
@@ -91,7 +91,7 @@ object ActiveFramesPage {
                 })
                 topBar.addView(TextView(ctx).apply {
                     text = "Terminer"
-                    textSize = 12f
+                    textSize = TypeScale.CONTROL * palette.fontScale
                     typeface = palette.typefaceBold
                     setTextColor(palette.accentText)
                     setPadding(px(12), px(6), px(12), px(6))
@@ -108,7 +108,7 @@ object ActiveFramesPage {
             } else if (hasHiddenFrames && onRestoreAll != null) {
                 topBar.addView(TextView(ctx).apply {
                     text = "Tout restaurer"
-                    textSize = 12f
+                    textSize = TypeScale.CONTROL * palette.fontScale
                     typeface = palette.typefaceBold
                     setTextColor(palette.accentText)
                     setPadding(px(12), px(6), px(12), px(6))
@@ -125,7 +125,7 @@ object ActiveFramesPage {
         if (apps.isEmpty()) {
             val empty = TextView(ctx).apply {
                 text = if (hasHiddenFrames) "Toutes les cartes sont fermées." else "Aucune application récente."
-                textSize = 13.5f
+                textSize = TypeScale.BODY * palette.fontScale
                 typeface = palette.typeface
                 setTextColor(palette.textSecondary)
                 gravity = Gravity.CENTER
@@ -313,7 +313,7 @@ object ActiveFramesPage {
 
         val tvName = TextView(ctx).apply {
             text = app.label
-            textSize = 13f
+            textSize = TypeScale.BODY * palette.fontScale
             typeface = palette.typefaceBold
             setTextColor(fgPrimary)
             gravity = Gravity.CENTER
@@ -328,7 +328,7 @@ object ActiveFramesPage {
 
         val tvTime = TextView(ctx).apply {
             text = formatRelativeTimeFr(lastUsedMs)
-            textSize = 10.5f
+            textSize = TypeScale.META * palette.fontScale
             typeface = palette.typeface
             setTextColor(fgSecondary)
             gravity = Gravity.CENTER
@@ -346,7 +346,7 @@ object ActiveFramesPage {
         if (editCloseMode && !isLocked) {
             val btnX = TextView(ctx).apply {
                 text = "✕"
-                textSize = 14f
+                textSize = TypeScale.CONTROL * palette.fontScale
                 typeface = palette.typefaceBold
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER

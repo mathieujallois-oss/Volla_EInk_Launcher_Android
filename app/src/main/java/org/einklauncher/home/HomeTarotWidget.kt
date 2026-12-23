@@ -2,8 +2,7 @@ package org.einklauncher.home
 
 import android.app.AlertDialog
 import android.content.Context
-import android.graphics.Color
-import android.graphics.Typeface
+import android.util.TypedValue
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.AttributeSet
@@ -66,8 +65,11 @@ class HomeTarotWidget @JvmOverloads constructor(
     )
 
     private val prefs by lazy { context.getSharedPreferences("home_tarot_readings", Context.MODE_PRIVATE) }
-    private val ink = Color.rgb(25, 25, 25)
-    private val muted = Color.rgb(115, 110, 98)
+    private var activePalette: Palette = EInkController.buildPalette(context)
+    private val panelViews = mutableListOf<LinearLayout>()
+    private val titleViews = mutableListOf<TextView>()
+    private val subtitleViews = mutableListOf<TextView>()
+    private val meaningViews = mutableListOf<TextView>()
     private lateinit var oneCards: LinearLayout
     private lateinit var threeCards: LinearLayout
     private lateinit var oneMeaning: TextView
@@ -82,6 +84,37 @@ class HomeTarotWidget @JvmOverloads constructor(
         buildPanel("3 CARTES", "Passé · Présent · Futur", 3).also { addView(it, panelParams(isLeft = false)) }
         restoreReading(1)
         restoreReading(3)
+        applyTheme(activePalette)
+    }
+
+    fun applyTheme(palette: Palette) {
+        activePalette = palette
+        val strokeW = if (palette.flatUi && !palette.isEInkMax) 0 else palette.strokeWidthPx.coerceAtLeast(dp(1))
+        for (p in panelViews) {
+            p.background = GradientDrawable().apply {
+                setColor(palette.surface)
+                cornerRadius = dp(10).toFloat()
+                if (strokeW > 0) setStroke(strokeW, palette.border)
+            }
+        }
+        for (tv in titleViews) {
+            tv.typeface = palette.typefaceBold
+            tv.setTextColor(palette.accent)
+            tv.letterSpacing = palette.letterSpacingExtra.coerceAtLeast(0.05f)
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.SECTION * palette.fontScale)
+        }
+        for (tv in subtitleViews) {
+            tv.typeface = palette.typeface
+            tv.setTextColor(palette.textSecondary)
+            tv.letterSpacing = palette.letterSpacingExtra
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.META * 0.85f * palette.fontScale)
+        }
+        for (tv in meaningViews) {
+            tv.typeface = palette.typeface
+            tv.setTextColor(palette.textPrimary)
+            tv.letterSpacing = palette.letterSpacingExtra
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.BODY * 0.82f * palette.fontScale)
+        }
     }
 
     private fun panelParams(isLeft: Boolean) = LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
@@ -94,28 +127,34 @@ class HomeTarotWidget @JvmOverloads constructor(
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(6), dp(8), dp(6), dp(8))
-            background = rounded(Color.rgb(232, 228, 214), dp(10), Color.rgb(125, 120, 108))
+            background = rounded(activePalette.surface, dp(10), activePalette.border)
             isClickable = true
             isFocusable = true
         }
-        panel.addView(TextView(context).apply {
+        val tvTitle = TextView(context).apply {
             text = title
-            textSize = 11f
+            textSize = TypeScale.SECTION * activePalette.fontScale
             letterSpacing = 0.06f
-            setTextColor(ink)
-            typeface = Typeface.create("serif", Typeface.BOLD)
+            setTextColor(activePalette.accent)
+            typeface = activePalette.typefaceBold
             gravity = Gravity.CENTER
             maxLines = 1
-        })
-        panel.addView(TextView(context).apply {
+        }
+        val tvSub = TextView(context).apply {
             text = subtitle
-            textSize = 9.5f
-            setTextColor(muted)
+            textSize = TypeScale.META * 0.85f * activePalette.fontScale
+            setTextColor(activePalette.textSecondary)
+            typeface = activePalette.typeface
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, dp(2), 0, dp(6))
-        })
+        }
+        panelViews.add(panel)
+        titleViews.add(tvTitle)
+        subtitleViews.add(tvSub)
+        panel.addView(tvTitle)
+        panel.addView(tvSub)
 
         // Fixed identical card-row height in both panels so 1-card and 3-card zones always match
         val cards = LinearLayout(context).apply {
@@ -140,14 +179,16 @@ class HomeTarotWidget @JvmOverloads constructor(
 
         val meaning = TextView(context).apply {
             text = "Toucher pour tirer"
-            textSize = 10f
-            setTextColor(ink)
+            textSize = TypeScale.BODY * 0.82f * activePalette.fontScale
+            typeface = activePalette.typeface
+            setTextColor(activePalette.textPrimary)
             gravity = Gravity.CENTER
             setPadding(dp(2), dp(6), dp(2), 0)
             minLines = 3
             maxLines = 3
             ellipsize = TextUtils.TruncateAt.END
         }
+        meaningViews.add(meaning)
         panel.addView(meaning, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         if (count == 1) {

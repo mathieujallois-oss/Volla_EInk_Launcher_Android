@@ -446,7 +446,7 @@ object HubOverlay {
         val cachedWeather = PrefsManager.loadCachedWeather(ctx)
 
         val currentTitle = when {
-            activeAccount == ACCT_ALL -> "Hub"
+            activeAccount == ACCT_ALL -> "Wall"
             activeAccount == ACCT_NOTIFS -> "Notifications"
             activeAccount == ACCT_MESSAGES -> "Messages"
             activeAccount == ACCT_EMAIL -> "E-mail"
@@ -458,7 +458,7 @@ object HubOverlay {
                     ?: notifs.firstOrNull { it.packageName == pkg }?.appLabel
                     ?: pkg.substringAfterLast('.')
             }
-            else -> "Hub"
+            else -> "Wall"
         }
 
         val currentFeedItems = when {
@@ -655,17 +655,12 @@ object HubOverlay {
         }
         titleBtn.addView(TextView(ctx).apply {
             text = currentTitle
-            typeface = palette.typeface
+            typeface = palette.typefaceBold
             setTextColor(palette.textPrimary)
-            textSize = 30f * palette.fontScale.coerceAtMost(1.15f)
+            letterSpacing = palette.letterSpacingExtra
+            textSize = TypeScale.PAGE_TITLE * palette.fontScale
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-        })
-        titleBtn.addView(TextView(ctx).apply {
-            text = "  ⌄"
-            typeface = palette.typefaceBold
-            setTextColor(palette.textSecondary)
-            textSize = 18f
         })
         topBar.addView(titleBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -675,7 +670,7 @@ object HubOverlay {
             text = glyph
             typeface = palette.typefaceBold
             setTextColor(if (activeTint) palette.accentText else palette.textPrimary)
-            textSize = 14.5f
+            textSize = TypeScale.CONTROL * palette.fontScale
             gravity = Gravity.CENTER
             setPadding(px(9), px(5), px(9), px(5))
             background = GradientDrawable().apply {
@@ -707,14 +702,14 @@ object HubOverlay {
                 setPadding(px(12), px(4), px(8), px(4))
             }
             val et = EditText(ctx).apply {
-                hint = "Rechercher dans le Hub…"
+                hint = "Rechercher dans le Wall…"
                 setText(searchQuery)
                 setSelection(text.length)
                 setTextColor(palette.textPrimary)
                 setHintTextColor(palette.textMuted)
                 setSingleLine(true)
                 background = null
-                textSize = 14f
+                textSize = TypeScale.BODY * palette.fontScale
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -952,7 +947,7 @@ object HubOverlay {
                                 text = dayLbl
                                 typeface = palette.typeface
                                 setTextColor(palette.textSecondary)
-                                textSize = 15f * palette.fontScale.coerceAtMost(1.1f)
+                                textSize = TypeScale.TITLE * palette.fontScale
                                 setPadding(px(20), hpx(14), px(16), hpx(8))
                             })
                             dayCard = LinearLayout(ctx).apply {
@@ -1051,7 +1046,7 @@ object HubOverlay {
                             text = displayTitle
                             typeface = if (unread) palette.typefaceBold else palette.typeface
                             setTextColor(palette.textPrimary)
-                            textSize = 17f * palette.fontScale.coerceAtMost(1.1f)
+                            textSize = TypeScale.TITLE * palette.fontScale
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                         })
@@ -1062,7 +1057,7 @@ object HubOverlay {
                                 } else displayBody
                                 typeface = palette.typeface
                                 setTextColor(if (unread) palette.textPrimary else palette.textSecondary)
-                                textSize = 12.8f * hubScale
+                                textSize = TypeScale.BODY * palette.fontScale
                                 maxLines = if (isExpanded) 16 else 4
                                 ellipsize = TextUtils.TruncateAt.END
                                 setPadding(0, hpx(2), 0, 0)
@@ -1073,7 +1068,7 @@ object HubOverlay {
                                 text = if (isExpanded) "▴ Réduire" else "▾ Développer"
                                 typeface = palette.typefaceBold
                                 setTextColor(palette.textSecondary)
-                                textSize = 12f
+                                textSize = TypeScale.META * palette.fontScale
                                 setPadding(0, px(6), px(12), px(2))
                                 setOnClickListener {
                                     if (isExpanded) expandedKeys.remove(n.key) else expandedKeys.add(n.key)
@@ -1093,7 +1088,7 @@ object HubOverlay {
                             text = formatShortTime(n.postTime)
                             typeface = palette.typeface
                             setTextColor(if (unread) palette.accent else palette.textMuted)
-                            textSize = 13f
+                            textSize = TypeScale.META * palette.fontScale
                             setSingleLine(true)
                         })
                         if (group.size > 1) {
@@ -1101,7 +1096,7 @@ object HubOverlay {
                                 text = group.size.toString()
                                 typeface = palette.typefaceBold
                                 setTextColor(palette.accent)
-                                textSize = 13f
+                                textSize = TypeScale.META * palette.fontScale
                                 setPadding(px(9), px(2), px(9), px(2))
                                 background = GradientDrawable().apply { cornerRadius = 8 * d; setColor(palette.bg) }
                             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -1140,7 +1135,7 @@ object HubOverlay {
                     gravity = Gravity.CENTER
                     maxLines = 1
                     setTextColor(if (isCircleAccent) palette.accentText else palette.textPrimary)
-                    textSize = if (isCircleAccent || lbl == null) 22f else 13f
+                    textSize = (if (isCircleAccent || lbl == null) TypeScale.GLYPH + 2f else TypeScale.CONTROL) * palette.fontScale
                     background = GradientDrawable().apply {
                         cornerRadius = if (isCircleAccent) 30 * d else 14 * d
                         setColor(if (isCircleAccent) palette.accent else palette.surface)
@@ -1190,7 +1185,7 @@ object HubOverlay {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setTextColor(if (totalUnread > 0) palette.accent else palette.textSecondary)
-                textSize = 15f
+                textSize = TypeScale.TITLE * palette.fontScale
                 background = GradientDrawable().apply {
                     cornerRadius = 14 * d
                     setColor(palette.surface)
@@ -1299,7 +1294,7 @@ object HubOverlay {
                         text = "$badgeValue"
                         typeface = palette.typefaceBold
                         setTextColor(if (isUnreadBadge) palette.accentText else palette.textSecondary)
-                        textSize = 10.5f * palette.fontScale
+                        textSize = TypeScale.META * 0.9f * palette.fontScale
                         gravity = Gravity.CENTER
                         minWidth = px(20)
                         setPadding(px(5), px(1), px(5), px(1))
@@ -1322,7 +1317,7 @@ object HubOverlay {
                 text = title
                 typeface = palette.typefaceBold
                 setTextColor(fg)
-                textSize = 16.5f * palette.fontScale.coerceAtMost(1.08f)
+                textSize = TypeScale.TITLE * palette.fontScale
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             })
@@ -1331,7 +1326,7 @@ object HubOverlay {
                     text = subtitle
                     typeface = palette.typeface
                     setTextColor(subFg)
-                    textSize = 12f
+                    textSize = TypeScale.META * palette.fontScale
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 })
@@ -1427,7 +1422,7 @@ object HubOverlay {
                 text = "Paramètres"
                 typeface = palette.typefaceBold
                 setTextColor(palette.textPrimary)
-                textSize = 16f
+                textSize = TypeScale.TITLE * palette.fontScale
             })
         })
 

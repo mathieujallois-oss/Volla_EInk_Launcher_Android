@@ -542,8 +542,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvSportsUpdated: TextView
     private lateinit var tvSportsEmpty: TextView
     private lateinit var rvSports: RecyclerView
+    private lateinit var btnSportsDrawer: TextView
     private lateinit var llSportLeagues: LinearLayout
     private lateinit var btnRefreshSports: TextView
+    private lateinit var sportsDrawerScrim: View
+    private lateinit var sportsDrawerPanel: LinearLayout
+    private lateinit var tvSportsDrawerTitle: TextView
+    private lateinit var sportsDrawerList: LinearLayout
+    private var sportsDrawerOpen = false
     private lateinit var tvSetReadingHeader: TextView
     private lateinit var btnSetEpubMode: TextView
     private lateinit var btnSetEpubVolumeKeys: TextView
@@ -576,6 +582,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ivDockHome: ImageView
     private lateinit var btnDockSearch: FrameLayout
     private lateinit var tvDockSearch: TextView
+    private lateinit var btnDockEInk: FrameLayout
+    private lateinit var tvDockEInk: TextView
+    private var homeTarotWidget: HomeTarotWidget? = null
     private lateinit var universalSearchBox: LinearLayout
     private var universalSearchOpen = false
     private lateinit var etUniversalSearch: EditText
@@ -1287,6 +1296,21 @@ class MainActivity : AppCompatActivity() {
             ivDockHome.setColorFilter(if (activeTab == TAB_SPRINGBOARD) palette.accent else palette.textPrimary)
             tvDockSearch.setTextColor(palette.textPrimary)
             tvDockSearch.typeface = palette.typefaceBold
+            if (::btnDockEInk.isInitialized && ::tvDockEInk.isInitialized) {
+                val mode = PrefsManager.getEInkMode(this)
+                val label = when (mode) {
+                    PrefsManager.EINK_WHITE -> "E-Ink blanc"
+                    PrefsManager.EINK_BLACK -> "E-Ink noir"
+                    else -> "E-Ink désactivé"
+                }
+                val isActive = mode != PrefsManager.EINK_OFF
+                tvDockEInk.text = label
+                styleBox(btnDockEInk, if (isActive) palette.accent else palette.surface, !isActive && !palette.flatUi, 18f)
+                tvDockEInk.setTextColor(if (isActive) palette.accentText else palette.textPrimary)
+                tvDockEInk.typeface = palette.typefaceBold
+                tvDockEInk.letterSpacing = palette.letterSpacingExtra
+                tvDockEInk.setTextSize(TypedValue.COMPLEX_UNIT_SP, (TypeScale.META * palette.fontScale).coerceIn(10f, 14f))
+            }
         }
     }
 
@@ -1330,9 +1354,13 @@ class MainActivity : AppCompatActivity() {
         styleBox(tvHomeSportItem1, palette.surface, !palette.flatUi, 12f)
         tvHomeSportItem1.setTextColor(palette.textPrimary)
         if (s1 != null) {
-            val hasScore = s1.homeScore.isNotBlank() && s1.homeScore != "-" && s1.awayScore.isNotBlank() && s1.awayScore != "-"
-            val scoreStr = if (hasScore) "${s1.homeScore} - ${s1.awayScore}" else "vs"
-            tvHomeSportItem1.text = "${s1.homeTeam} $scoreStr ${s1.awayTeam} · ${s1.leagueName}"
+            if (s1.state == "news") {
+                tvHomeSportItem1.text = "• ${s1.homeTeam} · ${s1.leagueName}"
+            } else {
+                val hasScore = s1.homeScore.isNotBlank() && s1.homeScore != "-" && s1.awayScore.isNotBlank() && s1.awayScore != "-"
+                val scoreStr = if (hasScore) "${s1.homeScore} - ${s1.awayScore}" else "vs"
+                tvHomeSportItem1.text = "${s1.homeTeam} $scoreStr ${s1.awayTeam} · ${s1.leagueName}"
+            }
         } else {
             tvHomeSportItem1.text = "Chargement des résultats sportifs..."
         }
@@ -1387,7 +1415,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyGlobalFontScaleRecursive(view: View, scale: Float) {
-        if (view is TextView && view.id != R.id.tvFontSliderLabel && view.id != R.id.btnCloseFontSlider && view.id != R.id.tvHubSpacingLabel) {
+        if (view is TextView && view.id != R.id.tvFontSliderLabel && view.id != R.id.btnCloseFontSlider && view.id != R.id.tvHubSpacingLabel && view.id != R.id.tvDockEInk) {
             val baseSp = (view.getTag(R.id.seekGlobalFont) as? Float) ?: run {
                 val sp = view.textSize / resources.displayMetrics.scaledDensity
                 view.setTag(R.id.seekGlobalFont, sp)
@@ -1800,7 +1828,7 @@ class MainActivity : AppCompatActivity() {
             when (key) {
                 "home" -> cycle.add(TAB_SPRINGBOARD to "Accueil")
                 "apps" -> cycle.add(TAB_APPS to "Applications")
-                "collections" -> cycle.add(TAB_COLLECTIONS to "Actualités · Sport · Notes")
+                "collections" -> cycle.add(TAB_COLLECTIONS to "Actualités · Sport")
                 "books" -> cycle.add(TAB_BOOKS to "Livres · Jeux")
             }
         }
@@ -1935,23 +1963,24 @@ class MainActivity : AppCompatActivity() {
         val uniformTop = if (immersive) dp(2) else 0
         mainForegroundColumn.setPadding(0, uniformTop, 0, if (immersive) lastImeBottomPx else 0)
 
-        pageSpringboard.setPadding(dp(14), 0, dp(14), dp(8))
-        pageApps.setPadding(dp(14), 0, dp(6), dp(8))
-        pageCollections.setPadding(dp(14), 0, dp(6), dp(8))
-        pageSettings.setPadding(dp(16), 0, dp(16), dp(34))
-        pageContacts.setPadding(dp(14), 0, dp(14), dp(8))
+        pageSpringboard.setPadding(dp(4), 0, dp(4), dp(8))
+        pageApps.setPadding(dp(4), 0, dp(4), dp(8))
+        pageCollections.setPadding(dp(4), 0, dp(4), dp(8))
+        pageSettings.setPadding(dp(6), 0, dp(6), dp(34))
+        pageContacts.setPadding(dp(4), 0, dp(4), dp(8))
         if (::bookLibraryContainer.isInitialized) {
-            bookLibraryContainer.setPadding(dp(14), 0, dp(14), dp(8))
+            bookLibraryContainer.setPadding(dp(4), 0, dp(4), dp(8))
         }
         val bandHeight = if (immersive) maxOf(lastCutoutTopPx, dp(36)) else 0
         val screenWidth = resources.displayMetrics.widthPixels
-        val room = (screenWidth - lastCutoutCenterWidthPx) / 2f - dp(24)
-        for ((page, title) in listOf(pageApps to "Applications", pageCollections to "Actualités",
+        val room = (screenWidth - lastCutoutCenterWidthPx) / 2f - dp(16)
+        val collTitle = if (activeCollSub == COLL_SPORTS) "Sport" else "Actualités"
+        for ((page, title) in listOf(pageApps to "Applications", pageCollections to collTitle,
                 pageBooks to "Loisirs", pageSettings to "Paramètres", pageContacts to "Contacts")) {
             val show = immersive && !(page === pageBooks && inReader)
             page.setPadding(page.paddingLeft, if (show) bandHeight else 0, page.paddingRight, page.paddingBottom)
             page.foreground = if (show) CameraBand(title, palette.textPrimary, bandHeight, room,
-                resources.displayMetrics.density) else null
+                resources.displayMetrics.density, palette.typefaceBold, palette.fontScale) else null
         }
         // la première ligne de l'accueil et du lecteur occupe la bande : la suite passe sous la caméra
         homeCutoutTopBar.minimumHeight = bandHeight
@@ -1965,9 +1994,9 @@ class MainActivity : AppCompatActivity() {
             width = spacerW
         }
         homeCutoutTopBar.setPadding(
-            dp(2) + (if (immersive) lastCutoutLeftInsetPx else 0),
+            dp(10) + (if (immersive) lastCutoutLeftInsetPx else 0),
             0,
-            dp(4) + (if (immersive) lastCutoutRightInsetPx else 0),
+            dp(10) + (if (immersive) lastCutoutRightInsetPx else 0),
             dp(2)
         )
 
@@ -2462,8 +2491,13 @@ class MainActivity : AppCompatActivity() {
         tvSportsUpdated = findViewById(R.id.tvSportsUpdated)
         tvSportsEmpty = findViewById(R.id.tvSportsEmpty)
         rvSports = findViewById(R.id.rvSports)
+        btnSportsDrawer = findViewById(R.id.btnSportsDrawer)
         llSportLeagues = findViewById(R.id.llSportLeagues)
         btnRefreshSports = findViewById(R.id.btnRefreshSports)
+        sportsDrawerScrim = findViewById(R.id.sportsDrawerScrim)
+        sportsDrawerPanel = findViewById(R.id.sportsDrawerPanel)
+        tvSportsDrawerTitle = findViewById(R.id.tvSportsDrawerTitle)
+        sportsDrawerList = findViewById(R.id.sportsDrawerList)
         tvSetReadingHeader = findViewById(R.id.tvSetReadingHeader)
         btnSetEpubMode = findViewById(R.id.btnSetEpubMode)
         btnSetEpubVolumeKeys = findViewById(R.id.btnSetEpubVolumeKeys)
@@ -2495,7 +2529,20 @@ class MainActivity : AppCompatActivity() {
         ivDockHome = findViewById(R.id.ivDockHome)
         btnDockSearch = findViewById(R.id.btnDockSearch)
         tvDockSearch = findViewById(R.id.tvDockSearch)
+        btnDockEInk = findViewById(R.id.btnDockEInk)
+        tvDockEInk = findViewById(R.id.tvDockEInk)
+        homeTarotWidget = findViewById(R.id.homeTarotWidget)
         universalSearchBox = findViewById(R.id.universalSearchBox)
+
+        btnDockEInk.setOnClickListener {
+            vibrateSoft()
+            cycleEInkMode()
+        }
+        btnDockEInk.setOnLongClickListener {
+            vibrateSoft()
+            showEInkModePicker()
+            true
+        }
 
         btnDockHome.setOnClickListener {
             vibrateSoft()
@@ -3071,6 +3118,7 @@ class MainActivity : AppCompatActivity() {
                     overlayAlphabetGrid.visibility == View.VISIBLE -> overlayAlphabetGrid.visibility = View.GONE
                     activeTab == TAB_BOOKS && gbPlayerContainer.visibility == View.VISIBLE -> closeGbPlayer()
                     activeTab == TAB_BOOKS && bookReaderContainer.visibility == View.VISIBLE -> closeBookReader()
+                    activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS && sportsDrawerOpen -> closeSportsDrawer()
                     activeTab == TAB_HUB && HubOverlay.isDrawerOpen() -> HubOverlay.closeDrawer(palette)
                     activeTab == TAB_HUB -> showTab(previousTabBeforeHub)
                     activeTab == TAB_CONTACTS -> showTab(previousTabBeforeContacts)
@@ -4233,16 +4281,19 @@ class MainActivity : AppCompatActivity() {
 
         subNotes.setOnClickListener {
             activeCollSub = COLL_NOTES
+            applyCutoutAwareLayout()
             renderCollections()
         }
         subNews.setOnClickListener {
             activeCollSub = COLL_NEWS
+            applyCutoutAwareLayout()
             renderCollections()
             if (rssArticles.isEmpty()) refreshRssFeeds()
         }
         subSport.setOnClickListener {
             vibrateSoft()
             activeCollSub = COLL_SPORTS
+            applyCutoutAwareLayout()
             renderCollections()
             if (sportMatches.isEmpty() || System.currentTimeMillis() - lastSportsFetchMs > 90_000L) {
                 refreshSportsAsync(notifyUser = false)
@@ -4857,6 +4908,8 @@ class MainActivity : AppCompatActivity() {
         updateReaderChromeVisibility()
         applyCutoutAwareLayout()
         renderBooksTab()
+        homeTarotWidget?.applyTheme(palette)
+        updateDockCenterMode()
         if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
     }
 
@@ -6122,18 +6175,106 @@ class MainActivity : AppCompatActivity() {
             vibrateSoft()
             refreshSportsAsync(notifyUser = true)
         }
+        btnSportsDrawer.setOnClickListener {
+            vibrateSoft()
+            toggleSportsDrawer()
+        }
+        tvSportsHeader.setOnClickListener {
+            vibrateSoft()
+            toggleSportsDrawer()
+        }
+        sportsDrawerScrim.setOnClickListener { closeSportsDrawer() }
         renderSportLeagueChips()
+    }
+
+    private fun toggleSportsDrawer() {
+        if (sportsDrawerOpen) closeSportsDrawer() else openSportsDrawer()
+    }
+
+    private fun openSportsDrawer() {
+        sportsDrawerOpen = true
+        renderSportsDrawer()
+        sportsDrawerScrim.visibility = View.VISIBLE
+        sportsDrawerPanel.visibility = View.VISIBLE
+    }
+
+    private fun closeSportsDrawer() {
+        sportsDrawerOpen = false
+        if (::sportsDrawerScrim.isInitialized) sportsDrawerScrim.visibility = View.GONE
+        if (::sportsDrawerPanel.isInitialized) sportsDrawerPanel.visibility = View.GONE
+    }
+
+    private fun renderSportsDrawer() {
+        if (!::sportsDrawerList.isInitialized) return
+        val selectedCat = PrefsManager.getSportCategory(this)
+        styleBox(sportsDrawerPanel, if (palette.isEInkMax) palette.bg else palette.surface, true, 0f)
+        tvSportsDrawerTitle.text = "Disciplines"
+        styleText(tvSportsDrawerTitle, TypeScale.TITLE, true, palette.textPrimary)
+        sportsDrawerList.removeAllViews()
+        val dividerCol = ColorUtils.setAlphaComponent(palette.border, 95)
+
+        for (cat in SportsRepository.CATEGORIES) {
+            val active = cat.id == selectedCat
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                setBackgroundColor(Color.TRANSPARENT)
+                setOnClickListener {
+                    vibrateSoft()
+                    closeSportsDrawer()
+                    if (cat.id != PrefsManager.getSportCategory(this@MainActivity)) {
+                        PrefsManager.setSportCategory(this@MainActivity, cat.id)
+                        PrefsManager.setSportLeague(this@MainActivity, SportsRepository.defaultLeagueFor(cat.id))
+                        sportMatches = emptyList()
+                        homeSportOffset = 0
+                    }
+                    renderSportsTab()
+                    refreshSportsAsync(notifyUser = false)
+                }
+            }
+            val tvGlyph = TextView(this).apply {
+                text = cat.glyph
+                textSize = TypeScale.GLYPH * palette.fontScale.coerceAtMost(1.15f)
+                gravity = Gravity.CENTER
+            }
+            val tvLabel = TextView(this).apply {
+                text = cat.label
+                typeface = if (active) palette.typefaceBold else palette.typeface
+                setTextColor(if (active) palette.accent else palette.textPrimary)
+                letterSpacing = palette.letterSpacingExtra
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.TITLE * palette.fontScale)
+            }
+            val dot = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (active) palette.accent else Color.TRANSPARENT)
+                }
+            }
+            row.addView(tvGlyph, LinearLayout.LayoutParams(dp(30), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })
+            row.addView(tvLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginStart = dp(8) })
+            sportsDrawerList.addView(row)
+            sportsDrawerList.addView(View(this).apply { setBackgroundColor(dividerCol) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
+        }
     }
 
     private fun renderSportLeagueChips() {
         llSportLeagues.removeAllViews()
-        val selectedCode = PrefsManager.getSportLeague(this)
-        for (lg in SportsRepository.LEAGUES) {
+        val cat = SportsRepository.categoryOf(PrefsManager.getSportCategory(this))
+        val selectedCode = PrefsManager.getSportLeague(this).let { code ->
+            if (cat.leagues.any { it.code == code }) code else cat.leagues.first().code
+        }
+        styleBox(btnSportsDrawer, palette.surface, !palette.flatUi, 10f)
+        styleText(btnSportsDrawer, TypeScale.GLYPH, true, palette.textPrimary)
+        for (lg in cat.leagues) {
             val active = lg.code == selectedCode
             val chip = TextView(this).apply {
                 text = lg.label
                 typeface = if (active) palette.typefaceBold else palette.typeface
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * palette.fontScale.coerceAtMost(1.15f))
+                letterSpacing = palette.letterSpacingExtra
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.META * palette.fontScale)
                 setTextColor(if (active) palette.accentText else palette.textPrimary)
                 setPadding(dp(10), dp(6), dp(10), dp(6))
                 layoutParams = LinearLayout.LayoutParams(
@@ -6144,7 +6285,9 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     vibrateSoft()
                     PrefsManager.setSportLeague(this@MainActivity, lg.code)
-                    renderSportLeagueChips()
+                    sportMatches = emptyList()
+                    homeSportOffset = 0
+                    renderSportsTab()
                     refreshSportsAsync(notifyUser = false)
                 }
             }
@@ -6153,17 +6296,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderSportsTab() {
-        val code = PrefsManager.getSportLeague(this)
-        val lgName = SportsRepository.LEAGUES.firstOrNull { it.code == code }?.label ?: "Football"
-        tvSportsHeader.text = "SCORES FOOT — ${lgName.uppercase(Locale.FRANCE)}"
+        val cat = SportsRepository.categoryOf(PrefsManager.getSportCategory(this))
+        val code = PrefsManager.getSportLeague(this).let { c ->
+            if (cat.leagues.any { it.code == c }) c else cat.leagues.first().code
+        }
+        val lgName = cat.leagues.firstOrNull { it.code == code }?.label ?: cat.label
+        val header = if (lgName.equals(cat.label, true)) {
+            cat.label.uppercase(Locale.FRANCE)
+        } else {
+            "${cat.label.uppercase(Locale.FRANCE)} — ${lgName.uppercase(Locale.FRANCE)}"
+        }
+        tvSportsHeader.text = "$header  ≡"
         renderSportLeagueChips()
+        if (sportsDrawerOpen) renderSportsDrawer()
 
         if (sportsLoading && sportMatches.isEmpty()) {
-            tvSportsEmpty.text = "Chargement des scores $lgName…"
+            tvSportsEmpty.text = "Chargement ${cat.label}…"
             tvSportsEmpty.visibility = View.VISIBLE
             rvSports.visibility = View.GONE
         } else if (sportMatches.isEmpty()) {
-            tvSportsEmpty.text = "Aucun match prévu ou en cours pour $lgName aujourd'hui.\nChangez de compétition ci-dessous ou appuyez sur ↻."
+            tvSportsEmpty.text = "Aucun résultat ou article disponible pour ${cat.label} ($lgName).\nTouchez ≡ pour changer de sport ou appuyez sur ↻."
             tvSportsEmpty.visibility = View.VISIBLE
             rvSports.visibility = View.GONE
         } else {
@@ -6177,19 +6329,24 @@ class MainActivity : AppCompatActivity() {
         if (sportsLoading) return
         sportsLoading = true
         if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
-        val league = PrefsManager.getSportLeague(this)
+        val catId = PrefsManager.getSportCategory(this)
+        val cat = SportsRepository.categoryOf(catId)
+        val league = PrefsManager.getSportLeague(this).let { c ->
+            if (cat.leagues.any { it.code == c }) c else cat.leagues.first().code
+        }
         ioExecutor.execute {
-            val fetched = SportsRepository.fetchMatches(league)
+            val fetched = SportsRepository.fetchSport(catId, league)
             val timeStr = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
             mainHandler.post {
                 sportsLoading = false
                 lastSportsFetchMs = System.currentTimeMillis()
                 sportMatches = fetched
-                    renderHomeNewsAndSport()
+                homeSportOffset = 0
+                renderHomeNewsAndSport()
                 tvSportsUpdated.text = "MàJ $timeStr"
                 if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
                 if (notifyUser) {
-                    Toast.makeText(this, "${fetched.size} match(s) chargé(s)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "${fetched.size} élément(s) ${cat.label} chargé(s)", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -6200,7 +6357,7 @@ class MainActivity : AppCompatActivity() {
     private fun openRedDotMenu() {
         // Pure text only — no icons or symbols, v2 hold-drag-release style
         val items = mutableListOf<QuickMenuAction>()
-        items.add(QuickMenuAction("Centre Hub") { showTab(TAB_HUB) })
+        items.add(QuickMenuAction("Wall") { showTab(TAB_HUB) })
         items.add(QuickMenuAction("Applications récentes") { showRecentCards() })
         items.add(QuickMenuAction("Contacts") { showTab(TAB_CONTACTS) })
         items.add(QuickMenuAction("Téléphone") {
@@ -6221,7 +6378,7 @@ class MainActivity : AppCompatActivity() {
         })
         items.add(QuickMenuAction("Livres EPUB") { activeBooksSub = BOOKS_SUB_EPUB; showTab(TAB_BOOKS) })
         items.add(QuickMenuAction("Jeux & Émulateurs") { activeBooksSub = BOOKS_SUB_GB; showTab(TAB_BOOKS) })
-        items.add(QuickMenuAction("Scores Foot") { activeCollSub = COLL_SPORTS; showTab(TAB_COLLECTIONS) })
+        items.add(QuickMenuAction("Sport") { activeCollSub = COLL_SPORTS; showTab(TAB_COLLECTIONS) })
         items.add(QuickMenuAction("E-Ink Blanc") { setEInkMode(PrefsManager.EINK_WHITE) })
         items.add(QuickMenuAction("E-Ink Noir") { setEInkMode(PrefsManager.EINK_BLACK) })
         items.add(QuickMenuAction("Mode Standard") { setEInkMode(PrefsManager.EINK_OFF) })
@@ -7281,7 +7438,7 @@ class MainActivity : AppCompatActivity() {
             "Hauteur des touches : ${PrefsManager.IME_HEIGHT_LABELS[PrefsManager.getImeHeight(this)]}",
             "Ligne de chiffres : ${if (PrefsManager.isImeNumRow(this)) "Affichée" else "Masquée"}",
             "Vibrations des touches : ${if (PrefsManager.isImeVibrate(this)) "Activées" else "Désactivées"}",
-            "Hub — Espacement : ${PrefsManager.HUB_SPACING_LABELS[PrefsManager.getHubSpacingMode(this)]}"
+            "Wall — Espacement : ${PrefsManager.HUB_SPACING_LABELS[PrefsManager.getHubSpacingMode(this)]}"
         )
         AlertDialog.Builder(this)
             .setTitle("Clavier intégré (adapté au thème)")
@@ -7415,7 +7572,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnSetRecentStyle).text =
             "Style des cartes récentes : ${RecentStrip.STYLES[PrefsManager.getRecentStyle(this).coerceIn(0, RecentStrip.STYLES.lastIndex)]}"
         findViewById<TextView>(R.id.btnSetHubSwipe).text =
-            "Hub & swipe bords gauche/droit : Toujours actif (ouvrir →)"
+            "Wall & swipe bords gauche/droit : Toujours actif (ouvrir →)"
         findViewById<TextView>(R.id.btnSetActiveFramesPerm).text =
             "Aperçus d'écran réels (Accessibilité) : ${if (ActiveFrameStore.isServiceEnabled(this)) "Autorisé ✓" else "Activer"}"
         findViewById<TextView>(R.id.btnSetKeyboard).text =
@@ -7551,15 +7708,15 @@ class MainActivity : AppCompatActivity() {
         val flat = palette.flatUi
 
         // Cutout-Aware Header, Date/Saint, Next Event & Weather (NO borders!)
-        styleText(tvClock, 26f, true, palette.textPrimary)
+        styleText(tvClock, TypeScale.HERO, true, palette.textPrimary)
         styleText(tvBatteryHome, 11.5f, true, palette.accent)
         weatherBox.background = null
         styleText(tvWeatherIcon, 17f, false, palette.accent)
-        styleText(tvWeatherTemp, 16f, true, palette.textPrimary)
-        styleText(tvWeatherCity, 11.5f, false, palette.textSecondary)
-        styleText(tvDate, 13.5f, true, palette.textPrimary)
-        styleText(tvSaintOfDay, 12.5f, false, palette.textSecondary)
-        styleText(tvNextCalendarEvent, 12f, false, palette.accent)
+        styleText(tvWeatherTemp, TypeScale.TITLE, true, palette.textPrimary)
+        styleText(tvWeatherCity, TypeScale.META, false, palette.textSecondary)
+        styleText(tvDate, TypeScale.BODY, true, palette.textPrimary)
+        styleText(tvSaintOfDay, TypeScale.BODY, false, palette.textSecondary)
+        styleText(tvNextCalendarEvent, TypeScale.META, false, palette.accent)
         renderNextCalendarEvent()
 
         // Music bar (clean & uniform)
@@ -7585,12 +7742,12 @@ class MainActivity : AppCompatActivity() {
         } else {
             styleBox(dailyWisdomCard, palette.surface, true, 12f)
         }
-        styleText(tvQuoteText, 12.5f, false, palette.textPrimary)
-        styleText(tvQuoteAuthor, 11f, true, palette.textSecondary)
+        styleText(tvQuoteText, TypeScale.BODY, false, palette.textPrimary)
+        styleText(tvQuoteAuthor, TypeScale.META, true, palette.textSecondary)
         wisdomDivider.setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, if (flat) 95 else 255))
-        styleText(tvHoroscopeHeader, 10.5f, true, palette.accent)
-        styleText(tvHoroscopeSign, 11f, true, palette.textSecondary)
-        styleText(tvHoroscopePreview, 12.5f, false, palette.textPrimary)
+        styleText(tvHoroscopeHeader, TypeScale.SECTION, true, palette.accent)
+        styleText(tvHoroscopeSign, TypeScale.META, true, palette.textSecondary)
+        styleText(tvHoroscopePreview, TypeScale.BODY, false, palette.textPrimary)
 
         // Daily Steps & Bike Speed Bar
         if (flat) {
@@ -7614,11 +7771,11 @@ class MainActivity : AppCompatActivity() {
         tvFastScrollPopup.setTextColor(palette.accentText)
         tvFastScrollPopup.typeface = palette.typefaceBold
 
-        styleText(tvSportsHeader, 11f, true, palette.accent)
-        styleText(tvSportsUpdated, 11f, false, palette.textMuted)
-        styleText(tvSportsEmpty, 14f, false, palette.textSecondary)
+        styleText(tvSportsHeader, TypeScale.SECTION, true, palette.accent)
+        styleText(tvSportsUpdated, TypeScale.META, false, palette.textMuted)
+        styleText(tvSportsEmpty, TypeScale.BODY, false, palette.textSecondary)
         styleBox(btnRefreshSports, palette.surface, !flat, 10f)
-        styleText(btnRefreshSports, 15f, true, palette.accent)
+        styleText(btnRefreshSports, TypeScale.GLYPH, true, palette.accent)
 
         // Apps merged search & smart actions
         styleText(tvAppsSmartHeader, 11f, true, palette.textMuted)
@@ -7684,7 +7841,7 @@ class MainActivity : AppCompatActivity() {
 
         // Settings buttons
         val settingHeaders = listOf(tvSetTitle, tvSetAppsHeader, tvSetReadingHeader, tvSetSystemHeader)
-        settingHeaders.forEach { styleText(it, 11f, true, palette.accent) }
+        settingHeaders.forEach { styleText(it, TypeScale.SECTION, true, palette.accent) }
 
         val settingBtns = listOf(
             btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetDockOrder, btnSetHoldPageNav, btnSetImmersiveFullscreen,
@@ -7700,7 +7857,7 @@ class MainActivity : AppCompatActivity() {
         )
         for (b in settingBtns) {
             styleBox(b, palette.surface, !flat, 10f)
-            styleText(b, 14f, false, palette.textPrimary)
+            styleText(b, TypeScale.BODY, false, palette.textPrimary)
         }
         styleText(tvEInkSystemHint, 12f, false, palette.textSecondary)
 
@@ -7937,6 +8094,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun styleText(tv: TextView, baseSp: Float, bold: Boolean, color: Int) {
+        tv.setTag(R.id.seekGlobalFont, baseSp)
         tv.typeface = if (bold) palette.typefaceBold else palette.typeface
         tv.setTextColor(color)
         tv.letterSpacing = palette.letterSpacingExtra
@@ -7944,10 +8102,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun styleEditText(et: EditText) {
+        et.setTag(R.id.seekGlobalFont, TypeScale.BODY + 1f)
         et.typeface = palette.typeface
         et.setTextColor(palette.textPrimary)
         et.setHintTextColor(palette.textMuted)
-        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * palette.fontScale)
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, (TypeScale.BODY + 1f) * palette.fontScale)
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

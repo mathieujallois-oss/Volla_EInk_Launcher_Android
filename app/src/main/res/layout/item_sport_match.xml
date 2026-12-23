@@ -23,18 +23,19 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Ligue 1"
-            android:textSize="11sp" />
+            android:textSize="11.5sp" />
 
         <TextView
             android:id="@+id/tvMatchStatus"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="EN DIRECT 65'"
-            android:textSize="11sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/sportScoreRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -49,7 +50,7 @@
             android:gravity="end"
             android:maxLines="1"
             android:text="Marseille"
-            android:textSize="14sp" />
+            android:textSize="15.5sp" />
 
         <TextView
             android:id="@+id/tvMatchScore"
@@ -61,7 +62,7 @@
             android:paddingHorizontal="8dp"
             android:paddingVertical="3dp"
             android:text="2 - 1"
-            android:textSize="15sp"
+            android:textSize="15.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -73,6 +74,38 @@
             android:gravity="start"
             android:maxLines="1"
             android:text="Lyon"
-            android:textSize="14sp" />
+            android:textSize="15.5sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/sportNewsRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvSportNewsTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:text=""
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnSportNewsRead"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:gravity="center"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="5dp"
+            android:text="Lire"
+            android:textSize="13sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>
