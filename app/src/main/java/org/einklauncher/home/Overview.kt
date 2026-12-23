@@ -20,7 +20,7 @@ import android.widget.TextView
 
 /** Rangement des applications par usage (pro et perso réunis). */
 object SmartCategories {
-    private val ORDER = listOf("💬 Communication", "🎵 Médias", "📷 Photos", "💼 Travail",
+    val ORDER = listOf("💬 Communication", "🎵 Médias", "📷 Photos", "💼 Travail",
         "🛒 Achats et argent", "🧭 Sorties et trajets", "🎮 Jeux", "🔧 Outils", "📦 Autres")
     private val KEYWORDS = listOf(
         0 to "whatsapp|telegram|signal|messag|messenger|instagram|facebook|linkedin|reddit|snap|tiktok|discord|threads|mail|outlook|gm$|dialer|contacts|teams|slack",
@@ -32,6 +32,9 @@ object SmartCategories {
         7 to "settings|calculator|clock|file|explorer|termux|browser|chrome|firefox|vpn|keyboard|fdroid|tool")
 
     fun of(ctx: Context, app: AppItem): String {
+        PrefsManager.getAppCategoryOverride(ctx, app.uniqueKey())?.let { override ->
+            if (override in ORDER) return override
+        }
         val pkg = app.packageName.lowercase()
         val declared = try {
             ctx.packageManager.getApplicationInfo(app.packageName, 0).category

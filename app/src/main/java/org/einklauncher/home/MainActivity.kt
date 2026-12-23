@@ -552,6 +552,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnClearUniversalSearch: TextView
     private var afShowBubbles = false
     private lateinit var btnAddAppFolder: TextView
+    private lateinit var btnSmartSortToggle: TextView
     private lateinit var btnHomeRssPrev: TextView
     private lateinit var btnHomeRssNext: TextView
     private lateinit var tvHomeRssHeader: TextView
@@ -1721,7 +1722,8 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    private fun canStartHoldNavAt(rawX: Float, rawY: Float): Boolean {
+    private fun canStartHoldNavAt(rawX: Float, rawY: Float): Boolean = false
+    private fun canStartHoldNavAtLegacy(rawX: Float, rawY: Float): Boolean {
         // Never interrupt overlays, open EPUB reading, dock, fast-scroll, bubbles, or text inputs
         if (redDotScrim.visibility == View.VISIBLE) return false
         if (overlayAlphabetGrid.visibility == View.VISIBLE) return false
@@ -2453,6 +2455,14 @@ class MainActivity : AppCompatActivity() {
         etUniversalSearch = findViewById(R.id.etUniversalSearch)
         btnClearUniversalSearch = findViewById(R.id.btnClearUniversalSearch)
         btnAddAppFolder = findViewById(R.id.btnAddAppFolder)
+        btnSmartSortToggle = findViewById(R.id.btnSmartSortToggle)
+        btnSmartSortToggle.setOnClickListener {
+            val next = !PrefsManager.isSmartSort(this)
+            PrefsManager.setSmartSort(this, next)
+            vibrateSoft()
+            Toast.makeText(this, if (next) "Tri intelligent activé" else "Tri alphabétique", Toast.LENGTH_SHORT).show()
+            renderAppsList()
+        }
         btnHomeRssPrev = findViewById(R.id.btnHomeRssPrev)
         btnHomeRssNext = findViewById(R.id.btnHomeRssNext)
         tvHomeRssHeader = findViewById(R.id.tvHomeRssHeader)
@@ -3666,9 +3676,10 @@ class MainActivity : AppCompatActivity() {
         chipAppWork.setOnClickListener { activeAppFilterMode = APP_FILTER_WORK; renderAppsList() }
 
         btnAppLayoutToggle.setOnClickListener {
-            val next = (PrefsManager.getAppLayoutMode(this) + 1) % 3
+            val cur = PrefsManager.getAppLayoutMode(this)
+            val next = if (cur == PrefsManager.APP_LAYOUT_GRID_SCROLL) PrefsManager.APP_LAYOUT_LIST else PrefsManager.APP_LAYOUT_GRID_SCROLL
             PrefsManager.setAppLayoutMode(this, next)
-            Toast.makeText(this, PrefsManager.APP_LAYOUT_LABELS[next], Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (next == PrefsManager.APP_LAYOUT_GRID_SCROLL) "Mode Icônes" else "Mode Liste", Toast.LENGTH_SHORT).show()
             renderAppsList()
         }
 
@@ -3731,6 +3742,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderAppsList() {
         updateAppFilterChips()
+        if (::fastScrollApps.isInitialized) fastScrollApps.visibility = View.GONE
+        if (::btnSmartSortToggle.isInitialized) {
+            val smartOn = PrefsManager.isSmartSort(this)
+            btnSmartSortToggle.text = if (smartOn) "✦ Tri" else "Tri"
+            styleBox(btnSmartSortToggle, if (smartOn) palette.accent else palette.surface, !smartOn && !palette.flatUi, 14f)
+            btnSmartSortToggle.setTextColor(if (smartOn) palette.accentText else palette.textPrimary)
+        }
         val visApps = visibleApps()
         val query = AlphabetHelper.normalizeForSearch(etAppFilter.text.toString())
 
@@ -3922,13 +3940,29 @@ class MainActivity : AppCompatActivity() {
         btnAppAlphaJump.setTextColor(palette.accent)
     }
 
+    private fun showChangeCategoryDialog(app: AppItem) {
+        val choices = listOf("Automatique") + SmartCategories.ORDER
+        AlertDialog.Builder(this)
+            .setTitle("Catégorie : ${app.label}")
+            .setItems(choices.toTypedArray()) { _, idx ->
+                val chosen = if (idx == 0) null else SmartCategories.ORDER[idx - 1]
+                PrefsManager.setAppCategoryOverride(this, app.uniqueKey(), chosen)
+                Toast.makeText(this, if (chosen == null) "Catégorie automatique" else "Déplacée dans $chosen", Toast.LENGTH_SHORT).show()
+                renderAppsList()
+            }
+            .setNegativeButton("Annuler", null)
+            .showSafely()
+    }
+
     private fun showAppLongPressMenu(app: AppItem) {
         val key = app.uniqueKey()
         val isRedPinned = PrefsManager.getPinnedApps(this).contains(key)
         val isSecondPinned = PrefsManager.getSecondDotApps(this).contains(key)
 
         val isFavDock = PrefsManager.getHomeFavDockApps(this).contains(key)
+        val curCat = SmartCategories.of(this, app)
         val options = arrayOf(
+            "Changer de catégorie ($curCat)",
             if (isFavDock) "Retirer du Dock Accueil" else "Ajouter au Dock Accueil",
             if (isRedPinned) "Retirer de la Bulle Rouge (●)" else "Épingler à la Bulle Rouge (●)",
             if (isSecondPinned) "Retirer du 2e bouton (◆)" else "Épingler au 2e bouton (◆)",
@@ -3940,28 +3974,29 @@ class MainActivity : AppCompatActivity() {
             .setTitle(app.label)
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> {
+                    0 -> showChangeCategoryDialog(app)
+                    1 -> {
                         val added = PrefsManager.toggleHomeFavDockApp(this, key)
                         Toast.makeText(this, if (added) "Ajoutée au Dock Accueil" else "Retirée du Dock Accueil", Toast.LENGTH_SHORT).show()
                         renderSpringboard()
                     }
-                    1 -> {
+                    2 -> {
                         val added = PrefsManager.togglePinnedApp(this, key)
                         Toast.makeText(this, if (added) "Épinglée au Point Rouge" else "Retirée du Point Rouge", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                     }
-                    2 -> {
+                    3 -> {
                         val added = PrefsManager.toggleSecondDotApp(this, key)
                         Toast.makeText(this, if (added) "Ajoutée au 2e bouton (◆)" else "Retirée du 2e bouton (◆)", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                     }
-                    3 -> {
+                    4 -> {
                         PrefsManager.hideApp(this, key)
                         Toast.makeText(this, "${app.label} masquée (réaffichable dans Paramètres)", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                         renderSpringboard()
                     }
-                    4 -> {
+                    5 -> {
                         try {
                             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = Uri.parse("package:${app.packageName}")
@@ -3974,7 +4009,8 @@ class MainActivity : AppCompatActivity() {
             .showSafely()
     }
 
-    private fun openAppsAlphabetJump() {
+    private fun openAppsAlphabetJump() { return }
+    private fun openAppsAlphabetJumpLegacy() {
         showAlphabetJumpGrid("APPLICATIONS — ALLER À LA LETTRE", appHeaderPositions.keys) { letter ->
             jumpAppsToLetter(letter)
         }

@@ -1115,4 +1115,17 @@ object PrefsManager {
         }
         prefs(ctx).edit().putString(KEY_APP_FOLDERS_JSON, obj.toString()).apply()
     }
+
+    // Custom Smart Category override per app (v9.7)
+    private const val KEY_APP_CAT_PREFIX = "app_cat_override_"
+
+    fun getAppCategoryOverride(ctx: Context, appKey: String): String? =
+        prefs(ctx).getString(KEY_APP_CAT_PREFIX + appKey, null)?.takeIf { it.isNotBlank() }
+
+    fun setAppCategoryOverride(ctx: Context, appKey: String, category: String?) {
+        val ed = prefs(ctx).edit()
+        if (category.isNullOrBlank()) ed.remove(KEY_APP_CAT_PREFIX + appKey)
+        else ed.putString(KEY_APP_CAT_PREFIX + appKey, category)
+        ed.apply()
+    }
 }
