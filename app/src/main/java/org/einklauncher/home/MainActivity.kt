@@ -1139,7 +1139,46 @@ class MainActivity : AppCompatActivity() {
             (0 until view.childCount).any { isOverHorizontalContent(view.getChildAt(it), x, y) }
     }
 
+    private var bottomSwipeX = 0f
+    private var bottomSwipeY = -1f
+
+    /** Glissement vers le haut parti du bas de l'écran : applications récentes. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                bottomSwipeX = ev.rawX
+                bottomSwipeY = if (ev.rawY > rootContainer.height - dp(110)) ev.rawY else -1f
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val up = bottomSwipeY - ev.rawY
+                if (bottomSwipeY >= 0f && up > dp(70) && up > kotlin.math.abs(ev.rawX - bottomSwipeX) * 1.5f) {
+                    bottomSwipeY = -1f
+                    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                    dispatchPages(cancel)
+                    cancel.recycle()
+                    Overview.show(this, AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10), palette) {
+                        AppRepository.launchApp(this, it)
+                    }
+                    return true
+                }
+            }
+        }
+        return dispatchPages(ev)
+    }
+
+    fun openHomeHub(v: View) = showTab(TAB_HUB)
+
+    fun openHomeRss(v: View) {
+        showTab(TAB_COLLECTIONS)
+        findViewById<View>(R.id.subNews).performClick()
+    }
+
+    fun openHomeSport(v: View) {
+        showTab(TAB_COLLECTIONS)
+        findViewById<View>(R.id.subSport).performClick()
+    }
+
+    private fun dispatchPages(ev: MotionEvent): Boolean {
         val screenW = (rootContainer.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels).toFloat()
 
         // A. Swipe left to close open Hub side drawer
@@ -3179,6 +3218,12 @@ class MainActivity : AppCompatActivity() {
         })
 
         chipAppAll.setOnClickListener { activeAppFilterMode = APP_FILTER_ALL; renderAppsList() }
+        chipAppAll.setOnLongClickListener {
+            PrefsManager.setSmartSort(this, !PrefsManager.isSmartSort(this))
+            activeAppFilterMode = APP_FILTER_ALL
+            renderAppsList()
+            true
+        }
         chipAppFreq.setOnClickListener { activeAppFilterMode = APP_FILTER_FREQ; renderAppsList() }
         chipAppPersonal.setOnClickListener { activeAppFilterMode = APP_FILTER_PERSONAL; renderAppsList() }
         chipAppWork.setOnClickListener { activeAppFilterMode = APP_FILTER_WORK; renderAppsList() }
@@ -3261,7 +3306,8 @@ class MainActivity : AppCompatActivity() {
             query.isEmpty() || AlphabetHelper.normalizeForSearch(it.label).contains(query)
         }
 
-        val layoutMode = PrefsManager.getAppLayoutMode(this)
+        val smart = PrefsManager.isSmartSort(this) && activeAppFilterMode == APP_FILTER_ALL && query.isEmpty()
+        val layoutMode = if (smart) -1 else PrefsManager.getAppLayoutMode(this)
         val showIcons = PrefsManager.isShowAppIcons(this)
         val pinnedRed = PrefsManager.getPinnedApps(this)
         val pinnedSecond = PrefsManager.getSecondDotApps(this)
@@ -3326,6 +3372,12 @@ class MainActivity : AppCompatActivity() {
                     }
                     listRows.add(AppListRow.AppEntry(app))
                 }
+            }
+            if (smart) {
+                listRows.clear()
+                appHeaderPositions.clear()
+                listRows.addAll(SmartCategories.rows(this, filtered))
+                btnAppAlphaJump.visibility = View.GONE
             }
             appListAdapter.update(listRows, palette, pinnedRed, pinnedSecond, showIcons, false)
         }
@@ -5933,7 +5985,7 @@ class MainActivity : AppCompatActivity() {
     private fun showThemePresetPicker() {
         AlertDialog.Builder(this)
             .setTitle("Thème visuel")
-            .setSingleChoiceItems(PrefsManager.THEME_LABELS, PrefsManager.getThemePreset(this)) { d, which ->
+            .setSingleChoiceItems(PrefsManager.THEME_LABELS.copyOfRange(0, 4), PrefsManager.getThemePreset(this)) { d, which ->
                 val previousTheme = PrefsManager.getThemePreset(this)
                 val hadCustomWallpaperActive = PrefsManager.isWallpaperEnabled(this) && wallpaperFile().exists()
                 var customToastShown = false

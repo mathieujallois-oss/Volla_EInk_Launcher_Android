@@ -27,8 +27,8 @@ object PrefsManager {
     const val THEME_ADAPTIVE = 10
 
     val THEME_LABELS = arrayOf(
-        "Sobre Clair",
-        "Sobre Sombre",
+        "Blanc",
+        "Noir",
         "Matrix (Terminal Vert)",
         "Cyberpunk (Néon)",
         "Personnalisé",
@@ -304,10 +304,14 @@ object PrefsManager {
     fun getRecentStyle(ctx: Context): Int = prefs(ctx).getInt("recent_style", 0)
     fun setRecentStyle(ctx: Context, i: Int) = prefs(ctx).edit().putInt("recent_style", i).apply()
 
+    fun isSmartSort(ctx: Context): Boolean = prefs(ctx).getBoolean("smart_sort", true)
+    fun setSmartSort(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("smart_sort", on).apply()
+
     fun getEInkMode(ctx: Context): Int = prefs(ctx).getInt(KEY_EINK_MODE, EINK_OFF)
     fun setEInkMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_EINK_MODE, mode).apply()
 
-    fun getThemePreset(ctx: Context): Int = prefs(ctx).getInt(KEY_THEME_PRESET, THEME_LIGHT)
+    fun getThemePreset(ctx: Context): Int =
+        prefs(ctx).getInt(KEY_THEME_PRESET, THEME_LIGHT).let { if (it in 0..3) it else 1 }
     fun setThemePreset(ctx: Context, preset: Int) = prefs(ctx).edit().putInt(KEY_THEME_PRESET, preset).apply()
 
     fun getFontStyle(ctx: Context): Int = prefs(ctx).getInt(KEY_FONT_STYLE, FONT_SANS)

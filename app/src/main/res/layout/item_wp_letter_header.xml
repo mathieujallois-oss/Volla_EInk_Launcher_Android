@@ -10,7 +10,9 @@
 
     <TextView
         android:id="@+id/tvWpLetter"
-        android:layout_width="34dp"
+        android:layout_width="wrap_content"
+        android:minWidth="34dp"
+        android:paddingHorizontal="10dp"
         android:layout_height="34dp"
         android:gravity="center"
         android:text="A"
