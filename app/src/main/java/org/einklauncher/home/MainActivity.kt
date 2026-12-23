@@ -1269,7 +1269,7 @@ class MainActivity : AppCompatActivity() {
         styleBox(homeEpubCard, palette.surface, !palette.flatUi, 12f)
         tvHomeEpubTitle.setTextColor(palette.textPrimary)
         tvHomeEpubStats.setTextColor(palette.textSecondary)
-        val lastBook = books.maxByOrNull { it.lastOpenedAt }
+        val lastBook = books.lastOrNull()
         val todayStr = formatDurationFr(PrefsManager.getReadingTodaySeconds(this))
         val pages = PrefsManager.getReadingPagesTotal(this)
         if (lastBook != null) {
