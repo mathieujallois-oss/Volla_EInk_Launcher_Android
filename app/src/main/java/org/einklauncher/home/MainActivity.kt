@@ -161,6 +161,7 @@ class MainActivity : AppCompatActivity() {
     private var sportMatches: List<SportMatch> = emptyList()
     private var sportsLoading = false
     private var lastSportsFetchMs = 0L
+    private var lastRssFetchMs = 0L
 
     // Live MediaSession / Album Art state
     private var mediaSessionManager: MediaSessionManager? = null
@@ -1354,10 +1355,10 @@ class MainActivity : AppCompatActivity() {
             afBubblesView.alpha = 0f
             afBubblesView.scaleX = 0.55f
             afBubblesView.scaleY = 0.55f
-            afBubblesView.translationY = dp(70).toFloat()
+            afBubblesView.translationY = -dp(320).toFloat()
             afBubblesView.animate()
                 .alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                .setDuration(560L)
+                .setDuration(760L)
                 .setInterpolator(android.view.animation.OvershootInterpolator(1.7f))
                 .start()
             return
@@ -2211,8 +2212,8 @@ class MainActivity : AppCompatActivity() {
         if (!::tvHomeRssItem1.isInitialized) return
         if (!homeAutoFetched) {
             homeAutoFetched = true
-            if (rssArticles.isEmpty()) refreshRssFeeds()
-            if (sportMatches.isEmpty()) refreshSportsAsync(false)
+            if (rssArticles.isEmpty() || System.currentTimeMillis() - lastRssFetchMs > 30 * 60_000L) refreshRssFeeds()
+            if (sportMatches.isEmpty() || System.currentTimeMillis() - lastSportsFetchMs > 10 * 60_000L) refreshSportsAsync(false)
         }
 
         for (b in listOf(btnHomeRssPrev, btnHomeRssNext, btnHomeSportPrev, btnHomeSportNext, btnHomeAddEpub, btnHomeAddGame)) {
@@ -2244,9 +2245,12 @@ class MainActivity : AppCompatActivity() {
         val newsLines = PrefsManager.getHomeNewsLines(this)
         styleBox(tvHomeRssItem1, palette.surface, !palette.flatUi, 12f)
         tvHomeRssItem1.setTextColor(palette.textPrimary)
-        tvHomeRssItem1.maxLines = newsLines * 3
+        tvHomeRssItem1.maxLines = 5
+        tvHomeRssItem1.ellipsize = android.text.TextUtils.TruncateAt.END
         tvHomeRssItem1.text = if (rssArticles.isNotEmpty()) {
-            rssArticles.take(newsLines).joinToString("\n\n") { "• ${it.title}" }
+            val fr = listOf("france", "lemonde", "le monde", "figaro", "libération", "liberation", "bfm", "franceinfo", "rfi", "afp")
+            val sorted = rssArticles.sortedByDescending { a -> fr.any { a.source.lowercase().contains(it) } }
+            sorted.take(5).joinToString("\n") { "• ${it.title}" }
         } else "Chargement des actualités RSS..."
         tvHomeRssItem1.setOnClickListener { openHomeRss(it) }
         tvHomeRssItem2.visibility = View.GONE
@@ -2254,9 +2258,10 @@ class MainActivity : AppCompatActivity() {
         // 2. Sport : 1er résultat affiché, clic -> page Sport
         styleBox(tvHomeSportItem1, palette.surface, !palette.flatUi, 12f)
         tvHomeSportItem1.setTextColor(palette.textPrimary)
-        tvHomeSportItem1.maxLines = newsLines * 3
+        tvHomeSportItem1.maxLines = 5
+        tvHomeSportItem1.ellipsize = android.text.TextUtils.TruncateAt.END
         tvHomeSportItem1.text = if (sportMatches.isNotEmpty()) {
-            sportMatches.take(newsLines).joinToString("\n\n") { s1 ->
+            sportMatches.take(5).joinToString("\n") { s1 ->
                 if (s1.state == "news") "• ${s1.homeTeam} · ${s1.leagueName}"
                 else {
                     val hasScore = s1.homeScore.isNotBlank() && s1.homeScore != "-" &&
@@ -5557,6 +5562,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshRssFeeds() {
+        lastRssFetchMs = System.currentTimeMillis()
         val feeds = PrefsManager.loadRssFeeds(this)
         Toast.makeText(this, "Chargement des actualités…", Toast.LENGTH_SHORT).show()
         ioExecutor.execute {
