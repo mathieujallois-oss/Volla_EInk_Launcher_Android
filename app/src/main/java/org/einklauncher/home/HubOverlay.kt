@@ -1050,20 +1050,14 @@ object HubOverlay {
                                 text = dayLbl
                                 typeface = palette.typeface
                                 setTextColor(palette.textSecondary)
-                                textSize = TypeScale.TITLE * palette.fontScale
-                                setPadding(px(20), hpx(14), px(16), hpx(8))
+                                textSize = TypeScale.PAGE_TITLE * palette.fontScale
+                                setPadding(px(16), hpx(18), px(16), hpx(6))
                             })
+                            // Flux plain façon MeeGo : pas de carte, fond uni.
                             dayCard = LinearLayout(ctx).apply {
                                 orientation = LinearLayout.VERTICAL
-                                background = GradientDrawable().apply {
-                                    cornerRadius = 18 * d
-                                    setColor(palette.surface)
-                                    if (palette.isEInkMax) setStroke(strokeW, palette.border)
-                                }
                             }
-                            feedCol.addView(dayCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                                setMargins(px(8), 0, px(8), 0)
-                            })
+                            feedCol.addView(dayCard)
                         } else {
                             dayCard.addView(View(ctx).apply { setBackgroundColor(dividerCol) },
                                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)).apply {
@@ -1081,7 +1075,7 @@ object HubOverlay {
                         val row = LinearLayout(ctx).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.TOP
-                            setPadding(px(14), hpx(9), px(14), hpx(8))
+                            setPadding(px(16), hpx(12), px(16), hpx(12))
                             setBackgroundColor(Color.TRANSPARENT)
                             setOnClickListener {
                                 MediaNotificationListener.markAllRead(ctx, group)
@@ -1099,7 +1093,7 @@ object HubOverlay {
                         val iconFrame = FrameLayout(ctx).apply {
                             clipToOutline = true
                             background = GradientDrawable().apply {
-                                cornerRadius = 10 * d
+                                cornerRadius = 15 * d
                                 setColor(palette.surface)
                             }
                         }
@@ -1138,7 +1132,7 @@ object HubOverlay {
                                 setImageDrawable(iconImg?.constantState?.newDrawable()?.mutate() ?: iconImg)
                             }, FrameLayout.LayoutParams(px(22), px(22), Gravity.BOTTOM or Gravity.END))
                         }
-                        row.addView(iconFrame, LinearLayout.LayoutParams(px(50), px(50)).apply {
+                        row.addView(iconFrame, LinearLayout.LayoutParams(px(54), px(54)).apply {
                             marginEnd = px(14)
                             topMargin = px(2)
                         })
@@ -1147,7 +1141,7 @@ object HubOverlay {
                         val mid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
                         mid.addView(TextView(ctx).apply {
                             text = displayTitle
-                            typeface = if (unread) palette.typefaceBold else palette.typeface
+                            typeface = palette.typefaceBold
                             setTextColor(palette.textPrimary)
                             textSize = TypeScale.TITLE * palette.fontScale
                             maxLines = 1
@@ -1166,6 +1160,13 @@ object HubOverlay {
                                 setPadding(0, hpx(2), 0, 0)
                             })
                         }
+                        mid.addView(TextView(ctx).apply {
+                            text = formatShortTime(n.postTime)
+                            typeface = palette.typeface
+                            setTextColor(palette.textMuted)
+                            textSize = TypeScale.META * palette.fontScale
+                            setPadding(0, hpx(3), 0, 0)
+                        })
                         if (canExpand) {
                             mid.addView(TextView(ctx).apply {
                                 text = if (isExpanded) "▴ Réduire" else "▾ Développer"
@@ -1187,15 +1188,6 @@ object HubOverlay {
                             gravity = Gravity.END
                             setPadding(px(8), px(2), 0, 0)
                         }
-                        rightCol.addView(TextView(ctx).apply {
-                            text = formatShortTime(n.postTime)
-                            typeface = palette.typeface
-                            setTextColor(if (unread) palette.accent else palette.textMuted)
-                            textSize = TypeScale.META * palette.fontScale
-                            minimumWidth = px(52)
-                            gravity = Gravity.END
-                            maxLines = 1
-                        })
                         if (group.size > 1) {
                             rightCol.addView(TextView(ctx).apply {
                                 text = group.size.toString()

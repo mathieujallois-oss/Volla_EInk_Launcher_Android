@@ -1442,16 +1442,61 @@ class MainActivity : AppCompatActivity() {
                 hasPerm(Manifest.permission.ACTIVITY_RECOGNITION)
             ) to { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_ACTIVITY_RECOGNITION) }
         )
-        val labels = items.map { (info, _) ->
-            val (title, desc, ok) = info
-            "${if (ok) "✓" else "○"}  $title\n$desc"
-        }.toTypedArray()
-        val done = items.count { it.first.third }
+        showSetupStep(items, 0)
+    }
+
+    /** Guide pas à pas : un service à la fois, avec le chemin exact. */
+    private fun showSetupStep(
+        items: List<Pair<Triple<String, String, Boolean>, () -> Unit>>,
+        index: Int
+    ) {
+        if (index >= items.size) {
+            val done = items.count { it.first.third }
+            AlertDialog.Builder(this)
+                .setTitle("Configuration terminée ($done/${items.size})")
+                .setMessage(
+                    "Tout est prêt. Tu pourras relancer ce guide à tout moment " +
+                        "dans Paramètres > Système et autorisations > Configuration et autorisations."
+                )
+                .setPositiveButton("Commencer", null)
+                .showSafely()
+            return
+        }
+        val (info, action) = items[index]
+        val (title, desc, ok) = info
+        val d = resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(24), px(8), px(24), px(4))
+        }
+        col.addView(TextView(this).apply {
+            text = "Étape ${index + 1} sur ${items.size}" +
+                if (ok) "  ·  déjà activé ✓" else ""
+            setTextColor(palette.accent)
+            typeface = palette.typefaceBold
+            textSize = TypeScale.META * palette.fontScale
+        })
+        col.addView(TextView(this).apply {
+            text = desc + "\n\nLe bouton ci-dessous t'emmène directement au bon endroit " +
+                "dans les paramètres du téléphone. Active le service, puis reviens ici " +
+                "avec le bouton Retour et touche « Suivant »."
+            setTextColor(palette.textPrimary)
+            typeface = palette.typeface
+            textSize = TypeScale.BODY * palette.fontScale
+            setPadding(0, px(10), 0, 0)
+        })
         AlertDialog.Builder(this)
-            .setTitle("Configuration d'E-Ink Launcher ($done/${items.size})")
-            .setMessage("Touche un élément pour l'activer. Tu pourras revenir ici à tout moment dans Paramètres > Système.")
-            .setItems(labels) { _, which -> items[which].second() }
-            .setPositiveButton("Terminé", null)
+            .setTitle(title)
+            .setView(col)
+            .setPositiveButton(if (index == items.lastIndex) "Terminer" else "Suivant") { _, _ ->
+                showSetupStep(items, index + 1)
+            }
+            .setNeutralButton(if (ok) "Vérifier" else "Ouvrir le réglage") { _, _ ->
+                action()
+                window.decorView.postDelayed({ showSetupStep(items, index) }, 400L)
+            }
+            .setNegativeButton("Passer") { _, _ -> showSetupStep(items, index + 1) }
             .showSafely()
     }
 

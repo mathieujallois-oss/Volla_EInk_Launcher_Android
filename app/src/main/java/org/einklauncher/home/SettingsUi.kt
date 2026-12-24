@@ -8,6 +8,9 @@ import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.view.View
 import android.view.ViewGroup
+import android.text.Editable
+import android.text.TextWatcher
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -22,21 +25,21 @@ object SettingsUi {
         Category("🎨", "Apparence", "Thème, police, couleurs", listOf(R.id.btnSetTheme, R.id.btnSetEInkMax,
             R.id.btnSetFontStyle, R.id.btnSetTextSize, R.id.btnSetFlatUi, R.id.btnSetCustomAccent,
             R.id.btnSetCustomTextColor, R.id.btnSetCustomBgColor)),
+        Category("🧭", "Navigation", "Gestes Sailfish, pulley et boutons", listOf(R.id.btnSetPulleyOnly, R.id.btnSetDockBottom,
+            R.id.btnSetHubSwipe, R.id.btnSetImmersiveFullscreen,
+            R.id.btnSetDotSide, R.id.btnSetSecondDot, R.id.btnSetSecondDotApps)),
         Category("🖼", "Fonds d’écran", "Image, flou, animation, diaporama", listOf(R.id.btnSetWallpaperImage,
             R.id.btnSetWallpaperBlur, R.id.btnSetThemeAnim)),
         Category("🏠", "Accueil", "Bulles, météo, horoscope", listOf(R.id.btnSetRecentBubbles,
             R.id.btnSetRecentStyle, R.id.btnSetBubbleColor, R.id.btnSetBubbleSpeed, R.id.btnSetBubbleSize,
             R.id.btnSetHomeFavDock, R.id.btnSetWeatherCity, R.id.btnSetZodiac, R.id.btnSetShowWisdom,
             R.id.btnSetShowFitness, R.id.btnSetSearchEngine)),
-        Category("🧭", "Navigation", "Gestes Sailfish, pulley et boutons", listOf(R.id.btnSetPulleyOnly, R.id.btnSetDockBottom,
-            R.id.btnSetHubSwipe, R.id.btnSetImmersiveFullscreen,
-            R.id.btnSetDotSide, R.id.btnSetSecondDot, R.id.btnSetSecondDotApps)),
         Category("📱", "Applications", "Grille, icônes, musique", listOf(R.id.btnSetAppLayout, R.id.btnSetGridSize,
             R.id.btnSetShowIcons, R.id.btnSetIconPack, R.id.btnSetHiddenApps, R.id.btnSetMusicShortcut,
             R.id.btnSetMusicApp, R.id.btnSetActiveFramesPerm)),
         Category("📖", "Lecture et voix", "Livres, voix, actualités", listOf(R.id.btnSetEpubMode,
             R.id.btnSetEpubVolumeKeys, R.id.btnSetTtsEngine, R.id.btnOpenTtsSettings, R.id.btnSetRssFeeds)),
-        Category("⚙", "Système", "Autorisations, clavier, notifications", listOf(R.id.btnSetSetupChecklist, R.id.btnSetDefaultHome,
+        Category("⚙", "Système et autorisations", "Guide de configuration, clavier, notifications", listOf(R.id.btnSetSetupChecklist, R.id.btnSetDefaultHome,
             R.id.btnOpenUsagePerm, R.id.btnOpenNotifPerm, R.id.btnSetKeyboard, R.id.btnOpenDisplaySettings,
             R.id.btnCopyAdbEInk, R.id.tvEInkSystemHint)))
 
@@ -81,6 +84,38 @@ object SettingsUi {
                 tag = "title"
                 setPadding(px(4), px(8), 0, px(12))
             })
+            val search = EditText(ctx).apply {
+                hint = "Rechercher un réglage…"
+                tag = "search"
+                textSize = TypeScale.BODY * palette.fontScale
+                setPadding(px(16), px(12), px(16), px(12))
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, n: Int) {}
+                    override fun onTextChanged(c: CharSequence?, a: Int, b: Int, n: Int) {}
+                    override fun afterTextChanged(e: Editable?) {
+                        val q = e?.toString()?.trim()?.lowercase().orEmpty()
+                        for (card in cards) {
+                            var anyVisible = false
+                            for (i in 0 until card.body.childCount) {
+                                val row = card.body.getChildAt(i)
+                                val show = q.isEmpty() ||
+                                    (row as? TextView)?.text?.toString()?.lowercase()?.contains(q) == true
+                                row.visibility = if (show) View.VISIBLE else View.GONE
+                                if (show) anyVisible = true
+                            }
+                            card.box.visibility = if (q.isEmpty() || anyVisible) View.VISIBLE else View.GONE
+                            card.body.visibility = when {
+                                q.isNotEmpty() -> if (anyVisible) View.VISIBLE else View.GONE
+                                card.info.title == open -> View.VISIBLE
+                                else -> View.GONE
+                            }
+                        }
+                    }
+                })
+            }
+            column.addView(search, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = px(8) })
             categories.forEachIndexed { index, info ->
                 val card = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
                 val head = TextView(ctx).apply { setPadding(px(16), px(16), px(16), px(16)) }
@@ -95,7 +130,7 @@ object SettingsUi {
                 if (index == 0) add(body, Action({ "Masque des icônes : " + IconMasks.LABELS[PrefsManager.getIconMaskMode(ctx)] }) {
                     PrefsManager.setIconMaskMode(ctx, (PrefsManager.getIconMaskMode(ctx) + 1) % 3)
                     (ctx as? android.app.Activity)?.recreate() })
-                if (index == 1) add(body, Action({ "Diaporama de fonds d’écran" }, slideshow))
+                if (info.title == "Fonds d’écran") add(body, Action({ "Diaporama de fonds d’écran" }, slideshow))
                 val act = ctx as? android.app.Activity
                 if (info.title == "Accueil") {
                     add(body, Action({ "Dock d’applications : " + if (PrefsManager.isShowHomeFavDock(ctx)) "Affiché" else "Masqué" }) {
@@ -135,10 +170,16 @@ object SettingsUi {
         for (id in listOf(R.id.btnSetDockStyle, R.id.btnSetDockOrder, R.id.btnSetHoldPageNav))
             column.findViewById<View>(id)?.visibility = View.GONE
         for ((view, action) in extras) view.text = action.label()
+        (column.findViewWithTag<EditText>("search"))?.apply {
+            setTextColor(palette.textPrimary)
+            setHintTextColor(palette.textMuted)
+            background = box(palette.surface, 24)
+        }
         for (card in cards) {
-            card.box.background = box(palette.surface, 20)
-            card.head.text = text("${card.info.icon}   ${card.info.title}", card.info.hint)
-            card.head.textSize = TypeScale.TITLE * palette.fontScale
+            card.box.background = null
+            val chevron = if (card.info.title == open) "▾" else "▸"
+            card.head.text = text("$chevron  ${card.info.title}", card.info.hint)
+            card.head.textSize = TypeScale.PAGE_TITLE * 0.8f * palette.fontScale
             card.head.setTextColor(palette.textPrimary)
             card.body.visibility = if (card.info.title == open) View.VISIBLE else View.GONE
             for (i in 0 until card.body.childCount) {
@@ -150,9 +191,9 @@ object SettingsUi {
                 row.textSize = TypeScale.BODY * palette.fontScale
                 row.letterSpacing = 0f
                 row.setTextColor(palette.textPrimary)
-                row.background = box(palette.bg, 14)
-                row.setPadding(px(14), px(12), px(14), px(12))
-                (row.layoutParams as LinearLayout.LayoutParams).setMargins(0, 0, 0, px(6))
+                row.background = null
+                row.setPadding(px(16), px(10), px(16), px(10))
+                (row.layoutParams as LinearLayout.LayoutParams).setMargins(0, 0, 0, px(2))
             }
         }
     }
