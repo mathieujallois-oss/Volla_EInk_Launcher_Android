@@ -1549,10 +1549,24 @@ class MainActivity : AppCompatActivity() {
             homeElements.map { it.first }.filter { it !in PrefsManager.getHomeOrder(this) }
         val views = order.mapNotNull { k -> homeElementView(k)?.let { k to it } }
         val parent = views.firstOrNull()?.second?.parent as? android.view.ViewGroup ?: return
+        // Chaque titre voyage avec son bloc, sinon il reste orphelin quand
+        // l'ordre personnalisé déplace l'élément.
+        val titleIds = mapOf(
+            "musique" to R.id.tvMusicTitle,
+            "citation" to R.id.tvQuoteTitle,
+            "tarot" to R.id.tvTarotTitle
+        )
         val insertAt = views.minOf { parent.indexOfChild(it.second).takeIf { i -> i >= 0 } ?: parent.childCount }
+        var slot = insertAt
         for ((key, v) in views) {
+            val title = titleIds[key]?.let { findViewById<View>(it) }
+            if (title != null) {
+                (title.parent as? android.view.ViewGroup)?.removeView(title)
+                parent.addView(title, minOf(slot, parent.childCount)); slot++
+                title.visibility = if (PrefsManager.isHomeElementOn(this, key)) View.VISIBLE else View.GONE
+            }
             (v.parent as? android.view.ViewGroup)?.removeView(v)
-            parent.addView(v, minOf(insertAt + order.indexOf(key), parent.childCount))
+            parent.addView(v, minOf(slot, parent.childCount)); slot++
             if (key != "evenements") {
                 v.visibility = if (PrefsManager.isHomeElementOn(this, key)) View.VISIBLE else View.GONE
             }
@@ -2268,7 +2282,12 @@ class MainActivity : AppCompatActivity() {
         val lastRom = retroGames.firstOrNull()
         val gameCover = findViewById<android.widget.ImageView>(R.id.ivHomeGameCover)
         if (lastRom != null) {
-            gameCover.setImageBitmap(gameTileBitmap(lastRom.title))
+            // Vignette = capture d'écran du jeu en cours (Active Frame de
+            // l'émulateur, ou du lanceur pour le cœur Game Boy intégré).
+            val emuPkg = PrefsManager.getEmulatorPackage(this, lastRom.systemId)
+            val shot = ActiveFrameStore.getBitmap(this, emuPkg)
+                ?: ActiveFrameStore.getBitmap(this, packageName)
+            gameCover.setImageBitmap(shot ?: gameTileBitmap(lastRom.title))
             gameCover.visibility = View.VISIBLE
             tvHomeGamesTitle.text = "🎮 ${lastRom.title}"
             tvHomeGamesStats.text = "${retroGames.size} jeu(x) installé(s) · Appuyer pour jouer"
