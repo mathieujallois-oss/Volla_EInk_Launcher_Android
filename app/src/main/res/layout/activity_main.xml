@@ -242,6 +242,14 @@
                 </LinearLayout>
 
 
+                <TextView
+                    android:id="@+id/tvMusicTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Lecteur de musique"
+                    android:textSize="20sp" />
+
                 <!-- Music Player Bar on Home Screen (Live Album Art Thumbnail + Track Info + Media Controls) -->
                 <LinearLayout
                     android:id="@+id/musicShortcutBar"
@@ -322,6 +330,14 @@
                         android:text="⏭"
                         android:textSize="14sp" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvQuoteTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Citation du jour"
+                    android:textSize="20sp" />
 
                 <!-- Daily Quote & Horoscope (Unified Typography) -->
                 <LinearLayout
@@ -559,6 +575,14 @@
                         android:paddingHorizontal="12dp"
                         android:paddingVertical="9dp">
 
+                        <ImageView
+                            android:id="@+id/ivHomeEpubCover"
+                            android:layout_width="38dp"
+                            android:layout_height="52dp"
+                            android:layout_marginEnd="10dp"
+                            android:scaleType="centerCrop"
+                            android:visibility="gone" />
+
                         <LinearLayout
                             android:id="@+id/homeEpubInfo"
                             android:layout_width="0dp"
@@ -609,6 +633,14 @@
                         android:orientation="horizontal"
                         android:paddingHorizontal="12dp"
                         android:paddingVertical="9dp">
+
+                        <ImageView
+                            android:id="@+id/ivHomeGameCover"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:layout_marginEnd="10dp"
+                            android:scaleType="centerCrop"
+                            android:visibility="gone" />
 
                         <LinearLayout
                             android:id="@+id/homeGamesInfo"

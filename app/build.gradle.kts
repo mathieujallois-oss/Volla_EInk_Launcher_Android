@@ -11,12 +11,25 @@ android {
         applicationId = "org.einklauncher.home"
         minSdk = 26
         targetSdk = 34
-        versionCode = 143
-        versionName = "10.26.0"
+        versionCode = 145
+        versionName = "10.27.1"
+    }
+
+    // Signature stable : sans elle, GitHub Actions genere une nouvelle
+    // cle debug a chaque build et Android refuse la mise a jour.
+    signingConfigs {
+        create("stable") {
+            storeFile = file("eink-release.p12")
+            storePassword = "einklauncher"
+            keyAlias = "eink"
+            keyPassword = "einklauncher"
+            storeType = "PKCS12"
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("stable")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -24,6 +37,7 @@ android {
             )
         }
         debug {
+            signingConfig = signingConfigs.getByName("stable")
             isMinifyEnabled = false
         }
     }

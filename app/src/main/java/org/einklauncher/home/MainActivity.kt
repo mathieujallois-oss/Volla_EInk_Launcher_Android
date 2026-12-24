@@ -1679,6 +1679,10 @@ class MainActivity : AppCompatActivity() {
                 "Rechercher" to {
                     findViewById<View>(R.id.appSearchBox).visibility = View.VISIBLE
                     etAppFilter.requestFocus()
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
+                        as? android.view.inputmethod.InputMethodManager
+                    imm?.showSoftInput(etAppFilter,
+                        android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
                     Unit
                 },
                 "Affichage" to { showAppsDisplayMenu() }
@@ -2126,6 +2130,52 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var epubCoverCache: Pair<String, android.graphics.Bitmap?>? = null
+
+    private fun epubCoverBitmap(book: EpubBookMeta): android.graphics.Bitmap? {
+        epubCoverCache?.let { if (it.first == book.fileName) return it.second }
+        var bmp: android.graphics.Bitmap? = null
+        try {
+            val file = java.io.File(java.io.File(filesDir, "epubs"), book.fileName)
+            if (file.exists()) {
+                java.util.zip.ZipFile(file).use { zip ->
+                    val entries = zip.entries().toList()
+                    val cover = entries.firstOrNull {
+                        val n = it.name.lowercase()
+                        n.contains("cover") && (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png"))
+                    } ?: entries.firstOrNull {
+                        val n = it.name.lowercase()
+                        n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png")
+                    }
+                    if (cover != null) {
+                        bmp = zip.getInputStream(cover).use {
+                            android.graphics.BitmapFactory.decodeStream(it)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        epubCoverCache = book.fileName to bmp
+        return bmp
+    }
+
+    private fun gameTileBitmap(title: String): android.graphics.Bitmap {
+        val size = 132
+        val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        val hue = (title.hashCode() and 0xFF) / 255f * 360f
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.55f, 0.45f))
+        canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), 24f, 24f, paint)
+        paint.color = android.graphics.Color.WHITE
+        paint.textSize = 56f
+        paint.typeface = palette.typefaceBold
+        paint.textAlign = android.graphics.Paint.Align.CENTER
+        val initial = title.trim().firstOrNull()?.uppercase() ?: "?"
+        canvas.drawText(initial, size / 2f, size / 2f + 20f, paint)
+        return bmp
+    }
+
     private fun renderHomeNewsAndSport() {
         if (!::tvHomeRssItem1.isInitialized) return
         if (!homeAutoFetched) {
@@ -2146,7 +2196,9 @@ class MainActivity : AppCompatActivity() {
             styleBox(btnBooksBackHome, palette.accent, false, 16f)
             btnBooksBackHome.setTextColor(palette.accentText)
         }
-        for (h in listOf(tvHomeRssHeader, tvHomeSportHeader)) {
+        for (h in listOf(tvHomeRssHeader, tvHomeSportHeader,
+            findViewById<TextView>(R.id.tvMusicTitle),
+            findViewById<TextView>(R.id.tvQuoteTitle))) {
             h.setTextColor(palette.textSecondary)
             h.typeface = palette.typeface
             h.textSize = TypeScale.PAGE_TITLE * palette.fontScale
@@ -2192,10 +2244,17 @@ class MainActivity : AppCompatActivity() {
         val lastBook = books.lastOrNull()
         val todayStr = formatDurationFr(PrefsManager.getReadingTodaySeconds(this))
         val pages = PrefsManager.getReadingPagesTotal(this)
+        val epubCover = findViewById<android.widget.ImageView>(R.id.ivHomeEpubCover)
         if (lastBook != null) {
+            val cover = epubCoverBitmap(lastBook)
+            if (cover != null) {
+                epubCover.setImageBitmap(cover)
+                epubCover.visibility = View.VISIBLE
+            } else epubCover.visibility = View.GONE
             tvHomeEpubTitle.text = "📚 ${lastBook.title}"
             tvHomeEpubStats.text = "Aujourd'hui : $todayStr · $pages p. · ${books.size} livre(s)"
         } else {
+            epubCover.visibility = View.GONE
             tvHomeEpubTitle.text = "📚 EPUB · Aucun livre"
             tvHomeEpubStats.text = "Appuyer sur + pour importer un EPUB"
         }
@@ -2205,10 +2264,14 @@ class MainActivity : AppCompatActivity() {
         tvHomeGamesTitle.setTextColor(palette.textPrimary)
         tvHomeGamesStats.setTextColor(palette.textSecondary)
         val lastRom = gbRoms.firstOrNull()
+        val gameCover = findViewById<android.widget.ImageView>(R.id.ivHomeGameCover)
         if (lastRom != null) {
+            gameCover.setImageBitmap(gameTileBitmap(lastRom.title))
+            gameCover.visibility = View.VISIBLE
             tvHomeGamesTitle.text = "🎮 ${lastRom.title}"
             tvHomeGamesStats.text = "${gbRoms.size} jeu(x) installé(s) · Appuyer pour jouer"
         } else {
+            gameCover.visibility = View.GONE
             tvHomeGamesTitle.text = "🎮 Jeux · Aucune ROM"
             tvHomeGamesStats.text = "Appuyer sur + pour ajouter un jeu"
         }
@@ -3962,6 +4025,8 @@ class MainActivity : AppCompatActivity() {
         pageSettings.visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
         pageContacts.visibility = if (tab == TAB_CONTACTS) View.VISIBLE else View.GONE
         pageHub.visibility = if (tab == TAB_HUB) View.VISIBLE else View.GONE
+        if (tab != TAB_APPS && ::appSearchBox.isInitialized) appSearchBox.visibility = View.GONE
+        if (::btnAfModeToggle.isInitialized) btnAfModeToggle.visibility = View.GONE
         pageActiveFrames.visibility = if (tab == TAB_ACTIVE_FRAMES) View.VISIBLE else View.GONE
         applyPulleyOnlyMode()
         renderHomeFavDock(true)
