@@ -762,6 +762,14 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setFlatUi(this, true)
             PrefsManager.setWallpaperEnabled(this, false)
         }
+        // MeeGo comme lanceur d'origine : thème + masque, appliqué une fois.
+        if (!PrefsManager.isMeegoDefaultApplied(this)) {
+            PrefsManager.setMeegoDefaultApplied(this)
+            PrefsManager.setThemePreset(this, PrefsManager.THEME_MEEGO)
+            PrefsManager.setIconMaskMode(this, IconMasks.MODE_MEEGO)
+            PrefsManager.setFlatUi(this, true)
+            PrefsManager.setWallpaperEnabled(this, false)
+        }
         // Grille façon MeeGo : 4 colonnes, appliqué une fois.
         if (!PrefsManager.isMeegoGridApplied(this)) {
             PrefsManager.setMeegoGridApplied(this)
@@ -863,6 +871,7 @@ class MainActivity : AppCompatActivity() {
         if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
             renderHubPage(animateDir = 0)
         }
+        renderHomeFeed()
         applyEdgeGestureExclusion()
         refreshAdaptiveColorsFromWallpaper()
         maybeAutoRotateKpopPhoto(isResumeTrigger = true)
@@ -1526,31 +1535,159 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pulleyItemsForCurrentPage(): List<Pair<String, () -> Unit>> {
+        // Ordre homogène partout : Accueil en premier, puis les actions de
+        // la page, puis Recherche, Réglages rapides, E-Ink, Applications,
+        // Notifications en dernier.
         val accueil: Pair<String, () -> Unit> = "Accueil" to { btnDockHome.performClick(); Unit }
         val recherche: Pair<String, () -> Unit> = "Recherche" to { btnDockSearch.performClick(); Unit }
+        val rapides: Pair<String, () -> Unit> = "Réglages rapides" to { showMeegoQuickSettings() }
         val eink: Pair<String, () -> Unit> = "E-Ink" to { cycleEInkMode() }
         val applications: Pair<String, () -> Unit> = "Applications" to { showTab(TAB_APPS) }
         val notifications: Pair<String, () -> Unit> = "Notifications" to { showTab(TAB_HUB) }
-        return when (activeTab) {
+        val pageActions: List<Pair<String, () -> Unit>> = when (activeTab) {
             TAB_ACTIVE_FRAMES -> listOf(
-                (if (afShowBubbles) "Vue Cartes" else "Vue Bulles") to { btnAfModeToggle.performClick() },
-                accueil, recherche, eink, applications
+                (if (afShowBubbles) "Vue Cartes" else "Vue Bulles") to { btnAfModeToggle.performClick(); Unit }
             )
             TAB_APPS -> listOf(
-                "Perso" to { chipAppPersonal.performClick() },
-                "Pro" to { chipAppWork.performClick() },
-                "Toutes" to { chipAppAll.performClick() },
+                "Perso" to { chipAppPersonal.performClick(); Unit },
+                "Pro" to { chipAppWork.performClick(); Unit },
+                "Toutes" to { chipAppAll.performClick(); Unit },
                 "Rechercher" to {
                     findViewById<View>(R.id.appSearchBox).visibility = View.VISIBLE
                     etAppFilter.requestFocus()
+                    Unit
                 },
-                "Affichage" to { showAppsDisplayMenu() },
-                accueil, eink
+                "Affichage" to { showAppsDisplayMenu() }
             )
-            TAB_HUB -> listOf(accueil, recherche, eink, applications)
-            TAB_SETTINGS -> listOf(accueil, recherche, eink, applications)
-            TAB_SPRINGBOARD -> listOf(recherche, eink, applications, notifications)
-            else -> listOf(accueil, recherche, eink, applications, notifications)
+            else -> emptyList()
+        }
+        val tail = mutableListOf<Pair<String, () -> Unit>>()
+        if (activeTab != TAB_APPS) tail.add(recherche)
+        tail.add(rapides)
+        tail.add(eink)
+        if (activeTab != TAB_APPS) tail.add(applications)
+        if (activeTab != TAB_HUB) tail.add(notifications)
+        return listOf(accueil) + pageActions + tail
+    }
+
+    /** Panneau de réglages rapides façon MeeGo : liste noire, lignes + chevron. */
+    private fun showMeegoQuickSettings() {
+        val d = resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(20), px(4), px(20), px(8))
+        }
+        fun row(label: String, action: () -> Unit) {
+            col.addView(TextView(this).apply {
+                text = "$label                        ›"
+                setTextColor(palette.textPrimary)
+                typeface = palette.typeface
+                textSize = TypeScale.TITLE * palette.fontScale
+                setPadding(0, px(13), 0, px(13))
+                setOnClickListener { action() }
+            })
+            col.addView(View(this).apply { setBackgroundColor(palette.border) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+        }
+        row("Wi-Fi") { try { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} }
+        row("Bluetooth") { try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) {} }
+        row("Données mobiles") { try { startActivity(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)) } catch (_: Exception) {} }
+        row("Mode avion") { try { startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) } catch (_: Exception) {} }
+        row("Ne pas déranger") { try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) {} }
+        row("Localisation") { try { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } catch (_: Exception) {} }
+        var torchOn = false
+        row("Lampe torche") {
+            try {
+                val cm = getSystemService(android.hardware.camera2.CameraManager::class.java)
+                val id = cm?.cameraIdList?.firstOrNull()
+                if (cm != null && id != null) {
+                    torchOn = !torchOn
+                    cm.setTorchMode(id, torchOn)
+                }
+            } catch (_: Exception) {}
+        }
+        col.addView(TextView(this).apply {
+            text = "Luminosité"
+            setTextColor(palette.textPrimary)
+            typeface = palette.typeface
+            textSize = TypeScale.TITLE * palette.fontScale
+            setPadding(0, px(16), 0, px(4))
+        })
+        col.addView(SeekBar(this).apply {
+            max = 100
+            progress = ((window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.7f) * 100).toInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val attrs = window.attributes
+                    attrs.screenBrightness = (value.coerceIn(5, 100)) / 100f
+                    window.attributes = attrs
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        })
+        val scroll = ScrollView(this).apply { addView(col) }
+        AlertDialog.Builder(this)
+            .setTitle("Réglages rapides")
+            .setView(scroll)
+            .setPositiveButton("Fermer", null)
+            .showSafely()
+    }
+
+    /** Flux MeeGo sur l'accueil : 3 derniers messages, toucher pour ouvrir. */
+    private fun renderHomeFeed() {
+        val container = findViewById<LinearLayout>(R.id.homeFeedContainer) ?: return
+        val items = MediaNotificationListener.getSnapshot()
+            .filter { it.title.isNotBlank() || it.text.isNotBlank() }
+            .sortedByDescending { it.postTime }
+            .take(3)
+        container.removeAllViews()
+        if (items.isEmpty()) {
+            container.visibility = View.GONE
+            return
+        }
+        container.visibility = View.VISIBLE
+        val d = resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        container.addView(TextView(this).apply {
+            text = "Flux"
+            setTextColor(palette.textSecondary)
+            typeface = palette.typeface
+            textSize = TypeScale.TITLE * palette.fontScale
+            setPadding(px(4), px(8), 0, px(2))
+            setOnClickListener { showTab(TAB_HUB) }
+        })
+        for (n in items) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(px(4), px(8), px(4), px(8))
+                setOnClickListener {
+                    MediaNotificationListener.markRead(this@MainActivity, n)
+                    try { n.contentIntent?.send() } catch (_: Exception) { showTab(TAB_HUB) }
+                }
+                setOnLongClickListener { showTab(TAB_HUB); true }
+            }
+            row.addView(TextView(this).apply {
+                text = if (n.title.isNotBlank()) n.title else n.appLabel
+                setTextColor(palette.textPrimary)
+                typeface = palette.typefaceBold
+                textSize = TypeScale.BODY * palette.fontScale
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            if (n.text.isNotBlank()) row.addView(TextView(this).apply {
+                text = n.text
+                setTextColor(palette.textSecondary)
+                typeface = palette.typeface
+                textSize = TypeScale.META * palette.fontScale
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            container.addView(row)
+            container.addView(View(this).apply { setBackgroundColor(palette.border) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
         }
     }
 
