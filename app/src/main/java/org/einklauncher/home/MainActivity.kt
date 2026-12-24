@@ -5115,10 +5115,27 @@ class MainActivity : AppCompatActivity() {
                     val child = rv.getChildAt(i)
                     val center = (child.top + child.height / 2f) / h
                     val edge = minOf(center, 1f - center).coerceIn(0f, 0.5f) / 0.5f
-                    val scale = 0.82f + 0.18f * edge
-                    child.scaleX = scale
-                    child.scaleY = scale
-                    child.alpha = 0.45f + 0.55f * edge
+                    when (PrefsManager.getScrollEffect(this@MainActivity)) {
+                        1 -> { // Vague : grossit au centre, jamais terne
+                            val scale = 0.96f + 0.10f * edge
+                            child.scaleX = scale; child.scaleY = scale
+                            child.alpha = 1f; child.rotationX = 0f
+                        }
+                        2 -> { // Inclinaison 3D façon roue
+                            child.scaleX = 1f; child.scaleY = 1f; child.alpha = 1f
+                            child.cameraDistance = 1200f * resources.displayMetrics.density
+                            child.rotationX = (0.5f - center) * 36f
+                        }
+                        3 -> { // Rétrécissement des bords
+                            val scale = 0.82f + 0.18f * edge
+                            child.scaleX = scale; child.scaleY = scale
+                            child.alpha = 0.45f + 0.55f * edge; child.rotationX = 0f
+                        }
+                        else -> {
+                            child.scaleX = 1f; child.scaleY = 1f
+                            child.alpha = 1f; child.rotationX = 0f
+                        }
+                    }
                 }
             }
         })
@@ -7861,6 +7878,14 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_SHORT
             ).show()
         }
+        findViewById<TextView>(R.id.btnSetScrollEffect).setOnClickListener {
+            val next = (PrefsManager.getScrollEffect(this) + 1) % 4
+            PrefsManager.setScrollEffect(this, next)
+            renderSettingsTexts()
+            Toast.makeText(this, "Effet de défilement : " +
+                listOf("Aucun", "Vague", "Inclinaison 3D", "Rétrécissement des bords")[next],
+                Toast.LENGTH_SHORT).show()
+        }
         findViewById<TextView>(R.id.btnSetCurrentAppPage).setOnClickListener {
             val next = !PrefsManager.isCurrentAppPageEnabled(this)
             PrefsManager.setCurrentAppPageEnabled(this, next)
@@ -8905,6 +8930,9 @@ class MainActivity : AppCompatActivity() {
         val orderPreview = PrefsManager.getDockOrder(this).filter { it != "settings" }.joinToString(" · ") { if (it == "books") "Livres/Jeux" else PrefsManager.dockItemLabel(it).substringBefore(" ") }
         btnSetDockOrder.text = "Ordre des icônes : $orderPreview"
         btnSetHoldPageNav.text = "Navigation au maintien du doigt : ${if (PrefsManager.isHoldPageNavEnabled(this)) "Activée" else "Désactivée"}"
+        findViewById<TextView>(R.id.btnSetScrollEffect).text =
+            "Effet de défilement : " + listOf("Aucun", "Vague", "Inclinaison 3D",
+                "Rétrécissement des bords")[PrefsManager.getScrollEffect(this).coerceIn(0, 3)]
         findViewById<TextView>(R.id.btnSetCurrentAppPage).text =
             "Page Application en cours : ${if (PrefsManager.isCurrentAppPageEnabled(this)) "Ajoutée" else "Retirée"}"
         btnSetImmersiveFullscreen.text = "Plein écran immersif : ${if (PrefsManager.isImmersiveFullscreen(this)) "Activé (barres masquées)" else "Désactivé (barres affichées)"}"

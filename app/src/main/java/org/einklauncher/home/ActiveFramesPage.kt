@@ -161,10 +161,27 @@ object ActiveFramesPage {
                     val rowView = grid.getChildAt(i)
                     val center = (rowView.top - scrollY + rowView.height / 2f) / h
                     val edge = minOf(center, 1f - center).coerceIn(0f, 0.5f) / 0.5f
-                    val scale = 0.86f + 0.14f * edge
-                    rowView.scaleX = scale
-                    rowView.scaleY = scale
-                    rowView.alpha = 0.5f + 0.5f * edge
+                    when (PrefsManager.getScrollEffect(ctx)) {
+                        1 -> {
+                            val scale = 0.97f + 0.07f * edge
+                            rowView.scaleX = scale; rowView.scaleY = scale
+                            rowView.alpha = 1f; rowView.rotationX = 0f
+                        }
+                        2 -> {
+                            rowView.scaleX = 1f; rowView.scaleY = 1f; rowView.alpha = 1f
+                            rowView.cameraDistance = 1200f * ctx.resources.displayMetrics.density
+                            rowView.rotationX = (0.5f - center) * 30f
+                        }
+                        3 -> {
+                            val scale = 0.86f + 0.14f * edge
+                            rowView.scaleX = scale; rowView.scaleY = scale
+                            rowView.alpha = 0.5f + 0.5f * edge; rowView.rotationX = 0f
+                        }
+                        else -> {
+                            rowView.scaleX = 1f; rowView.scaleY = 1f
+                            rowView.alpha = 1f; rowView.rotationX = 0f
+                        }
+                    }
                 }
             }
         }

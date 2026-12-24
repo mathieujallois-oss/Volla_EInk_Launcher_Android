@@ -24,7 +24,7 @@ object SettingsUi {
     private val categories = listOf(
         Category("🎨", "Apparence", "Thème, police, couleurs", listOf(R.id.btnSetTheme, R.id.btnSetEInkMax,
             R.id.btnSetFontStyle, R.id.btnSetTextSize, R.id.btnSetFlatUi, R.id.btnSetCustomAccent,
-            R.id.btnSetCustomTextColor, R.id.btnSetCustomBgColor)),
+            R.id.btnSetCustomTextColor, R.id.btnSetCustomBgColor, R.id.btnSetScrollEffect)),
         Category("🧭", "Navigation", "Plein écran et pastilles latérales", listOf(R.id.btnSetCurrentAppPage, R.id.btnSetImmersiveFullscreen,
             R.id.btnSetDotSide, R.id.btnSetSecondDot, R.id.btnSetSecondDotApps)),
         Category("🖼", "Fonds d’écran", "Image, flou, animation, diaporama", listOf(R.id.btnSetWallpaperImage,

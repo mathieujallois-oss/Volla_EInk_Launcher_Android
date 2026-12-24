@@ -1145,6 +1145,10 @@ object PrefsManager {
     fun setDockReplacesBottomBar(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("dock_replaces_bottom_bar", v).apply()
     fun isPulleyOnlyMode(ctx: Context): Boolean = true
+    // Effet de défilement : 0 aucun, 1 vague, 2 inclinaison 3D, 3 bords
+    fun getScrollEffect(ctx: Context): Int = prefs(ctx).getInt("scroll_effect", 1)
+    fun setScrollEffect(ctx: Context, v: Int) =
+        prefs(ctx).edit().putInt("scroll_effect", v).apply()
     fun isCurrentAppPageEnabled(ctx: Context): Boolean =
         prefs(ctx).getBoolean("current_app_page", false)
     fun setCurrentAppPageEnabled(ctx: Context, v: Boolean) =
