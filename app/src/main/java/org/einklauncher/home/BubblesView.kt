@@ -102,6 +102,7 @@ class BubblesView @JvmOverloads constructor(
         var accentColor = Color.RED
         var ringColor = Color.GRAY
         var labelColor = Color.GRAY
+        var fillColor = Color.DKGRAY
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val d = resources.displayMetrics.density
@@ -109,17 +110,15 @@ class BubblesView @JvmOverloads constructor(
             val cy = width / 2f
             val r = width / 2f - 6f * d
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-            // fond du trou, en creux
+            // intérieur rempli d'une couleur du thème
             paint.style = android.graphics.Paint.Style.FILL
-            paint.color = ColorUtils.setAlphaComponent(Color.BLACK, if (highlighted) 90 else 55)
+            paint.color = if (highlighted) accentColor else fillColor
             canvas.drawCircle(cx, cy, r, paint)
-            // anneau
+            // cercle fermé, trait plein
             paint.style = android.graphics.Paint.Style.STROKE
-            paint.strokeWidth = (if (highlighted) 4f else 2.5f) * d
+            paint.strokeWidth = (if (highlighted) 4f else 3f) * d
             paint.color = if (highlighted) accentColor else ringColor
-            paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f * d, 7f * d), 0f)
             canvas.drawCircle(cx, cy, r, paint)
-            paint.pathEffect = null
             // libellé
             paint.style = android.graphics.Paint.Style.FILL
             paint.color = if (highlighted) accentColor else labelColor
@@ -133,7 +132,7 @@ class BubblesView @JvmOverloads constructor(
     private fun holeCenter(): Pair<Float, Float> {
         val d = resources.displayMetrics.density
         val holeR = 58f * d
-        return (width / 2f) to (height - holeR - 30f * d)
+        return (width / 2f) to (holeR + 16f * d)
     }
 
     private fun layoutHole() {
@@ -392,9 +391,10 @@ class BubblesView @JvmOverloads constructor(
         if (holeMode) {
             val hv = HoleView(context).apply {
                 accentColor = palette.accent
-                ringColor = palette.textMuted
+                ringColor = palette.accent
                 labelColor = palette.textSecondary
-                alpha = 0.85f
+                fillColor = ColorUtils.setAlphaComponent(palette.accent, 70)
+                alpha = 1f
             }
             holeView = hv
             addView(hv)
@@ -469,9 +469,10 @@ class BubblesView @JvmOverloads constructor(
         val avgSize = bubbleNodes.map { it.sizePx }.average().toFloat()
         val gap = 10f * d
         val stepX = min(avgSize + gap, (w - pad * 2f) / max(1, cols))
-        val usableH = if (holeMode) h - 170f * d else h.toFloat()
+        val topOffset = if (holeMode) 170f * d else 0f
+        val usableH = h - topOffset
         val stepY = min(avgSize + gap, (usableH - pad * 2f) / max(1, rows))
-        val startY = (usableH - (rows - 1) * stepY) / 2f
+        val startY = topOffset + (usableH - (rows - 1) * stepY) / 2f
 
         for (i in 0 until n) {
             val row = i / cols

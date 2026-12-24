@@ -754,6 +754,14 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        // Thème Sailfish par défaut, appliqué une fois à la mise à jour.
+        if (!PrefsManager.isSailfishDefaultApplied(this)) {
+            PrefsManager.setSailfishDefaultApplied(this)
+            PrefsManager.setThemePreset(this, PrefsManager.THEME_SAILFISH)
+            PrefsManager.setIconMaskMode(this, IconMasks.MODE_SAILFISH)
+            PrefsManager.setFlatUi(this, true)
+            PrefsManager.setWallpaperEnabled(this, false)
+        }
         palette = EInkController.buildPalette(this)
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
@@ -7511,7 +7519,7 @@ class MainActivity : AppCompatActivity() {
                 when (which) {
                     PrefsManager.THEME_MEEGO -> {
                         PrefsManager.setFontStyle(this, PrefsManager.FONT_SANS)
-                        PrefsManager.setFlatUi(this, false)
+                        PrefsManager.setFlatUi(this, true)
                         if (PrefsManager.getIconMaskMode(this) != IconMasks.MODE_MEEGO) {
                             PrefsManager.setIconMaskMode(this, IconMasks.MODE_MEEGO)
                             recreateForMask = true

@@ -318,7 +318,7 @@ object PrefsManager {
     fun setEInkMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_EINK_MODE, mode).apply()
 
     fun getThemePreset(ctx: Context): Int =
-        prefs(ctx).getInt(KEY_THEME_PRESET, THEME_LIGHT).let {
+        prefs(ctx).getInt(KEY_THEME_PRESET, THEME_SAILFISH).let {
             if (it in 0..3 || it == THEME_RETHING || it == THEME_MEEGO || it == THEME_SAILFISH) it else 1
         }
     fun setThemePreset(ctx: Context, preset: Int) = prefs(ctx).edit().putInt(KEY_THEME_PRESET, preset).apply()
@@ -664,7 +664,7 @@ object PrefsManager {
     fun getIconPackPackage(ctx: Context): String = prefs(ctx).getString(KEY_ICON_PACK, "") ?: ""
 
     fun getIconMaskMode(ctx: Context): Int =
-        prefs(ctx).getInt("icon_mask_mode", IconMasks.MODE_NONE).coerceIn(0, 2)
+        prefs(ctx).getInt("icon_mask_mode", IconMasks.MODE_SAILFISH).coerceIn(0, 2)
     fun setIconMaskMode(ctx: Context, mode: Int) =
         prefs(ctx).edit().putInt("icon_mask_mode", mode.coerceIn(0, 2)).apply()
     fun setIconPackPackage(ctx: Context, pkg: String) = prefs(ctx).edit().putString(KEY_ICON_PACK, pkg).apply()
@@ -1104,6 +1104,10 @@ object PrefsManager {
 
     // Swipe haut maintenu depuis une application : ouvrir les fenêtres
     // E-Ink Launcher au lieu du multitâche système horizontal.
+    fun isSailfishDefaultApplied(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("sailfish_default_applied", false)
+    fun setSailfishDefaultApplied(ctx: Context) =
+        prefs(ctx).edit().putBoolean("sailfish_default_applied", true).apply()
     fun isDockReplacesBottomBar(ctx: Context): Boolean =
         prefs(ctx).getBoolean("dock_replaces_bottom_bar", false)
     fun setDockReplacesBottomBar(ctx: Context, v: Boolean) =
