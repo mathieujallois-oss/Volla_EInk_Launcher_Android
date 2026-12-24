@@ -1347,7 +1347,22 @@ class MainActivity : AppCompatActivity() {
 
     /** Les cartes se posent en cascade, comme dans le multitâche MeeGo. */
     private fun animateFramesArrival() {
-        if (palette.isEInkMax || !::afCardsHost.isInitialized) return
+        if (palette.isEInkMax) return
+        // Bulles : elles jaillissent en rebondissant, comme des bulles de savon.
+        if (afShowBubbles && ::afBubblesView.isInitialized && afBubblesView.visibility == View.VISIBLE) {
+            afBubblesView.animate().cancel()
+            afBubblesView.alpha = 0f
+            afBubblesView.scaleX = 0.55f
+            afBubblesView.scaleY = 0.55f
+            afBubblesView.translationY = dp(70).toFloat()
+            afBubblesView.animate()
+                .alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                .setDuration(560L)
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.7f))
+                .start()
+            return
+        }
+        if (!::afCardsHost.isInitialized) return
         if (afCardsHost.visibility != View.VISIBLE) return
         val cards = mutableListOf<View>()
         fun walk(view: View, depth: Int) {
@@ -1364,14 +1379,16 @@ class MainActivity : AppCompatActivity() {
         cards.forEachIndexed { index, card ->
             card.animate().cancel()
             card.alpha = 0f
-            card.translationY = dp(26).toFloat()
-            card.scaleX = 0.92f
-            card.scaleY = 0.92f
+            card.translationY = dp(34).toFloat()
+            card.scaleX = 0.9f
+            card.scaleY = 0.9f
+            card.rotationX = 38f
+            card.cameraDistance = dp(900).toFloat()
             card.animate()
-                .alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                .setStartDelay(index * 28L)
-                .setDuration(300L)
-                .setInterpolator(DecelerateInterpolator(1.6f))
+                .alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).rotationX(0f)
+                .setStartDelay(index * 34L)
+                .setDuration(380L)
+                .setInterpolator(DecelerateInterpolator(1.7f))
                 .start()
         }
     }

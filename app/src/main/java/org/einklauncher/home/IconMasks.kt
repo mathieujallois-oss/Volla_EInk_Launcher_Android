@@ -58,9 +58,21 @@ object IconMasks {
             )
         }
         canvas.drawRect(rect, bgPaint)
+        // Zoom central : les icônes adaptatives Android ont une marge
+        // (souvent blanche) autour du motif ; on zoome pour ne garder que
+        // la couleur de l'icône, bord à bord comme sur MeeGo.
+        val zoom = 1.38f
+        val inset = ((zoom - 1f) * size / 2f).toInt()
         val clone = icon.constantState?.newDrawable()?.mutate() ?: icon
-        clone.setBounds(0, 0, size, size)
+        clone.setBounds(-inset, -inset, size + inset, size + inset)
+        // Couleurs plus flashy, comme les icônes MeeGo qui sautaient à l'œil.
+        val sat = android.graphics.ColorMatrix().apply { setSaturation(1.45f) }
+        val layer = Paint().apply {
+            colorFilter = android.graphics.ColorMatrixColorFilter(sat)
+        }
+        val saved = canvas.saveLayer(rect, layer)
         clone.draw(canvas)
+        canvas.restoreToCount(saved)
         if (mode == MODE_MEEGO) {
             // Reflet brillant du haut, signature MeeGo Harmattan.
             val gloss = Paint(Paint.ANTI_ALIAS_FLAG).apply {
