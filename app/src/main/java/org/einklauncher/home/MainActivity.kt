@@ -136,6 +136,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var palette: Palette
     private var activeTab = TAB_SPRINGBOARD
+    private var homeFeedFilter = "Tout"
     private var previousTabBeforeContacts = TAB_SPRINGBOARD
     private var previousTabBeforeHub = TAB_SPRINGBOARD
     private var activeAppFilterMode = APP_FILTER_PERSONAL
@@ -761,6 +762,13 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setIconMaskMode(this, IconMasks.MODE_SAILFISH)
             PrefsManager.setFlatUi(this, true)
             PrefsManager.setWallpaperEnabled(this, false)
+        }
+        // Premier démarrage : icônes affichées, police Pure, grille d'icônes.
+        if (!PrefsManager.isPureDefaultApplied(this)) {
+            PrefsManager.setPureDefaultApplied(this)
+            PrefsManager.setShowAppIcons(this, true)
+            PrefsManager.setFontStyle(this, PrefsManager.FONT_PURE)
+            PrefsManager.setAppLayoutMode(this, PrefsManager.APP_LAYOUT_GRID_SCROLL)
         }
         // MeeGo comme lanceur d'origine : thème + masque, appliqué une fois.
         if (!PrefsManager.isMeegoDefaultApplied(this)) {
@@ -1566,7 +1574,6 @@ class MainActivity : AppCompatActivity() {
         tail.add(rapides)
         tail.add(eink)
         if (activeTab != TAB_APPS) tail.add(applications)
-        if (activeTab != TAB_HUB) tail.add(notifications)
         return listOf(accueil) + pageActions + tail
     }
 
@@ -1641,8 +1648,15 @@ class MainActivity : AppCompatActivity() {
         val container = findViewById<LinearLayout>(R.id.homeFeedContainer) ?: return
         val items = MediaNotificationListener.getSnapshot()
             .filter { it.title.isNotBlank() || it.text.isNotBlank() }
+            .filter {
+                when (homeFeedFilter) {
+                    "Messages" -> it.isMessaging
+                    "En cours" -> it.isOngoing
+                    else -> true
+                }
+            }
             .sortedByDescending { it.postTime }
-            .take(8)
+            .take(12)
         container.removeAllViews()
         if (items.isEmpty()) {
             container.visibility = View.GONE
@@ -1657,11 +1671,10 @@ class MainActivity : AppCompatActivity() {
             typeface = palette.typeface
             textSize = TypeScale.TITLE * palette.fontScale
             setPadding(px(4), px(8), 0, px(2))
-            setOnClickListener { showTab(TAB_HUB) }
         })
         // Accès comptes fusionné (vue tiroir) : pastilles tactiles.
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for (label in listOf("Notifications", "Messages", "Agenda", "Centre")) {
+        for (label in listOf("Tout", "Messages", "En cours")) {
             chips.addView(TextView(this).apply {
                 text = label
                 setTextColor(palette.accentText)
@@ -1672,22 +1685,53 @@ class MainActivity : AppCompatActivity() {
                     cornerRadius = px(16).toFloat()
                     setColor(palette.accent)
                 }
-                setOnClickListener { showTab(TAB_HUB) }
+                setOnClickListener { homeFeedFilter = label; renderHomeFeed() }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(8) })
         }
         container.addView(chips, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = px(6); bottomMargin = px(4) })
+        var lastDay = ""
         for (n in items) {
+            val day = run {
+                val cal = java.util.Calendar.getInstance()
+                val today = cal.get(java.util.Calendar.DAY_OF_YEAR)
+                val year = cal.get(java.util.Calendar.YEAR)
+                cal.timeInMillis = n.postTime
+                when {
+                    cal.get(java.util.Calendar.YEAR) == year &&
+                        cal.get(java.util.Calendar.DAY_OF_YEAR) == today -> "Aujourd'hui"
+                    cal.get(java.util.Calendar.YEAR) == year &&
+                        cal.get(java.util.Calendar.DAY_OF_YEAR) == today - 1 -> "Hier"
+                    else -> java.text.SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(java.util.Date(n.postTime))
+                }
+            }
+            if (day != lastDay) {
+                lastDay = day
+                container.addView(TextView(this).apply {
+                    text = day
+                    setTextColor(palette.textSecondary)
+                    typeface = palette.typeface
+                    textSize = TypeScale.PAGE_TITLE * palette.fontScale
+                    setPadding(px(4), px(16), 0, px(4))
+                })
+            }
+            if (n.isOngoing) container.addView(TextView(this).apply {
+                text = "● Activité en cours · ${n.appLabel}"
+                setTextColor(palette.accent)
+                typeface = palette.typefaceBold
+                textSize = TypeScale.META * palette.fontScale
+                setPadding(px(4), px(6), 0, 0)
+            })
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(px(4), px(8), px(4), px(8))
                 setOnClickListener {
                     MediaNotificationListener.markRead(this@MainActivity, n)
-                    try { n.contentIntent?.send() } catch (_: Exception) { showTab(TAB_HUB) }
+                    try { n.contentIntent?.send() } catch (_: Exception) {}
                 }
-                setOnLongClickListener { showTab(TAB_HUB); true }
+                setOnLongClickListener { homeFeedFilter = "Tout"; renderHomeFeed(); true }
             }
             row.addView(TextView(this).apply {
                 text = if (n.title.isNotBlank()) n.title else n.appLabel
@@ -4928,7 +4972,8 @@ class MainActivity : AppCompatActivity() {
             appsLp.weight = 1f
             appsContentArea.layoutParams = appsLp
             appsSmartSection.visibility = View.GONE
-            fastScrollApps.visibility = if (activeAppFilterMode == APP_FILTER_FREQ) View.GONE else View.VISIBLE
+            fastScrollApps.visibility = if (activeAppFilterMode == APP_FILTER_FREQ ||
+                PrefsManager.getAppLayoutMode(this) != PrefsManager.APP_LAYOUT_LIST) View.GONE else View.VISIBLE
             fastScrollApps.applyStyle(palette, availableForRail)
         } else {
             val needFallbackApps = filtered.isEmpty() && activeAppFilterMode != APP_FILTER_ALL && !rawQuery.startsWith("@")

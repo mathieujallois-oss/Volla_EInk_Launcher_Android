@@ -85,6 +85,12 @@ object EInkController {
                 Typeface.create(Typeface.MONOSPACE, Typeface.BOLD),
                 0.08f
             )
+            PrefsManager.FONT_PURE -> Triple(
+                // Pure : sans humaniste legere, esprit Nokia Pure.
+                Typeface.create("sans-serif-light", Typeface.NORMAL),
+                Typeface.create("sans-serif", Typeface.BOLD),
+                0.0f
+            )
             PrefsManager.FONT_CYBERPUNK -> Triple(
                 Typeface.create("sans-serif-condensed", Typeface.NORMAL),
                 Typeface.create("sans-serif-condensed", Typeface.BOLD),

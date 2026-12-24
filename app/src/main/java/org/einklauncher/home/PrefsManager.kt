@@ -81,13 +81,15 @@ object PrefsManager {
     const val FONT_MONO = 2
     const val FONT_MATRIX = 3
     const val FONT_CYBERPUNK = 4
+    const val FONT_PURE = 5
 
     val FONT_LABELS = arrayOf(
         "Moderne (Sans-serif)",
         "Classique (Serif / Livre)",
         "Technique (Monospace)",
         "Matrix (Terminal / Code)",
-        "Cyberpunk (Futuriste)"
+        "Cyberpunk (Futuriste)",
+        "Pure"
     )
 
     // App layout modes
@@ -323,7 +325,7 @@ object PrefsManager {
         }
     fun setThemePreset(ctx: Context, preset: Int) = prefs(ctx).edit().putInt(KEY_THEME_PRESET, preset).apply()
 
-    fun getFontStyle(ctx: Context): Int = prefs(ctx).getInt(KEY_FONT_STYLE, FONT_SANS)
+    fun getFontStyle(ctx: Context): Int = prefs(ctx).getInt(KEY_FONT_STYLE, FONT_PURE)
     fun setFontStyle(ctx: Context, style: Int) = prefs(ctx).edit().putInt(KEY_FONT_STYLE, style).apply()
 
     fun isCameraPillVisible(ctx: Context): Boolean =
@@ -644,7 +646,7 @@ object PrefsManager {
         return added
     }
 
-    fun getAppLayoutMode(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_LAYOUT_MODE, APP_LAYOUT_LIST).coerceIn(0, 2)
+    fun getAppLayoutMode(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_LAYOUT_MODE, APP_LAYOUT_GRID_SCROLL).coerceIn(0, 2)
     fun setAppLayoutMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_APP_LAYOUT_MODE, mode.coerceIn(0, 2)).apply()
 
     fun getAppGridCols(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_GRID_COLS, 4).coerceIn(3, 6)
@@ -1104,6 +1106,10 @@ object PrefsManager {
 
     // Swipe haut maintenu depuis une application : ouvrir les fenêtres
     // E-Ink Launcher au lieu du multitâche système horizontal.
+    fun isPureDefaultApplied(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("pure_default_applied", false)
+    fun setPureDefaultApplied(ctx: Context) =
+        prefs(ctx).edit().putBoolean("pure_default_applied", true).apply()
     fun isMeegoDefaultApplied(ctx: Context): Boolean =
         prefs(ctx).getBoolean("meego_default_applied", false)
     fun setMeegoDefaultApplied(ctx: Context) =

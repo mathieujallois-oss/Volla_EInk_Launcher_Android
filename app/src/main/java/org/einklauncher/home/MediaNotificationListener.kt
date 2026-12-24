@@ -19,7 +19,8 @@ data class LiveNotifItem(
     val postTime: Long,
     val contentIntent: PendingIntent?,
     val category: String,
-    val isMessaging: Boolean
+    val isMessaging: Boolean,
+    val isOngoing: Boolean = false
 )
 
 /**
@@ -238,7 +239,8 @@ class MediaNotificationListener : NotificationListenerService() {
             postTime = sbn.postTime,
             contentIntent = n.contentIntent,
             category = cat,
-            isMessaging = isMessaging
+            isMessaging = isMessaging,
+            isOngoing = sbn.isOngoing
         )
     }
 }
