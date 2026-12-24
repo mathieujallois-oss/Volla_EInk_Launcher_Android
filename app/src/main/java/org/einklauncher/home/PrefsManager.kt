@@ -1106,6 +1106,15 @@ object PrefsManager {
 
     // Swipe haut maintenu depuis une application : ouvrir les fenêtres
     // E-Ink Launcher au lieu du multitâche système horizontal.
+    fun isHomeElementOn(ctx: Context, key: String): Boolean =
+        prefs(ctx).getBoolean("home_elem_" + key, true)
+    fun setHomeElementOn(ctx: Context, key: String, on: Boolean) =
+        prefs(ctx).edit().putBoolean("home_elem_" + key, on).apply()
+    fun getHomeOrder(ctx: Context): List<String> =
+        (prefs(ctx).getString("home_order", "musique,citation,tarot,evenements") ?: "")
+            .split(",").filter { it.isNotBlank() }
+    fun setHomeOrder(ctx: Context, order: List<String>) =
+        prefs(ctx).edit().putString("home_order", order.joinToString(",")).apply()
     fun isPureDefaultApplied(ctx: Context): Boolean =
         prefs(ctx).getBoolean("pure_default_applied", false)
     fun setPureDefaultApplied(ctx: Context) =

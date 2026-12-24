@@ -32,7 +32,7 @@ object SettingsUi {
             R.id.btnSetWallpaperBlur, R.id.btnSetThemeAnim)),
         Category("🏠", "Accueil", "Bulles, météo, horoscope", listOf(R.id.btnSetRecentBubbles,
             R.id.btnSetRecentStyle, R.id.btnSetBubbleColor, R.id.btnSetBubbleSpeed, R.id.btnSetBubbleSize,
-            R.id.btnSetHomeFavDock, R.id.btnSetWeatherCity, R.id.btnSetZodiac, R.id.btnSetShowWisdom,
+            R.id.btnSetHomeCustomize, R.id.btnSetHomeFavDock, R.id.btnSetWeatherCity, R.id.btnSetZodiac, R.id.btnSetShowWisdom,
             R.id.btnSetShowFitness, R.id.btnSetSearchEngine)),
         Category("📱", "Applications", "Grille, icônes, musique", listOf(R.id.btnSetAppLayout, R.id.btnSetGridSize,
             R.id.btnSetShowIcons, R.id.btnSetIconPack, R.id.btnSetHiddenApps, R.id.btnSetMusicShortcut,

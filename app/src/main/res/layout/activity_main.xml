@@ -195,6 +195,52 @@
                         android:textSize="12sp" />
                 </LinearLayout>
 
+<!-- Daily Steps & Instant Bike Speed (right below Horoscope) -->
+                <LinearLayout
+                    android:id="@+id/homeFitnessBar"
+                    android:layout_width="wrap_content"
+                    android:layout_gravity="end"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="6dp">
+
+                    <TextView
+                        android:id="@+id/tvStepsCount"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:gravity="start|center_vertical"
+                        android:maxLines="1"
+                        android:paddingEnd="6dp"
+                        android:singleLine="true"
+                        android:text="Pas : --"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:id="@+id/fitnessDivider"
+                        android:layout_width="1dp"
+                        android:layout_height="16dp" />
+
+                    <TextView
+                        android:id="@+id/btnBikeSpeed"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:gravity="end|center_vertical"
+                        android:maxLines="1"
+                        android:paddingStart="6dp"
+                        android:singleLine="true"
+                        android:text="Vélo : -- km/h"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
                 <!-- Music Player Bar on Home Screen (Live Album Art Thumbnail + Track Info + Media Controls) -->
                 <LinearLayout
                     android:id="@+id/musicShortcutBar"
@@ -345,7 +391,22 @@
                         android:textSize="12.5sp" />
 
                     <!-- Tirages tarot placés directement sous l’horoscope -->
-                    <!-- Flux MeeGo : derniers messages, interactif sur l'accueil -->
+
+                    <TextView
+                        android:id="@+id/tvTarotTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Tirage tarot"
+                        android:textSize="20sp" />
+
+                <org.einklauncher.home.HomeTarotWidget
+                        android:id="@+id/homeTarotWidget"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp" />
+                </LinearLayout>
+<!-- Flux MeeGo : derniers messages, interactif sur l'accueil -->
                 <LinearLayout
                     android:id="@+id/homeFeedContainer"
                     android:layout_width="match_parent"
@@ -355,57 +416,7 @@
                     android:paddingHorizontal="4dp"
                     android:visibility="gone" />
 
-                <org.einklauncher.home.HomeTarotWidget
-                        android:id="@+id/homeTarotWidget"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="9dp" />
-                </LinearLayout>
 
-                <!-- Daily Steps & Instant Bike Speed (right below Horoscope) -->
-                <LinearLayout
-                    android:id="@+id/homeFitnessBar"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="6dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="6dp">
-
-                    <TextView
-                        android:id="@+id/tvStepsCount"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:gravity="start|center_vertical"
-                        android:maxLines="1"
-                        android:paddingEnd="6dp"
-                        android:singleLine="true"
-                        android:text="Pas : --"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-
-                    <View
-                        android:id="@+id/fitnessDivider"
-                        android:layout_width="1dp"
-                        android:layout_height="16dp" />
-
-                    <TextView
-                        android:id="@+id/btnBikeSpeed"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:gravity="end|center_vertical"
-                        android:maxLines="1"
-                        android:paddingStart="6dp"
-                        android:singleLine="true"
-                        android:text="Vélo : -- km/h"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
 
                 <!-- Springboard Input Box directly below header (never covered by soft keyboard) -->
                 <!-- Bubbles / Active Frames / Horizontal Cards for Recent Apps -->
@@ -2461,6 +2472,14 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:padding="13dp"
                         android:textSize="14sp" />
 
+                    <TextView
+                        android:id="@+id/btnSetHomeCustomize"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:text="Personnaliser l'accueil"
+                        android:textSize="14sp" />
                     <TextView
                         android:id="@+id/btnSetShowWisdom"
                         android:layout_width="match_parent"

@@ -137,6 +137,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var palette: Palette
     private var activeTab = TAB_SPRINGBOARD
     private var homeFeedFilter = "Tout"
+    private var pendingSetupIndex = -1
     private var previousTabBeforeContacts = TAB_SPRINGBOARD
     private var previousTabBeforeHub = TAB_SPRINGBOARD
     private var activeAppFilterMode = APP_FILTER_PERSONAL
@@ -820,6 +821,11 @@ class MainActivity : AppCompatActivity() {
         enableImmersiveFullscreen()
         // Swipe haut maintenu depuis une application, intercepté par le
         // service d'accessibilité : ouvrir les fenêtres E-Ink, pas l'accueil.
+        if (pendingSetupIndex >= 0) {
+            val idx = pendingSetupIndex
+            pendingSetupIndex = -1
+            window.decorView.postDelayed({ showSetupChecklistFrom(idx) }, 350L)
+        }
         val pendingFramesAt = ActiveFrameService.pendingOpenFramesAt
         if (pendingFramesAt != 0L) {
             ActiveFrameService.pendingOpenFramesAt = 0L
@@ -879,6 +885,7 @@ class MainActivity : AppCompatActivity() {
         if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
             renderHubPage(animateDir = 0)
         }
+        applyHomeCustomization()
         renderHomeFeed()
         applyEdgeGestureExclusion()
         refreshAdaptiveColorsFromWallpaper()
@@ -1409,7 +1416,9 @@ class MainActivity : AppCompatActivity() {
         checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
 
     /** Menu de configuration : tout ce qu'il faut activer pour que le lanceur fonctionne. */
-    private fun showSetupChecklist() {
+    private fun showSetupChecklist() = showSetupChecklistFrom(0)
+
+    private fun showSetupChecklistFrom(fromIndex: Int) {
         PrefsManager.setSetupChecklistShown(this)
         val items = listOf(
             Triple(
@@ -1459,7 +1468,10 @@ class MainActivity : AppCompatActivity() {
                 hasPerm(Manifest.permission.ACTIVITY_RECOGNITION)
             ) to { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_ACTIVITY_RECOGNITION) }
         )
-        showSetupStep(items, 0)
+        // Si l'étape reprise vient d'être activée, passer directement à la suivante.
+        var start = fromIndex
+        while (start < items.size && items[start].first.third) start++
+        showSetupStep(items, start)
     }
 
     /** Guide pas à pas : un service à la fois, avec le chemin exact. */
@@ -1510,10 +1522,109 @@ class MainActivity : AppCompatActivity() {
                 showSetupStep(items, index + 1)
             }
             .setNeutralButton(if (ok) "Vérifier" else "Ouvrir le réglage") { _, _ ->
+                pendingSetupIndex = index
                 action()
-                window.decorView.postDelayed({ showSetupStep(items, index) }, 400L)
             }
             .setNegativeButton("Passer") { _, _ -> showSetupStep(items, index + 1) }
+            .showSafely()
+    }
+
+    private val homeElements = listOf(
+        "musique" to "Lecteur de musique",
+        "citation" to "Citation et horoscope",
+        "tarot" to "Tirage tarot",
+        "evenements" to "Événements (centre de messages)"
+    )
+
+    private fun homeElementView(key: String): View? = when (key) {
+        "musique" -> findViewById(R.id.musicShortcutBar)
+        "citation" -> findViewById(R.id.dailyWisdomCard)
+        "tarot" -> findViewById(R.id.homeTarotWidget)
+        "evenements" -> findViewById(R.id.homeFeedContainer)
+        else -> null
+    }
+
+    private fun applyHomeCustomization() {
+        val order = PrefsManager.getHomeOrder(this).filter { k -> homeElements.any { it.first == k } } +
+            homeElements.map { it.first }.filter { it !in PrefsManager.getHomeOrder(this) }
+        val views = order.mapNotNull { k -> homeElementView(k)?.let { k to it } }
+        val parent = views.firstOrNull()?.second?.parent as? android.view.ViewGroup ?: return
+        val insertAt = views.minOf { parent.indexOfChild(it.second).takeIf { i -> i >= 0 } ?: parent.childCount }
+        for ((key, v) in views) {
+            (v.parent as? android.view.ViewGroup)?.removeView(v)
+            parent.addView(v, minOf(insertAt + order.indexOf(key), parent.childCount))
+            if (key != "evenements") {
+                v.visibility = if (PrefsManager.isHomeElementOn(this, key)) View.VISIBLE else View.GONE
+            }
+        }
+        findViewById<View>(R.id.tvTarotTitle)?.visibility =
+            if (PrefsManager.isHomeElementOn(this, "tarot")) View.VISIBLE else View.GONE
+        if (!PrefsManager.isHomeElementOn(this, "evenements")) {
+            findViewById<View>(R.id.homeFeedContainer)?.visibility = View.GONE
+        }
+    }
+
+    private fun showHomeCustomizeDialog() {
+        val d = resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        val order = (PrefsManager.getHomeOrder(this).filter { k -> homeElements.any { it.first == k } } +
+            homeElements.map { it.first }.filter { it !in PrefsManager.getHomeOrder(this) }).toMutableList()
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(20), px(8), px(20), px(4))
+        }
+        fun rebuild() {
+            col.removeAllViews()
+            for ((i, key) in order.withIndex()) {
+                val label = homeElements.first { it.first == key }.second
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(0, px(8), 0, px(8))
+                }
+                row.addView(TextView(this).apply {
+                    text = label
+                    setTextColor(palette.textPrimary)
+                    typeface = palette.typeface
+                    textSize = TypeScale.BODY * palette.fontScale
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(TextView(this).apply {
+                    text = "↑"
+                    setTextColor(palette.accent)
+                    textSize = 20f
+                    setPadding(px(10), 0, px(4), 0)
+                    setOnClickListener {
+                        if (i > 0) { order[i] = order[i - 1].also { order[i - 1] = key }
+                            PrefsManager.setHomeOrder(this@MainActivity, order); rebuild(); applyHomeCustomization() }
+                    }
+                })
+                row.addView(TextView(this).apply {
+                    text = "↓"
+                    setTextColor(palette.accent)
+                    textSize = 20f
+                    setPadding(px(4), 0, px(10), 0)
+                    setOnClickListener {
+                        if (i < order.lastIndex) { order[i] = order[i + 1].also { order[i + 1] = key }
+                            PrefsManager.setHomeOrder(this@MainActivity, order); rebuild(); applyHomeCustomization() }
+                    }
+                })
+                row.addView(android.widget.Switch(this).apply {
+                    isChecked = PrefsManager.isHomeElementOn(this@MainActivity, key)
+                    thumbTintList = android.content.res.ColorStateList.valueOf(palette.accent)
+                    trackTintList = android.content.res.ColorStateList.valueOf(palette.border)
+                    setOnCheckedChangeListener { _, on ->
+                        PrefsManager.setHomeElementOn(this@MainActivity, key, on)
+                        applyHomeCustomization(); renderHomeFeed()
+                    }
+                })
+                col.addView(row)
+            }
+        }
+        rebuild()
+        AlertDialog.Builder(this)
+            .setTitle("Personnaliser l'accueil")
+            .setView(col)
+            .setPositiveButton("Terminé", null)
             .showSafely()
     }
 
@@ -1646,6 +1757,7 @@ class MainActivity : AppCompatActivity() {
     /** Flux MeeGo sur l'accueil : 3 derniers messages, toucher pour ouvrir. */
     private fun renderHomeFeed() {
         val container = findViewById<LinearLayout>(R.id.homeFeedContainer) ?: return
+        if (!PrefsManager.isHomeElementOn(this, "evenements")) { container.visibility = View.GONE; return }
         val items = MediaNotificationListener.getSnapshot()
             .filter { it.title.isNotBlank() || it.text.isNotBlank() }
             .filter {
@@ -3805,7 +3917,9 @@ class MainActivity : AppCompatActivity() {
 
     private var tabAnimToken = 0
 
-    private fun showTab(tab: Int, animate: Boolean = true) {
+    private fun showTab(tabIn: Int, animate: Boolean = true) {
+        // Les pages du centre de messages sont supprimées : tout est sur l'accueil.
+        val tab = if (tabIn == TAB_HUB) TAB_SPRINGBOARD else tabIn
         val previousTab = activeTab
         closeRedDotMenu()
         overlayAlphabetGrid.visibility = View.GONE
@@ -7596,6 +7710,7 @@ class MainActivity : AppCompatActivity() {
         }
         btnSetWeatherCity.setOnClickListener { showChangeCityDialog() }
         btnSetZodiac.setOnClickListener { showZodiacPicker() }
+        findViewById<TextView>(R.id.btnSetHomeCustomize).setOnClickListener { showHomeCustomizeDialog() }
         btnSetShowWisdom.setOnClickListener {
             PrefsManager.setShowWisdom(this, !PrefsManager.isShowWisdom(this))
             renderDailyWisdom()
