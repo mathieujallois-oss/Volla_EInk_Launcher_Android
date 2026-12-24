@@ -1799,14 +1799,25 @@ class MainActivity : AppCompatActivity() {
             setPadding(px(20), px(4), px(20), px(8))
         }
         fun row(label: String, action: () -> Unit) {
-            col.addView(TextView(this).apply {
-                text = "$label                        ›"
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, px(13), 0, px(13))
+                setOnClickListener { action() }
+            }
+            line.addView(TextView(this).apply {
+                text = label
                 setTextColor(palette.textPrimary)
                 typeface = palette.typeface
                 textSize = TypeScale.TITLE * palette.fontScale
-                setPadding(0, px(13), 0, px(13))
-                setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            line.addView(TextView(this).apply {
+                text = "›"
+                setTextColor(palette.textSecondary)
+                typeface = palette.typeface
+                textSize = TypeScale.TITLE * palette.fontScale
             })
+            col.addView(line)
             col.addView(View(this).apply { setBackgroundColor(palette.border) },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
         }
