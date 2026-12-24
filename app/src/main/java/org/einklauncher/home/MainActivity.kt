@@ -1749,6 +1749,57 @@ class MainActivity : AppCompatActivity() {
             col.addView(View(this).apply { setBackgroundColor(palette.border) },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
         }
+        // Visuel téléphone : batterie + profil sonore, toucher pour changer
+        val audio = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+        fun profileLabel(): String = when (audio?.ringerMode) {
+            android.media.AudioManager.RINGER_MODE_VIBRATE -> "Vibreur"
+            android.media.AudioManager.RINGER_MODE_SILENT -> "Silencieux"
+            else -> "Sonnerie"
+        }
+        val battIntent = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battIntent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val battPct = if (level >= 0 && scale > 0) level * 100 / scale else -1
+        val phoneCard = TextView(this).apply {
+            gravity = android.view.Gravity.CENTER
+            setTextColor(palette.textPrimary)
+            typeface = palette.typeface
+            textSize = TypeScale.TITLE * palette.fontScale
+            setPadding(px(12), px(16), px(12), px(16))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = px(18).toFloat()
+                setColor(palette.surface)
+                setStroke(px(1), palette.border)
+            }
+        }
+        fun refreshPhoneCard() {
+            // Pictogrammes sobres façon MeeGo : aucun emoji, juste le trait.
+            val bars = if (battPct >= 0) "▰".repeat((battPct + 19) / 20).padEnd(5, '▱') else "▱▱▱▱▱"
+            val modeGlyph = when (audio?.ringerMode) {
+                android.media.AudioManager.RINGER_MODE_VIBRATE -> "≋"
+                android.media.AudioManager.RINGER_MODE_SILENT -> "∅"
+                else -> "♪"
+            }
+            phoneCard.text = "Batterie  $bars  ${if (battPct >= 0) "$battPct %" else "—"}\n$modeGlyph  Profil : ${profileLabel()}  ›"
+        }
+        refreshPhoneCard()
+        phoneCard.setOnClickListener {
+            try {
+                val next = when (audio?.ringerMode) {
+                    android.media.AudioManager.RINGER_MODE_NORMAL -> android.media.AudioManager.RINGER_MODE_VIBRATE
+                    android.media.AudioManager.RINGER_MODE_VIBRATE -> android.media.AudioManager.RINGER_MODE_SILENT
+                    else -> android.media.AudioManager.RINGER_MODE_NORMAL
+                }
+                audio?.ringerMode = next
+            } catch (_: Exception) {
+                try { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) } catch (_: Exception) {}
+            }
+            refreshPhoneCard()
+        }
+        col.addView(phoneCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = px(10)
+        })
         row("Wi-Fi") { try { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} }
         row("Bluetooth") { try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) {} }
         row("Données mobiles") { try { startActivity(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)) } catch (_: Exception) {} }
