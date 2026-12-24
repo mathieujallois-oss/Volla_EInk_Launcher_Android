@@ -1139,6 +1139,10 @@ object PrefsManager {
     fun setDockReplacesBottomBar(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("dock_replaces_bottom_bar", v).apply()
     fun isPulleyOnlyMode(ctx: Context): Boolean = true
+    fun isCurrentAppPageEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("current_app_page", false)
+    fun setCurrentAppPageEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("current_app_page", v).apply()
     fun setPulleyOnlyMode(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("pulley_only_mode", v).apply()
     fun isSetupChecklistShown(ctx: Context): Boolean =
