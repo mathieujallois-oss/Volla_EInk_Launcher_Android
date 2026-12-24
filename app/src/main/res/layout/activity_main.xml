@@ -150,51 +150,6 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Date + Saint du jour + Upcoming Agenda Event -->
-                <LinearLayout
-                    android:id="@+id/homeSubInfoBlock"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingBottom="6dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/tvDate"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Mardi 22 décembre"
-                            android:textSize="13.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvSaintOfDay"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:layout_weight="1"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="· Ste Françoise-Xavière"
-                            android:textSize="12.5sp" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/tvNextCalendarEvent"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="◷ Agenda : appuyer pour afficher le prochain événement"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
 <!-- Daily Steps & Instant Bike Speed (right below Horoscope) -->
                 <LinearLayout
                     android:id="@+id/homeFitnessBar"
@@ -240,6 +195,52 @@
                         android:textSize="12sp"
                         android:textStyle="bold" />
                 </LinearLayout>
+
+                <!-- Date + Saint du jour + Upcoming Agenda Event -->
+                <LinearLayout
+                    android:id="@+id/homeSubInfoBlock"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingBottom="6dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvDate"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Mardi 22 décembre"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSaintOfDay"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="· Ste Françoise-Xavière"
+                            android:textSize="12.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvNextCalendarEvent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="◷ Agenda : appuyer pour afficher le prochain événement"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
 
                 <!-- Music Player Bar on Home Screen (Live Album Art Thumbnail + Track Info + Media Controls) -->
                 <LinearLayout
@@ -365,7 +366,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:letterSpacing="0.06"
-                            android:text="HOROSCOPE DU JOUR"
+                            android:text="Horoscope du jour"
                             android:textSize="10.5sp"
                             android:textStyle="bold" />
 

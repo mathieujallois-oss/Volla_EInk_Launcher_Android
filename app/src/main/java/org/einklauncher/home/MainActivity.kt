@@ -1082,7 +1082,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildHorizontalPageSequence(): List<Int> =
-        listOf(TAB_HUB, TAB_SPRINGBOARD, TAB_ACTIVE_FRAMES, TAB_APPS)
+        listOf(TAB_SPRINGBOARD, TAB_ACTIVE_FRAMES, TAB_APPS)
 
     private fun pageViewForTab(tab: Int): View = when (tab) {
         TAB_HUB -> pageHub
@@ -1556,6 +1556,11 @@ class MainActivity : AppCompatActivity() {
             if (key != "evenements") {
                 v.visibility = if (PrefsManager.isHomeElementOn(this, key)) View.VISIBLE else View.GONE
             }
+        }
+        findViewById<TextView>(R.id.tvTarotTitle)?.apply {
+            textSize = TypeScale.PAGE_TITLE * palette.fontScale
+            typeface = palette.typeface
+            setTextColor(palette.textSecondary)
         }
         findViewById<View>(R.id.tvTarotTitle)?.visibility =
             if (PrefsManager.isHomeElementOn(this, "tarot")) View.VISIBLE else View.GONE
@@ -8824,7 +8829,7 @@ class MainActivity : AppCompatActivity() {
         styleText(tvQuoteText, TypeScale.BODY, false, palette.textPrimary)
         styleText(tvQuoteAuthor, TypeScale.META, true, palette.textSecondary)
         wisdomDivider.setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, if (flat) 95 else 255))
-        styleText(tvHoroscopeHeader, TypeScale.SECTION, true, palette.accent)
+        styleText(tvHoroscopeHeader, TypeScale.PAGE_TITLE, false, palette.textSecondary)
         styleText(tvHoroscopeSign, TypeScale.META, true, palette.textSecondary)
         styleText(tvHoroscopePreview, TypeScale.BODY, false, palette.textPrimary)
 
