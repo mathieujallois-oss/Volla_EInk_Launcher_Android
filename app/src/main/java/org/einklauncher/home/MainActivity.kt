@@ -2285,8 +2285,9 @@ class MainActivity : AppCompatActivity() {
             // Vignette = capture d'écran du jeu en cours (Active Frame de
             // l'émulateur, ou du lanceur pour le cœur Game Boy intégré).
             val emuPkg = PrefsManager.getEmulatorPackage(this, lastRom.systemId)
-            val shot = ActiveFrameStore.getBitmap(this, emuPkg)
-                ?: ActiveFrameStore.getBitmap(this, packageName)
+            val shotFile = java.io.File(filesDir, "game_shot.png")
+            val shot = (if (shotFile.exists()) android.graphics.BitmapFactory.decodeFile(shotFile.absolutePath) else null)
+                ?: ActiveFrameStore.getBitmap(this, emuPkg)
             gameCover.setImageBitmap(shot ?: gameTileBitmap(lastRom.title))
             gameCover.visibility = View.VISIBLE
             tvHomeGamesTitle.text = "🎮 ${lastRom.title}"
@@ -7223,6 +7224,7 @@ class MainActivity : AppCompatActivity() {
         gbThread = Thread({
             val frameNs = 16_742_706L
             var lastSaveMs = System.currentTimeMillis()
+            var lastShotMs = 0L
             var nextFrameNs = System.nanoTime()
             while (gbRunning) {
                 val core = gbCore ?: break
@@ -7233,6 +7235,10 @@ class MainActivity : AppCompatActivity() {
                     break
                 }
                 val nowMs = System.currentTimeMillis()
+                if (nowMs - lastShotMs >= 3_000L) {
+                    lastShotMs = nowMs
+                    saveGameShot()
+                }
                 if (nowMs - lastSaveMs >= 10_000L) {
                     lastSaveMs = nowMs
                     saveGbSram()
@@ -7251,7 +7257,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun saveGameShot() {
+        try {
+            val bmp = gbScreenView.snapshot()
+            java.io.File(filesDir, "game_shot.png").outputStream().use {
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        } catch (_: Exception) {}
+    }
+
     private fun stopGbLoop(saveRam: Boolean) {
+        saveGameShot()
         gbRunning = false
         try { gbThread?.join(250L) } catch (_: Exception) {}
         gbThread = null

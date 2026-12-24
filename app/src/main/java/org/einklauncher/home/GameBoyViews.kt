@@ -48,6 +48,9 @@ class GameBoyScreenView @JvmOverloads constructor(
     }
 
     @Synchronized
+    fun snapshot(): Bitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+
+    @Synchronized
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
