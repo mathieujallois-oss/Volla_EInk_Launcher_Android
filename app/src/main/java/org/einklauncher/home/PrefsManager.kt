@@ -1106,6 +1106,10 @@ object PrefsManager {
 
     // Swipe haut maintenu depuis une application : ouvrir les fenêtres
     // E-Ink Launcher au lieu du multitâche système horizontal.
+    fun getHomeNewsLines(ctx: Context): Int =
+        prefs(ctx).getInt("home_news_lines", 3).coerceIn(1, 6)
+    fun setHomeNewsLines(ctx: Context, n: Int) =
+        prefs(ctx).edit().putInt("home_news_lines", n.coerceIn(1, 6)).apply()
     fun isHomeElementOn(ctx: Context, key: String): Boolean =
         prefs(ctx).getBoolean("home_elem_" + key, true)
     fun setHomeElementOn(ctx: Context, key: String, on: Boolean) =

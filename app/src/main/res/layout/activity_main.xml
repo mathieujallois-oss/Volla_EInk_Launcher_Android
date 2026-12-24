@@ -442,7 +442,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="ACTUALITÉS"
+                            android:text="Actualités"
                             android:textSize="11.5sp"
                             android:textStyle="bold"
                             android:letterSpacing="0.06"
@@ -450,6 +450,7 @@
 
                         <TextView
                             android:id="@+id/btnHomeRssPrev"
+                            android:visibility="gone"
                             android:layout_width="28dp"
                             android:layout_height="24dp"
                             android:layout_marginEnd="4dp"
@@ -460,6 +461,7 @@
 
                         <TextView
                             android:id="@+id/btnHomeRssNext"
+                            android:visibility="gone"
                             android:layout_width="28dp"
                             android:layout_height="24dp"
                             android:gravity="center"
@@ -500,7 +502,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="SPORT"
+                            android:text="Sport"
                             android:textSize="11.5sp"
                             android:textStyle="bold"
                             android:letterSpacing="0.06"
@@ -508,6 +510,7 @@
 
                         <TextView
                             android:id="@+id/btnHomeSportPrev"
+                            android:visibility="gone"
                             android:layout_width="28dp"
                             android:layout_height="24dp"
                             android:layout_marginEnd="4dp"
@@ -518,6 +521,7 @@
 
                         <TextView
                             android:id="@+id/btnHomeSportNext"
+                            android:visibility="gone"
                             android:layout_width="28dp"
                             android:layout_height="24dp"
                             android:gravity="center"
@@ -2473,6 +2477,14 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:padding="13dp"
                         android:textSize="14sp" />
 
+                    <TextView
+                        android:id="@+id/btnSetHomeNewsLines"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:text="Actualités et sport : lignes"
+                        android:textSize="14sp" />
                     <TextView
                         android:id="@+id/btnSetHomeCustomize"
                         android:layout_width="match_parent"

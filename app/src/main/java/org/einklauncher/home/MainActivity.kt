@@ -2146,36 +2146,42 @@ class MainActivity : AppCompatActivity() {
             styleBox(btnBooksBackHome, palette.accent, false, 16f)
             btnBooksBackHome.setTextColor(palette.accentText)
         }
-        tvHomeRssHeader.setTextColor(palette.accent)
-        tvHomeSportHeader.setTextColor(palette.accent)
+        for (h in listOf(tvHomeRssHeader, tvHomeSportHeader)) {
+            h.setTextColor(palette.textSecondary)
+            h.typeface = palette.typeface
+            h.textSize = TypeScale.PAGE_TITLE * palette.fontScale
+            h.letterSpacing = 0f
+        }
+        for (b in listOf(btnHomeRssPrev, btnHomeRssNext, btnHomeSportPrev, btnHomeSportNext)) {
+            b.visibility = View.GONE
+        }
 
         // 1. Actualités : 1er flux RSS affiché, clic -> page tous les flux
-        val a1 = rssArticles.getOrNull(homeRssOffset.coerceIn(0, (rssArticles.size - 1).coerceAtLeast(0)))
+        val newsLines = PrefsManager.getHomeNewsLines(this)
         styleBox(tvHomeRssItem1, palette.surface, !palette.flatUi, 12f)
         tvHomeRssItem1.setTextColor(palette.textPrimary)
-        if (a1 != null) {
-            tvHomeRssItem1.text = "• ${a1.title}"
-        } else {
-            tvHomeRssItem1.text = "Chargement des actualités RSS..."
-        }
+        tvHomeRssItem1.maxLines = newsLines * 3
+        tvHomeRssItem1.text = if (rssArticles.isNotEmpty()) {
+            rssArticles.take(newsLines).joinToString("\n\n") { "• ${it.title}" }
+        } else "Chargement des actualités RSS..."
         tvHomeRssItem1.setOnClickListener { openHomeRss(it) }
         tvHomeRssItem2.visibility = View.GONE
 
         // 2. Sport : 1er résultat affiché, clic -> page Sport
-        val s1 = sportMatches.getOrNull(homeSportOffset.coerceIn(0, (sportMatches.size - 1).coerceAtLeast(0)))
         styleBox(tvHomeSportItem1, palette.surface, !palette.flatUi, 12f)
         tvHomeSportItem1.setTextColor(palette.textPrimary)
-        if (s1 != null) {
-            if (s1.state == "news") {
-                tvHomeSportItem1.text = "• ${s1.homeTeam} · ${s1.leagueName}"
-            } else {
-                val hasScore = s1.homeScore.isNotBlank() && s1.homeScore != "-" && s1.awayScore.isNotBlank() && s1.awayScore != "-"
-                val scoreStr = if (hasScore) "${s1.homeScore} - ${s1.awayScore}" else "vs"
-                tvHomeSportItem1.text = "${s1.homeTeam} $scoreStr ${s1.awayTeam} · ${s1.leagueName}"
+        tvHomeSportItem1.maxLines = newsLines * 3
+        tvHomeSportItem1.text = if (sportMatches.isNotEmpty()) {
+            sportMatches.take(newsLines).joinToString("\n\n") { s1 ->
+                if (s1.state == "news") "• ${s1.homeTeam} · ${s1.leagueName}"
+                else {
+                    val hasScore = s1.homeScore.isNotBlank() && s1.homeScore != "-" &&
+                        s1.awayScore.isNotBlank() && s1.awayScore != "-"
+                    val scoreStr = if (hasScore) "${s1.homeScore} - ${s1.awayScore}" else "vs"
+                    "${s1.homeTeam} $scoreStr ${s1.awayTeam} · ${s1.leagueName}"
+                }
             }
-        } else {
-            tvHomeSportItem1.text = "Chargement des résultats sportifs..."
-        }
+        } else "Chargement des résultats sportifs..."
         tvHomeSportItem1.setOnClickListener { openHomeSport(it) }
         tvHomeSportItem2.visibility = View.GONE
 
@@ -7716,6 +7722,16 @@ class MainActivity : AppCompatActivity() {
         btnSetWeatherCity.setOnClickListener { showChangeCityDialog() }
         btnSetZodiac.setOnClickListener { showZodiacPicker() }
         findViewById<TextView>(R.id.btnSetHomeCustomize).setOnClickListener { showHomeCustomizeDialog() }
+        findViewById<TextView>(R.id.btnSetHomeNewsLines).apply {
+            text = "Actualités et sport : ${PrefsManager.getHomeNewsLines(this@MainActivity)} lignes"
+            setOnClickListener {
+                val next = if (PrefsManager.getHomeNewsLines(this@MainActivity) >= 6) 1
+                    else PrefsManager.getHomeNewsLines(this@MainActivity) + 1
+                PrefsManager.setHomeNewsLines(this@MainActivity, next)
+                text = "Actualités et sport : $next lignes"
+                renderHomeNewsAndSport()
+            }
+        }
         btnSetShowWisdom.setOnClickListener {
             PrefsManager.setShowWisdom(this, !PrefsManager.isShowWisdom(this))
             renderDailyWisdom()
