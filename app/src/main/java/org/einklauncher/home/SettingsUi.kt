@@ -193,10 +193,16 @@ object SettingsUi {
                 val isOn = valText != null && onWords.any { valText.startsWith(it) }
                 val isOff = valText != null && offWords.any { valText.startsWith(it) }
                 row.text = when {
-                    isOn -> text("$name   ━━●", valText)
-                    isOff -> text("$name   ○━━", valText)
+                    isOn || isOff -> text(name, valText)
                     cut > 0 -> text("$name  ›", valText)
                     else -> text("$raw  ›", value)
+                }
+                // Vrai interrupteur MeeGo : pilule bleue, bouton blanc, à droite.
+                if (isOn || isOff) {
+                    row.setCompoundDrawablesWithIntrinsicBounds(null, null, meegoSwitch(ctx, isOn, palette), null)
+                    row.compoundDrawablePadding = px(12)
+                } else {
+                    row.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
                 }
                 row.textSize = TypeScale.BODY * palette.fontScale
                 row.letterSpacing = 0f
@@ -206,6 +212,23 @@ object SettingsUi {
                 (row.layoutParams as LinearLayout.LayoutParams).setMargins(0, 0, 0, px(2))
             }
         }
+    }
+
+    /** Interrupteur façon Nokia N9 : pilule bleue allumée, grise éteinte, bouton blanc. */
+    private fun meegoSwitch(ctx: android.content.Context, on: Boolean, palette: Palette): android.graphics.drawable.BitmapDrawable {
+        val d = ctx.resources.displayMetrics.density
+        val w = (52 * d).toInt()
+        val h = (30 * d).toInt()
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = if (on) android.graphics.Color.parseColor("#0A84FF") else android.graphics.Color.parseColor("#3A3F46")
+        canvas.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), h / 2f, h / 2f, paint)
+        paint.color = android.graphics.Color.WHITE
+        val r = h / 2f - 3f * d
+        val cx = if (on) w - h / 2f else h / 2f
+        canvas.drawCircle(cx, h / 2f, r, paint)
+        return android.graphics.drawable.BitmapDrawable(ctx.resources, bmp)
     }
 
     private fun add(body: LinearLayout, action: Action) {
