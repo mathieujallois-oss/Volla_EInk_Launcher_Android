@@ -4,9 +4,9 @@
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-            <item name="android:windowAnimationStyle">@style/WindowAnim.EInk</item>
+            <item name="android:windowAnimationStyle">@style/WindowAnimEInk</item>
     </style>
-    <style name="WindowAnim.EInk">
+    <style name="WindowAnimEInk">
         <item name="android:windowEnterAnimation">@android:anim/fade_in</item>
         <item name="android:windowExitAnimation">@android:anim/fade_out</item>
     </style>
