@@ -2354,7 +2354,13 @@ class MainActivity : AppCompatActivity() {
         for (h in listOf(tvHomeRssHeader, tvHomeSportHeader,
             findViewById<TextView>(R.id.tvMusicTitle),
             findViewById<TextView>(R.id.tvQuoteTitle),
+            findViewById<TextView>(R.id.tvTarotTitle),
             findViewById<TextView>(R.id.tvActivityTitle))) {
+            // Alignement strict : même retrait à gauche pour tous les titres.
+            h.setPadding(px(4), h.paddingTop, 0, h.paddingBottom)
+            (h.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
+                it.marginStart = 0; h.layoutParams = it
+            }
             h.setTextColor(palette.textSecondary)
             h.typeface = palette.typeface
             h.textSize = TypeScale.PAGE_TITLE * palette.fontScale
