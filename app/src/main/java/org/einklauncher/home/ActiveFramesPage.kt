@@ -152,6 +152,22 @@ object ActiveFramesPage {
             orientation = LinearLayout.VERTICAL
             setPadding(0, px(2), 0, px(12))
         }
+        // Même effet que la grille d'applications : les cartes rétrécissent
+        // et s'estompent près des bords pendant le défilement.
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            val h = scroll.height.toFloat()
+            if (h > 0f) {
+                for (i in 0 until grid.childCount) {
+                    val rowView = grid.getChildAt(i)
+                    val center = (rowView.top - scrollY + rowView.height / 2f) / h
+                    val edge = minOf(center, 1f - center).coerceIn(0f, 0.5f) / 0.5f
+                    val scale = 0.86f + 0.14f * edge
+                    rowView.scaleX = scale
+                    rowView.scaleY = scale
+                    rowView.alpha = 0.5f + 0.5f * edge
+                }
+            }
+        }
 
         val gap = px(if (cols >= 4) 7 else 10)
         val cardHeight = px(when (cols) { 1 -> 210; 2 -> 196; 4 -> 146; else -> 176 })

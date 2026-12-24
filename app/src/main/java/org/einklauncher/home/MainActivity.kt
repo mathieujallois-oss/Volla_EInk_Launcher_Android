@@ -5100,6 +5100,22 @@ class MainActivity : AppCompatActivity() {
         )
         rvApps.layoutManager = appsLinearLM
         rvApps.adapter = appListAdapter
+        // Effet slide : les icônes rétrécissent et s'estompent près des bords.
+        rvApps.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                val h = rv.height.toFloat()
+                if (h <= 0f) return
+                for (i in 0 until rv.childCount) {
+                    val child = rv.getChildAt(i)
+                    val center = (child.top + child.height / 2f) / h
+                    val edge = minOf(center, 1f - center).coerceIn(0f, 0.5f) / 0.5f
+                    val scale = 0.82f + 0.18f * edge
+                    child.scaleX = scale
+                    child.scaleY = scale
+                    child.alpha = 0.45f + 0.55f * edge
+                }
+            }
+        })
         rvApps.isVerticalScrollBarEnabled = false
 
         appGridPagerAdapter = AppGridPagerAdapter(
