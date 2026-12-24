@@ -345,7 +345,17 @@
                         android:textSize="12.5sp" />
 
                     <!-- Tirages tarot placés directement sous l’horoscope -->
-                    <org.einklauncher.home.HomeTarotWidget
+                    <!-- Flux MeeGo : derniers messages, interactif sur l'accueil -->
+                <LinearLayout
+                    android:id="@+id/homeFeedContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="4dp"
+                    android:visibility="gone" />
+
+                <org.einklauncher.home.HomeTarotWidget
                         android:id="@+id/homeTarotWidget"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -687,15 +697,6 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
 
-                <!-- Flux MeeGo : derniers messages, interactif sur l'accueil -->
-                <LinearLayout
-                    android:id="@+id/homeFeedContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="4dp"
-                    android:visibility="gone" />
 
                 <!-- Custom Favorite Apps Dock (User-Selected Apps, right under Recent Apps) -->
                 <LinearLayout
@@ -716,8 +717,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:paddingTop="0dp"
                 android:paddingBottom="8dp"
                 android:visibility="gone">

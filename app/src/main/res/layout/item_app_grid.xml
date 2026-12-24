@@ -3,10 +3,10 @@
     android:id="@+id/appGridRoot"
     android:layout_width="match_parent"
     android:layout_height="100dp"
-    android:layout_margin="2dp"
+    android:layout_margin="0dp"
     android:gravity="top|center_horizontal"
     android:orientation="vertical"
-    android:paddingHorizontal="6dp"
+    android:paddingHorizontal="4dp"
     android:paddingVertical="8dp">
 
     <ImageView

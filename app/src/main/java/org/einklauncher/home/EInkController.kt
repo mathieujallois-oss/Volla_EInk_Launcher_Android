@@ -270,9 +270,9 @@ object EInkController {
             PrefsManager.THEME_MEEGO -> {
                 // MeeGo Harmattan (Nokia N9) : noir profond, surfaces
                 // graphite brillantes, cyan Nokia, touche magenta.
-                bg = Color.parseColor("#0E1013")
-                surface = Color.parseColor("#1E2229")
-                border = Color.parseColor("#39414D")
+                bg = Color.parseColor("#000000")
+                surface = Color.parseColor("#0D0F12")
+                border = Color.parseColor("#262B33")
                 textPrimary = Color.parseColor("#FFFFFF")
                 textSecondary = Color.parseColor("#C7CDD6")
                 textMuted = Color.parseColor("#8B94A3")

@@ -894,7 +894,7 @@ class MainActivity : AppCompatActivity() {
         val dock = homeFavDockContainer
         val bar = findViewById<android.widget.LinearLayout>(R.id.bottomDockBar)
         val column = bar.parent as android.view.ViewGroup
-        val dockMode = PrefsManager.isDockReplacesBottomBar(this) && ::dockCenterActions.isInitialized
+        val dockMode = ::dockCenterActions.isInitialized
         if (dockMode) {
             // Le dock prend la place des boutons Accueil / Recherche / E-Ink,
             // entre les deux pastilles latérales : une seule rangée en bas.
@@ -911,7 +911,7 @@ class MainActivity : AppCompatActivity() {
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         dock.removeAllViews()
-        if (!showWhenIdle || (!PrefsManager.isDockReplacesBottomBar(this) && activeTab != TAB_SPRINGBOARD) ||
+        if (!showWhenIdle ||
             !PrefsManager.isShowHomeFavDock(this)) {
             dock.visibility = View.GONE
             return
@@ -1642,7 +1642,7 @@ class MainActivity : AppCompatActivity() {
         val items = MediaNotificationListener.getSnapshot()
             .filter { it.title.isNotBlank() || it.text.isNotBlank() }
             .sortedByDescending { it.postTime }
-            .take(3)
+            .take(8)
         container.removeAllViews()
         if (items.isEmpty()) {
             container.visibility = View.GONE
@@ -1652,13 +1652,33 @@ class MainActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         container.addView(TextView(this).apply {
-            text = "Flux"
+            text = "Événements"
             setTextColor(palette.textSecondary)
             typeface = palette.typeface
             textSize = TypeScale.TITLE * palette.fontScale
             setPadding(px(4), px(8), 0, px(2))
             setOnClickListener { showTab(TAB_HUB) }
         })
+        // Accès comptes fusionné (vue tiroir) : pastilles tactiles.
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (label in listOf("Notifications", "Messages", "Agenda", "Centre")) {
+            chips.addView(TextView(this).apply {
+                text = label
+                setTextColor(palette.accentText)
+                typeface = palette.typefaceBold
+                textSize = TypeScale.META * palette.fontScale
+                setPadding(px(12), px(6), px(12), px(6))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = px(16).toFloat()
+                    setColor(palette.accent)
+                }
+                setOnClickListener { showTab(TAB_HUB) }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(8) })
+        }
+        container.addView(chips, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = px(6); bottomMargin = px(4) })
         for (n in items) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1906,9 +1926,8 @@ class MainActivity : AppCompatActivity() {
             btnClearUniversalSearch.setTextColor(palette.textSecondary)
         } else {
             universalSearchBox.visibility = View.GONE
-            dockCenterActions.visibility =
-                if (PrefsManager.isDockReplacesBottomBar(this)) View.GONE else View.VISIBLE
-            if (PrefsManager.isDockReplacesBottomBar(this)) renderHomeFavDock(true)
+            dockCenterActions.visibility = View.GONE
+            renderHomeFavDock(true)
             styleBox(btnDockHome, palette.surface, !palette.flatUi, 18f)
             styleBox(btnDockSearch, palette.surface, !palette.flatUi, 18f)
             ivDockHome.setColorFilter(if (activeTab == TAB_SPRINGBOARD) palette.accent else palette.textPrimary)
@@ -2548,6 +2567,18 @@ class MainActivity : AppCompatActivity() {
     private fun AlertDialog.Builder.showSafely(): AlertDialog {
         val dialog = this.create()
         dialog.show()
+        // Lisibilité : fond du thème, boutons en couleur d'accent,
+        // jamais de noir sur gris.
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(20).toFloat()
+            setColor(palette.bg)
+            if (palette.strokeWidthPx > 0) setStroke(palette.strokeWidthPx, palette.border)
+        })
+        for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
+            dialog.getButton(which)?.setTextColor(palette.accent)
+        }
+        dialog.findViewById<TextView>(android.R.id.title)?.setTextColor(palette.textPrimary)
+        dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(palette.textPrimary)
         val dm = resources.displayMetrics
         val dialogW = (dm.widthPixels * 0.92f).toInt()
         val maxDialogH = (dm.heightPixels * 0.74f).toInt()

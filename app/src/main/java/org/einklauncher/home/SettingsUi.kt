@@ -187,7 +187,8 @@ object SettingsUi {
                 val raw = row.text.toString().substringBefore("\n")
                 val value = if (row.text.contains("\n")) row.text.toString().substringAfter("\n") else null
                 val cut = raw.indexOf(" : ")
-                row.text = if (cut > 0) text(raw.substring(0, cut), raw.substring(cut + 3)) else text(raw, value)
+                row.text = if (cut > 0) text(raw.substring(0, cut) + "  ›", raw.substring(cut + 3))
+                    else text(raw + "  ›", value)
                 row.textSize = TypeScale.BODY * palette.fontScale
                 row.letterSpacing = 0f
                 row.setTextColor(palette.textPrimary)
