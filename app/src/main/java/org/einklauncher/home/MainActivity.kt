@@ -2357,7 +2357,7 @@ class MainActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.tvTarotTitle),
             findViewById<TextView>(R.id.tvActivityTitle))) {
             // Alignement strict : même retrait à gauche pour tous les titres.
-            h.setPadding(px(4), h.paddingTop, 0, h.paddingBottom)
+            h.setPadding(dp(4), h.paddingTop, 0, h.paddingBottom)
             (h.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
                 it.marginStart = 0; h.layoutParams = it
             }
