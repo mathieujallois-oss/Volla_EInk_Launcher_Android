@@ -2198,7 +2198,8 @@ class MainActivity : AppCompatActivity() {
         }
         for (h in listOf(tvHomeRssHeader, tvHomeSportHeader,
             findViewById<TextView>(R.id.tvMusicTitle),
-            findViewById<TextView>(R.id.tvQuoteTitle))) {
+            findViewById<TextView>(R.id.tvQuoteTitle),
+            findViewById<TextView>(R.id.tvActivityTitle))) {
             h.setTextColor(palette.textSecondary)
             h.typeface = palette.typeface
             h.textSize = TypeScale.PAGE_TITLE * palette.fontScale
@@ -2263,13 +2264,14 @@ class MainActivity : AppCompatActivity() {
         styleBox(homeGamesCard, palette.surface, !palette.flatUi, 12f)
         tvHomeGamesTitle.setTextColor(palette.textPrimary)
         tvHomeGamesStats.setTextColor(palette.textSecondary)
-        val lastRom = gbRoms.firstOrNull()
+        if (retroGames.isEmpty()) retroGames = PrefsManager.loadRetroGames(this)
+        val lastRom = retroGames.firstOrNull()
         val gameCover = findViewById<android.widget.ImageView>(R.id.ivHomeGameCover)
         if (lastRom != null) {
             gameCover.setImageBitmap(gameTileBitmap(lastRom.title))
             gameCover.visibility = View.VISIBLE
             tvHomeGamesTitle.text = "🎮 ${lastRom.title}"
-            tvHomeGamesStats.text = "${gbRoms.size} jeu(x) installé(s) · Appuyer pour jouer"
+            tvHomeGamesStats.text = "${retroGames.size} jeu(x) installé(s) · Appuyer pour jouer"
         } else {
             gameCover.visibility = View.GONE
             tvHomeGamesTitle.text = "🎮 Jeux · Aucune ROM"
@@ -2415,9 +2417,8 @@ class MainActivity : AppCompatActivity() {
         // devenait invisible en haut à droite.
         styleBox(btnAfModeToggle, palette.surface, true, 16f)
         btnAfModeToggle.setTextColor(palette.textPrimary)
-        btnAfModeToggle.visibility = View.VISIBLE
-        btnAfModeToggle.alpha = 1f
-        btnAfModeToggle.translationY = 0f
+        // Bouton Cartes/Bulles retiré : le choix vit dans le pulley.
+        btnAfModeToggle.visibility = View.GONE
         btnAfModeToggle.gravity = android.view.Gravity.CENTER
         btnAfModeToggle.minHeight = dp(44)
         btnAfModeToggle.minWidth = dp(88)

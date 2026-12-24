@@ -1135,12 +1135,10 @@ object PrefsManager {
         prefs(ctx).getBoolean("sailfish_default_applied", false)
     fun setSailfishDefaultApplied(ctx: Context) =
         prefs(ctx).edit().putBoolean("sailfish_default_applied", true).apply()
-    fun isDockReplacesBottomBar(ctx: Context): Boolean =
-        prefs(ctx).getBoolean("dock_replaces_bottom_bar", false)
+    fun isDockReplacesBottomBar(ctx: Context): Boolean = true
     fun setDockReplacesBottomBar(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("dock_replaces_bottom_bar", v).apply()
-    fun isPulleyOnlyMode(ctx: Context): Boolean =
-        prefs(ctx).getBoolean("pulley_only_mode", false)
+    fun isPulleyOnlyMode(ctx: Context): Boolean = true
     fun setPulleyOnlyMode(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("pulley_only_mode", v).apply()
     fun isSetupChecklistShown(ctx: Context): Boolean =
