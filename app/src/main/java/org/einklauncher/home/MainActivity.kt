@@ -8289,7 +8289,9 @@ class MainActivity : AppCompatActivity() {
                 EInkController.applySystemMonochrome(this, false)
                 applyThemeToUi()
                 d.dismiss()
-                if (recreateForMask) recreate()
+                // Recréer pour que toutes les vues reprennent la nouvelle
+                // palette (sinon chips, titres et cartes gardent l'ancien thème).
+                recreate()
             }
             .showSafely()
     }
