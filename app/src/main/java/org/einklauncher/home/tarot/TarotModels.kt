@@ -1,6 +1,5 @@
 package org.einklauncher.home.tarot
 
-import org.einklauncher.home.R
 
 enum class ArcanaSuit(val labelFr: String) {
     MAJOR("Arcanes Majeurs"),

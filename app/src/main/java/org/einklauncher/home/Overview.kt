@@ -3,14 +3,12 @@ package org.einklauncher.home
 import android.app.Dialog
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.view.Gravity
-import android.view.View
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.ImageView

@@ -185,8 +185,19 @@ object SettingsUi {
                 val raw = row.text.toString().substringBefore("\n")
                 val value = if (row.text.contains("\n")) row.text.toString().substringAfter("\n") else null
                 val cut = raw.indexOf(" : ")
-                row.text = if (cut > 0) text(raw.substring(0, cut) + "  ›", raw.substring(cut + 3))
-                    else text(raw + "  ›", value)
+                val name = if (cut > 0) raw.substring(0, cut) else raw
+                val valText = if (cut > 0) raw.substring(cut + 3) else value
+                // Petit interrupteur façon MeeGo pour les options binaires.
+                val onWords = listOf("Activé", "Ajoutée", "Affiché", "Affichés", "Fenêtres E-Ink", "Oui")
+                val offWords = listOf("Désactivé", "Retirée", "Masqué", "Masqués", "Multitâche système", "Non")
+                val isOn = valText != null && onWords.any { valText.startsWith(it) }
+                val isOff = valText != null && offWords.any { valText.startsWith(it) }
+                row.text = when {
+                    isOn -> text("$name   ━━●", valText)
+                    isOff -> text("$name   ○━━", valText)
+                    cut > 0 -> text("$name  ›", valText)
+                    else -> text("$raw  ›", value)
+                }
                 row.textSize = TypeScale.BODY * palette.fontScale
                 row.letterSpacing = 0f
                 row.setTextColor(palette.textPrimary)

@@ -1,6 +1,5 @@
 package org.einklauncher.home.tarot
 
-import org.einklauncher.home.R
 
 import android.content.Context
 import android.graphics.Canvas

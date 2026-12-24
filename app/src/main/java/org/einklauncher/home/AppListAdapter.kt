@@ -1,6 +1,5 @@
 package org.einklauncher.home
 
-import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.drawable.GradientDrawable
