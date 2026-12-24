@@ -1104,6 +1104,10 @@ object PrefsManager {
 
     // Swipe haut maintenu depuis une application : ouvrir les fenêtres
     // E-Ink Launcher au lieu du multitâche système horizontal.
+    fun isMeegoGridApplied(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("meego_grid_applied", false)
+    fun setMeegoGridApplied(ctx: Context) =
+        prefs(ctx).edit().putBoolean("meego_grid_applied", true).apply()
     fun isSailfishDefaultApplied(ctx: Context): Boolean =
         prefs(ctx).getBoolean("sailfish_default_applied", false)
     fun setSailfishDefaultApplied(ctx: Context) =

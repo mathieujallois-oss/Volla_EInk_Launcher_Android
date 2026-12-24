@@ -2,17 +2,17 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/appGridRoot"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_margin="4dp"
-    android:gravity="center"
+    android:layout_height="100dp"
+    android:layout_margin="2dp"
+    android:gravity="top|center_horizontal"
     android:orientation="vertical"
     android:paddingHorizontal="6dp"
-    android:paddingVertical="10dp">
+    android:paddingVertical="8dp">
 
     <ImageView
         android:id="@+id/ivGridIcon"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
         android:layout_marginBottom="6dp"
         android:scaleType="fitCenter" />
 
@@ -22,7 +22,8 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:gravity="center"
-        android:maxLines="2"
+        android:maxLines="1"
+        android:singleLine="true"
         android:textSize="12sp" />
 
     <TextView

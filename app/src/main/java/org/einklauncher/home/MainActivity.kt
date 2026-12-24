@@ -762,6 +762,11 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setFlatUi(this, true)
             PrefsManager.setWallpaperEnabled(this, false)
         }
+        // Grille façon MeeGo : 4 colonnes, appliqué une fois.
+        if (!PrefsManager.isMeegoGridApplied(this)) {
+            PrefsManager.setMeegoGridApplied(this)
+            PrefsManager.setAppGridCols(this, 4)
+        }
         palette = EInkController.buildPalette(this)
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
