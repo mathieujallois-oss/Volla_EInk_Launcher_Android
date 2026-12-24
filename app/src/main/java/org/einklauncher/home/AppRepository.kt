@@ -29,7 +29,7 @@ object AppRepository {
             for (info in activities) {
                 val pkg = info.applicationInfo.packageName
                 if (pkg == ctx.packageName) continue
-                val label = info.label?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: pkg
+                val label = PrefsManager.getAppCustomName(ctx, pkg) ?: info.label?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: pkg
                 val baseIcon = try {
                     info.getBadgedIcon(0)
                 } catch (_: Exception) {

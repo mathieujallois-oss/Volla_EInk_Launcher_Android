@@ -5423,7 +5423,9 @@ class MainActivity : AppCompatActivity() {
             if (isFavDock) "Retirer du Dock Accueil" else "Ajouter au Dock Accueil",
             if (isRedPinned) "Retirer de la Bulle Rouge (●)" else "Épingler à la Bulle Rouge (●)",
             if (isSecondPinned) "Retirer du 2e bouton (◆)" else "Épingler au 2e bouton (◆)",
+            "Renommer l'application",
             "Masquer cette application",
+            "Supprimer l'application",
             "Infos application (Android)"
         )
 
@@ -5454,12 +5456,34 @@ class MainActivity : AppCompatActivity() {
                         renderAppsList()
                     }
                     5 -> {
+                        val input = EditText(this).apply {
+                            setText(app.label)
+                            setSelection(text.length)
+                            hint = "Nouveau nom (vide = nom d'origine)"
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("Renommer")
+                            .setView(input)
+                            .setPositiveButton("Valider") { _, _ ->
+                                PrefsManager.setAppCustomName(this, app.packageName, input.text.toString())
+                                Toast.makeText(this, "Application renommée", Toast.LENGTH_SHORT).show()
+                                recreate()
+                            }
+                            .setNegativeButton("Annuler", null)
+                            .showSafely()
+                    }
+                    6 -> {
                         PrefsManager.hideApp(this, key)
                         Toast.makeText(this, "${app.label} masquée (réaffichable dans Paramètres)", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                         renderSpringboard()
                     }
-                    6 -> {
+                    7 -> {
+                        try {
+                            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")))
+                        } catch (_: Exception) {}
+                    }
+                    8 -> {
                         try {
                             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = Uri.parse("package:${app.packageName}")

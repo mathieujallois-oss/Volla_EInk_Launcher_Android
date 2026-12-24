@@ -678,6 +678,12 @@ object PrefsManager {
         prefs(ctx).edit().putStringSet(KEY_HIDDEN_APPS, keys).apply()
     }
 
+    fun getAppCustomName(ctx: Context, pkg: String): String? =
+        prefs(ctx).getString("app_name_$pkg", null)?.takeIf { it.isNotBlank() }
+    fun setAppCustomName(ctx: Context, pkg: String, name: String?) {
+        if (name.isNullOrBlank()) prefs(ctx).edit().remove("app_name_$pkg").apply()
+        else prefs(ctx).edit().putString("app_name_$pkg", name.trim()).apply()
+    }
     fun hideApp(ctx: Context, uniqueKey: String) {
         val cur = getHiddenApps(ctx).toMutableSet()
         cur.add(uniqueKey)
