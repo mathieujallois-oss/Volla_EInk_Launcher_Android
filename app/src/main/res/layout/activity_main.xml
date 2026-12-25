@@ -230,10 +230,12 @@
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
+
                     <View
                         android:id="@+id/fitnessDivider"
                         android:layout_width="1dp"
-                        android:layout_height="16dp" />
+                        android:layout_height="16dp"
+                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/btnBikeSpeed"

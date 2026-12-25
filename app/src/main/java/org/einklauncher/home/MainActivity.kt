@@ -3550,7 +3550,7 @@ class MainActivity : AppCompatActivity() {
         tvHoroscopePreview = findViewById(R.id.tvHoroscopePreview)
         homeFitnessBar = findViewById(R.id.homeFitnessBar)
         tvStepsCount = findViewById(R.id.tvStepsCount)
-        fitnessDivider = findViewById(R.id.fitnessDivider)
+        fitnessDivider = findViewById(R.id.fitnessDivider); fitnessDivider.visibility = View.GONE
         btnBikeSpeed = findViewById(R.id.btnBikeSpeed)
 
         scrollWatchBubbles = findViewById(R.id.scrollWatchBubbles)
@@ -9411,6 +9411,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         // Refresh visible lists
+        applyDockGrayscale()
         renderSettingsTexts()
         updateTabStyles()
         renderSpringboard()
@@ -9419,6 +9420,15 @@ class MainActivity : AppCompatActivity() {
         if (activeTab == TAB_CONTACTS) renderContactsList()
         renderBooksTab()
         if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
+    }
+
+    private fun applyDockGrayscale() {
+        val gray = if (palette.isEInkMax) android.graphics.ColorMatrixColorFilter(
+            android.graphics.ColorMatrix().apply { setSaturation(0f) }) else null
+        listOf(R.id.btnDockPhone, R.id.btnDockMessages, R.id.btnDockSearch,
+            R.id.btnDockBrowser, R.id.btnDockCamera).forEach { id ->
+            (findViewById<View>(id) as? android.widget.ImageView)?.colorFilter = gray
+        }
     }
 
     private fun applyBackgroundLayers() {
