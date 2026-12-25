@@ -5327,7 +5327,11 @@ class MainActivity : AppCompatActivity() {
 
             val cols = PrefsManager.getAppGridCols(this)
             val rows = PrefsManager.getAppGridRows(this)
-            appGridPagerAdapter.update(filtered, cols, rows, palette, pinnedRed, pinnedSecond, showIcons)
+            // Dossiers en tête de la première page, applis regroupées.
+            val folderKeys = PrefsManager.loadAppFolders(this).values.flatten().toSet()
+            val ordered = filtered.filter { it.uniqueKey() in folderKeys } +
+                filtered.filter { it.uniqueKey() !in folderKeys }
+            appGridPagerAdapter.update(ordered, cols, rows, palette, pinnedRed, pinnedSecond, showIcons)
             val cur = vpAppsPages.currentItem.coerceIn(0, (appGridPagerAdapter.pageCount() - 1).coerceAtLeast(0))
             updateAppsPageIndicator(cur, appGridPagerAdapter.pageCount())
         } else if (layoutMode == PrefsManager.APP_LAYOUT_GRID_SCROLL) {
