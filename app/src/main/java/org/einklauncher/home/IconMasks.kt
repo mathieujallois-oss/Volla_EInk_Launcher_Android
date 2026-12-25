@@ -21,8 +21,9 @@ object IconMasks {
     const val MODE_MEEGO = 1
     const val MODE_SAILFISH = 2
     const val MODE_NOTHING = 3
+    const val MODE_MATRIX = 4
 
-    val LABELS = listOf("Aucun", "MeeGo (Nokia N9)", "Sailfish OS", "Nothing (monochrome)")
+    val LABELS = listOf("Aucun", "MeeGo (Nokia N9)", "Sailfish OS", "Nothing (monochrome)", "Matrix (contour vert)")
 
     private val cache = HashMap<Int, BitmapDrawable>()
 
@@ -48,9 +49,10 @@ object IconMasks {
         val rect = RectF(0f, 0f, size.toFloat(), size.toFloat())
         val path = when (mode) {
             MODE_MEEGO -> squirclePath(rect)
-            MODE_NOTHING -> Path().apply {
+            MODE_NOTHING, MODE_MATRIX -> Path().apply {
                 addCircle(size / 2f, size / 2f, size / 2f, Path.Direction.CW)
             }
+            MODE_SAILFISH -> sailfishPath(rect)
             else -> roundedPath(rect, size * 0.24f)
         }
 
@@ -60,9 +62,9 @@ object IconMasks {
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, 0f, size.toFloat(),
-                if (mode == MODE_NOTHING) Color.parseColor("#101012")
+                if (mode == MODE_NOTHING || mode == MODE_MATRIX) Color.parseColor("#101012")
                 else Color.parseColor("#F2F2F0"),
-                if (mode == MODE_NOTHING) Color.parseColor("#101012")
+                if (mode == MODE_NOTHING || mode == MODE_MATRIX) Color.parseColor("#101012")
                 else Color.parseColor("#C9C9C4"),
                 Shader.TileMode.CLAMP
             )
@@ -71,14 +73,14 @@ object IconMasks {
         // Zoom central : les icônes adaptatives Android ont une marge
         // (souvent blanche) autour du motif ; on zoome pour ne garder que
         // la couleur de l'icône, bord à bord comme sur MeeGo.
-        val zoom = if (mode == MODE_NOTHING) 1.28f else 1.38f
+        val zoom = if (mode == MODE_NOTHING || mode == MODE_MATRIX) 1.28f else 1.38f
         val inset = ((zoom - 1f) * size / 2f).toInt()
         val clone = icon.constantState?.newDrawable()?.mutate() ?: icon
         clone.setBounds(-inset, -inset, size + inset, size + inset)
         // Couleurs plus flashy, comme les icônes MeeGo qui sautaient à l'œil.
         val sat = android.graphics.ColorMatrix().apply {
             // Nothing : glyphe monochrome blanc sur cercle noir.
-            if (mode == MODE_NOTHING) setSaturation(0f) else setSaturation(1.45f)
+            if (mode == MODE_NOTHING || mode == MODE_MATRIX) setSaturation(0f) else setSaturation(1.45f)
         }
         val layer = Paint().apply {
             colorFilter = android.graphics.ColorMatrixColorFilter(sat)
@@ -113,12 +115,30 @@ object IconMasks {
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             // Nothing : contour rouge épais, signature du thème.
-            strokeWidth = if (mode == MODE_NOTHING) size * 0.045f else size * 0.012f
+            strokeWidth = if (mode == MODE_NOTHING || mode == MODE_MATRIX) size * 0.045f else size * 0.012f
             color = if (mode == MODE_NOTHING) Color.parseColor("#D71921")
+                else if (mode == MODE_MATRIX) Color.parseColor("#00FF41")
                 else Color.argb(if (mode == MODE_MEEGO) 70 else 46, 0, 0, 0)
         }
         canvas.drawPath(path, stroke)
         return BitmapDrawable(ctx.resources, bmp)
+    }
+
+    /** Forme Sailfish OS : feuille, coin bas-droit pointu, autres arrondis. */
+    private fun sailfishPath(rect: RectF): Path {
+        val w = rect.width(); val h = rect.height(); val r = w * 0.32f
+        return Path().apply {
+            moveTo(rect.left + r, rect.top)
+            lineTo(rect.right - r, rect.top)
+            quadTo(rect.right, rect.top, rect.right, rect.top + r)
+            lineTo(rect.right, rect.bottom - r * 0.4f)
+            quadTo(rect.right, rect.bottom, rect.right - r * 0.4f, rect.bottom)
+            lineTo(rect.left + r, rect.bottom)
+            quadTo(rect.left, rect.bottom, rect.left, rect.bottom - r)
+            lineTo(rect.left, rect.top + r)
+            quadTo(rect.left, rect.top, rect.left + r, rect.top)
+            close()
+        }
     }
 
     private fun roundedPath(rect: RectF, radius: Float): Path =

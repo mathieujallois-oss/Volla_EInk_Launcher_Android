@@ -550,8 +550,8 @@ object PrefsManager {
     fun isWallpaperEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_WALLPAPER_ENABLED, false)
     fun setWallpaperEnabled(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_WALLPAPER_ENABLED, enabled).apply()
 
-    fun getWallpaperBlurLevel(ctx: Context): Int = prefs(ctx).getInt(KEY_WALLPAPER_BLUR, 2).coerceIn(0, 3)
-    fun setWallpaperBlurLevel(ctx: Context, level: Int) = prefs(ctx).edit().putInt(KEY_WALLPAPER_BLUR, level.coerceIn(0, 3)).apply()
+    fun getWallpaperBlurLevel(ctx: Context): Int = prefs(ctx).getInt(KEY_WALLPAPER_BLUR, 2).coerceIn(0, 4)
+    fun setWallpaperBlurLevel(ctx: Context, level: Int) = prefs(ctx).edit().putInt(KEY_WALLPAPER_BLUR, level.coerceIn(0, 4)).apply()
 
     fun isThemeAnimEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_THEME_ANIM, true)
     fun setThemeAnimEnabled(ctx: Context, enabled: Boolean) = prefs(ctx).edit().putBoolean(KEY_THEME_ANIM, enabled).apply()
@@ -666,9 +666,9 @@ object PrefsManager {
     fun getIconPackPackage(ctx: Context): String = prefs(ctx).getString(KEY_ICON_PACK, "") ?: ""
 
     fun getIconMaskMode(ctx: Context): Int =
-        prefs(ctx).getInt("icon_mask_mode", IconMasks.MODE_MEEGO).coerceIn(0, 3)
+        prefs(ctx).getInt("icon_mask_mode", IconMasks.MODE_MEEGO).coerceIn(0, 4)
     fun setIconMaskMode(ctx: Context, mode: Int) =
-        prefs(ctx).edit().putInt("icon_mask_mode", mode.coerceIn(0, 3)).apply()
+        prefs(ctx).edit().putInt("icon_mask_mode", mode.coerceIn(0, 4)).apply()
     fun setIconPackPackage(ctx: Context, pkg: String) = prefs(ctx).edit().putString(KEY_ICON_PACK, pkg).apply()
 
     fun getHiddenApps(ctx: Context): Set<String> =
@@ -1188,12 +1188,12 @@ object PrefsManager {
     private val HUB_TEXT_SCALES = floatArrayOf(0.78f, 0.88f, 1.0f, 1.16f)
     private val HUB_SPACING_FACTORS = floatArrayOf(0.45f, 0.72f, 1.0f, 1.32f)
 
-    fun getHubTextScaleMode(ctx: Context): Int = prefs(ctx).getInt(KEY_HUB_TEXT_SCALE, 2).coerceIn(0, 3)
-    fun setHubTextScaleMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_HUB_TEXT_SCALE, mode.coerceIn(0, 3)).apply()
+    fun getHubTextScaleMode(ctx: Context): Int = prefs(ctx).getInt(KEY_HUB_TEXT_SCALE, 2).coerceIn(0, 4)
+    fun setHubTextScaleMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_HUB_TEXT_SCALE, mode.coerceIn(0, 4)).apply()
     fun getHubTextScaleFactor(ctx: Context): Float = HUB_TEXT_SCALES[getHubTextScaleMode(ctx)]
 
-    fun getHubSpacingMode(ctx: Context): Int = prefs(ctx).getInt(KEY_HUB_SPACING, 2).coerceIn(0, 3)
-    fun setHubSpacingMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_HUB_SPACING, mode.coerceIn(0, 3)).apply()
+    fun getHubSpacingMode(ctx: Context): Int = prefs(ctx).getInt(KEY_HUB_SPACING, 2).coerceIn(0, 4)
+    fun setHubSpacingMode(ctx: Context, mode: Int) = prefs(ctx).edit().putInt(KEY_HUB_SPACING, mode.coerceIn(0, 4)).apply()
     fun getHubSpacingFactor(ctx: Context): Float = HUB_SPACING_FACTORS[getHubSpacingMode(ctx)]
 
     // Custom App Folders (v9.2)
