@@ -1,6 +1,5 @@
 package org.einklauncher.home
 
-import android.app.AlertDialog
 import android.content.Context
 import android.util.TypedValue
 import android.graphics.drawable.GradientDrawable
@@ -185,7 +184,7 @@ class HomeTarotWidget @JvmOverloads constructor(
             gravity = Gravity.CENTER
             setPadding(dp(2), dp(6), dp(2), 0)
             minLines = 3
-            maxLines = 3
+            maxLines = 8
             ellipsize = TextUtils.TruncateAt.END
         }
         meaningViews.add(meaning)
@@ -199,6 +198,8 @@ class HomeTarotWidget @JvmOverloads constructor(
             threeMeaning = meaning
         }
         panel.setOnClickListener { draw(count) }
+        // Appui long : cartes de dos, prêt pour un nouveau tirage.
+        panel.setOnLongClickListener { resetReading(count); true }
         return panel
     }
 
@@ -216,13 +217,22 @@ class HomeTarotWidget @JvmOverloads constructor(
         val serialized = chosen.joinToString("|") { it.index.toString() }
         prefs.edit().putString("reading_$count", serialized).apply()
         showReading(count, chosen)
-        val positions = if (count == 1) listOf("Message") else listOf("Passé", "Présent", "Futur")
-        val details = chosen.mapIndexed { i, c -> "${positions[i]} — ${c.roman} · ${c.name}\n${c.meaning}" }
-        AlertDialog.Builder(context)
-            .setTitle(if (count == 1) "Votre carte" else "Votre tirage en trois temps")
-            .setMessage(details.joinToString("\n\n"))
-            .setPositiveButton("Fermer", null)
-            .show()
+    }
+
+    private fun resetReading(count: Int) {
+        prefs.edit().remove("reading_$count").apply()
+        val row = if (count == 1) oneCards else threeCards
+        val meaning = if (count == 1) oneMeaning else threeMeaning
+        row.removeAllViews()
+        if (count == 1) {
+            row.addView(buildCardView(null, faceUp = false, compact = false), LayoutParams(dp(62), dp(94)))
+        } else {
+            repeat(3) {
+                row.addView(buildCardView(null, faceUp = false, compact = true),
+                    LayoutParams(0, dp(86), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+            }
+        }
+        meaning.text = "Toucher pour tirer"
     }
 
     private fun restoreReading(count: Int) {
@@ -253,8 +263,8 @@ class HomeTarotWidget @JvmOverloads constructor(
         } else {
             cards.mapIndexed { i, c ->
                 val label = listOf("Passé", "Présent", "Futur")[i]
-                "$label : ${c.name}"
-            }.joinToString(" · ") + "\n" + cards.first().meaning
+                "$label — ${c.name} : ${c.meaning}"
+            }.joinToString("\n")
         }
     }
 

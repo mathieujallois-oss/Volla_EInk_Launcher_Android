@@ -3914,7 +3914,7 @@ class MainActivity : AppCompatActivity() {
             showTab(TAB_SPRINGBOARD)
         }
 
-        btnAddAppFolder.setOnClickListener { showCreateFolderDialog() }
+        btnAddAppFolder.visibility = View.GONE // dossiers retirés, tri intelligent uniquement
         btnHomeRssPrev.setOnClickListener {
             if (rssArticles.isNotEmpty()) {
                 homeRssOffset = (homeRssOffset - 1 + rssArticles.size) % rssArticles.size
@@ -5407,9 +5407,7 @@ class MainActivity : AppCompatActivity() {
             appsLp.weight = 1f
             appsContentArea.layoutParams = appsLp
             appsSmartSection.visibility = View.GONE
-            fastScrollApps.visibility = if (activeAppFilterMode == APP_FILTER_FREQ ||
-                PrefsManager.getAppLayoutMode(this) != PrefsManager.APP_LAYOUT_LIST) View.GONE else View.VISIBLE
-            fastScrollApps.applyStyle(palette, availableForRail)
+            fastScrollApps.visibility = View.GONE; fastScrollApps.alpha = 0f
         } else {
             val needFallbackApps = filtered.isEmpty() && activeAppFilterMode != APP_FILTER_ALL && !rawQuery.startsWith("@")
             val smartActions = buildSpringboardActions(rawQuery, includeApps = needFallbackApps)
