@@ -107,7 +107,6 @@ class AppListAdapter(
                 val isRed = pinnedRedKeys.contains(key)
                 val isSecond = pinnedSecondKeys.contains(key)
                 val badgeParts = mutableListOf<String>()
-                if (app.isWorkProfile) badgeParts.add("PRO")
                 if (isRed) badgeParts.add("●")
                 if (isSecond) badgeParts.add("◆")
                 val badgeText = badgeParts.joinToString(" ")
@@ -182,6 +181,11 @@ class AppListAdapter(
             h.icon.visibility = View.VISIBLE
             h.icon.setImageDrawable(app.icon)
             h.icon.colorFilter = if (palette.isEInkMax) grayscaleFilter else null
+            // Application pro : contour coloré, plus de badge PRO coupé.
+            h.icon.background = if (app.isWorkProfile) GradientDrawable().apply {
+                cornerRadius = 14f * d
+                setStroke((2f * d).toInt(), palette.accent)
+            } else null
             h.name.setTextSize(TypedValue.COMPLEX_UNIT_SP, TypeScale.META * palette.fontScale)
             h.name.typeface = palette.typeface
         } else {

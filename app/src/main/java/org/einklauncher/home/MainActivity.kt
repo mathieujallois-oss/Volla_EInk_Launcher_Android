@@ -786,9 +786,9 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setAppGridCols(this, 4)
         }
         val uiPrefs = getSharedPreferences("eink_ui", MODE_PRIVATE)
-        if (!uiPrefs.getBoolean("paged_rows_v1", false)) {
-            PrefsManager.setAppGridRows(this, 7)
-            uiPrefs.edit().putBoolean("paged_rows_v1", true).apply()
+        if (!uiPrefs.getBoolean("paged_rows_v2", false)) {
+            PrefsManager.setAppGridRows(this, 6)
+            uiPrefs.edit().putBoolean("paged_rows_v2", true).apply()
         }
         if (!uiPrefs.getBoolean("paged_grid_v1", false)) {
             PrefsManager.setAppLayoutMode(this, PrefsManager.APP_LAYOUT_GRID_PAGED)
@@ -1754,6 +1754,7 @@ class MainActivity : AppCompatActivity() {
                         android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
                     Unit
                 },
+                "Créer un dossier" to { showCreateFolderDialog() },
                 "Affichage" to { showAppsDisplayMenu() }
             )
             else -> emptyList()
@@ -2543,7 +2544,8 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Choisir les applis") { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isEmpty()) return@setPositiveButton
-                val vis = visibleApps()
+                val alreadyFoldered = PrefsManager.loadAppFolders(this).values.flatten().toSet()
+                val vis = visibleApps().filter { it.uniqueKey() !in alreadyFoldered }
                 val labels = vis.map { it.label }.toTypedArray()
                 val checked = BooleanArray(vis.size)
                 AlertDialog.Builder(this)
