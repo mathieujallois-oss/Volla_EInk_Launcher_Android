@@ -5503,6 +5503,7 @@ class MainActivity : AppCompatActivity() {
         val curCat = SmartCategories.of(this, app)
         val showIconsNow = PrefsManager.isShowAppIcons(this)
         val options = arrayOf(
+            "Supprimer l'application",
             "Changer de catégorie ($curCat)",
             if (showIconsNow) "Mode texte (masquer icônes)" else "Afficher les icônes",
             if (isFavDock) "Retirer du Dock Accueil" else "Ajouter au Dock Accueil",
@@ -5510,7 +5511,6 @@ class MainActivity : AppCompatActivity() {
             if (isSecondPinned) "Retirer du 2e bouton (◆)" else "Épingler au 2e bouton (◆)",
             "Renommer l'application",
             "Masquer cette application",
-            "Supprimer l'application",
             "Infos application (Android)"
         )
 
@@ -5518,29 +5518,34 @@ class MainActivity : AppCompatActivity() {
             .setTitle(app.label)
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> showChangeCategoryDialog(app)
-                    1 -> {
+                    0 -> {
+                        try {
+                            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")))
+                        } catch (_: Exception) {}
+                    }
+                    1 -> showChangeCategoryDialog(app)
+                    2 -> {
                         val next = !PrefsManager.isShowAppIcons(this)
                         PrefsManager.setShowAppIcons(this, next)
                         Toast.makeText(this, if (next) "Icônes affichées" else "Mode texte activé", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                     }
-                    2 -> {
+                    3 -> {
                         val added = PrefsManager.toggleHomeFavDockApp(this, key)
                         Toast.makeText(this, if (added) "Ajoutée au Dock Accueil" else "Retirée du Dock Accueil", Toast.LENGTH_SHORT).show()
                         renderSpringboard()
                     }
-                    3 -> {
+                    4 -> {
                         val added = PrefsManager.togglePinnedApp(this, key)
                         Toast.makeText(this, if (added) "Épinglée au Point Rouge" else "Retirée du Point Rouge", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                     }
-                    4 -> {
+                    5 -> {
                         val added = PrefsManager.toggleSecondDotApp(this, key)
                         Toast.makeText(this, if (added) "Ajoutée au 2e bouton (◆)" else "Retirée du 2e bouton (◆)", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                     }
-                    5 -> {
+                    6 -> {
                         val input = EditText(this).apply {
                             setText(app.label)
                             setSelection(text.length)
@@ -5557,16 +5562,11 @@ class MainActivity : AppCompatActivity() {
                             .setNegativeButton("Annuler", null)
                             .showSafely()
                     }
-                    6 -> {
+                    7 -> {
                         PrefsManager.hideApp(this, key)
                         Toast.makeText(this, "${app.label} masquée (réaffichable dans Paramètres)", Toast.LENGTH_SHORT).show()
                         renderAppsList()
                         renderSpringboard()
-                    }
-                    7 -> {
-                        try {
-                            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}")))
-                        } catch (_: Exception) {}
                     }
                     8 -> {
                         try {
