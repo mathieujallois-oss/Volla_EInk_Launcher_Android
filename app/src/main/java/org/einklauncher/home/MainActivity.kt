@@ -786,6 +786,11 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setAppGridCols(this, 4)
         }
         val uiPrefs = getSharedPreferences("eink_ui", MODE_PRIVATE)
+        // Thème ReThing = masque Nothing forcé, icônes monochromes partout.
+        if (PrefsManager.getThemePreset(this) == PrefsManager.THEME_RETHING &&
+            PrefsManager.getIconMaskMode(this) != IconMasks.MODE_NOTHING) {
+            PrefsManager.setIconMaskMode(this, IconMasks.MODE_NOTHING)
+        }
         if (!uiPrefs.getBoolean("folders_cleared_v1", false)) {
             PrefsManager.saveAppFolders(this, emptyMap())
             uiPrefs.edit().putBoolean("folders_cleared_v1", true).apply()
