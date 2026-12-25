@@ -8295,6 +8295,7 @@ class MainActivity : AppCompatActivity() {
                     PrefsManager.THEME_RETHING -> {
                         if (PrefsManager.getIconMaskMode(this) != IconMasks.MODE_NOTHING) {
                             PrefsManager.setIconMaskMode(this, IconMasks.MODE_NOTHING)
+                            recreateForMask = true
                         }
                         PrefsManager.setFlatUi(this, true)
                     }

@@ -184,9 +184,9 @@ object SettingsUi {
                 val row = card.body.getChildAt(i) as? TextView ?: continue
                 val raw = row.text.toString().substringBefore("\n")
                 val value = if (row.text.contains("\n")) row.text.toString().substringAfter("\n") else null
-                val cut = raw.indexOf(" : ")
+                val cut = raw.indexOf(": ")
                 val name = if (cut > 0) raw.substring(0, cut) else raw
-                val valText = if (cut > 0) raw.substring(cut + 3) else value
+                val valText = if (cut > 0) raw.substring(cut + 2) else value
                 // Petit interrupteur façon MeeGo pour les options binaires.
                 val onWords = listOf("Activé", "Ajoutée", "Affiché", "Affichés", "Fenêtres E-Ink", "Oui")
                 val offWords = listOf("Désactivé", "Retirée", "Masqué", "Masqués", "Multitâche système", "Non")
