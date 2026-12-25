@@ -124,17 +124,17 @@ object IconMasks {
         return BitmapDrawable(ctx.resources, bmp)
     }
 
-    /** Forme Sailfish OS : feuille, coin bas-droit pointu, autres arrondis. */
+    /** Forme Sailfish OS : feuille marquée, coin bas-droit pointu. */
     private fun sailfishPath(rect: RectF): Path {
-        val w = rect.width(); val h = rect.height(); val r = w * 0.32f
+        val w = rect.width(); val h = rect.height(); val r = w * 0.42f
         return Path().apply {
             moveTo(rect.left + r, rect.top)
-            lineTo(rect.right - r, rect.top)
-            quadTo(rect.right, rect.top, rect.right, rect.top + r)
-            lineTo(rect.right, rect.bottom - r * 0.4f)
-            quadTo(rect.right, rect.bottom, rect.right - r * 0.4f, rect.bottom)
-            lineTo(rect.left + r, rect.bottom)
-            quadTo(rect.left, rect.bottom, rect.left, rect.bottom - r)
+            lineTo(rect.right - r * 0.55f, rect.top)
+            quadTo(rect.right, rect.top, rect.right, rect.top + r * 0.55f)
+            lineTo(rect.right, rect.bottom - r * 0.15f)
+            quadTo(rect.right, rect.bottom, rect.right - r * 0.15f, rect.bottom)
+            lineTo(rect.left + r * 0.55f, rect.bottom)
+            quadTo(rect.left, rect.bottom, rect.left, rect.bottom - r * 0.55f)
             lineTo(rect.left, rect.top + r)
             quadTo(rect.left, rect.top, rect.left + r, rect.top)
             close()
