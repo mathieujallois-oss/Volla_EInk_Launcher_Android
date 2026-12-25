@@ -786,6 +786,10 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setAppGridCols(this, 4)
         }
         val uiPrefs = getSharedPreferences("eink_ui", MODE_PRIVATE)
+        if (!uiPrefs.getBoolean("folders_cleared_v1", false)) {
+            PrefsManager.saveAppFolders(this, emptyMap())
+            uiPrefs.edit().putBoolean("folders_cleared_v1", true).apply()
+        }
         if (!uiPrefs.getBoolean("paged_rows_v2", false)) {
             PrefsManager.setAppGridRows(this, 6)
             uiPrefs.edit().putBoolean("paged_rows_v2", true).apply()
@@ -5329,21 +5333,7 @@ class MainActivity : AppCompatActivity() {
 
             val cols = PrefsManager.getAppGridCols(this)
             val gridRows = mutableListOf<AppListRow>()
-            val folders = PrefsManager.loadAppFolders(this)
-            val assignedKeys = mutableSetOf<String>()
-            if (query.isEmpty()) {
-                for ((fname, keys) in folders) {
-                    val fApps = filtered.filter { it.uniqueKey() in keys }
-                    if (fApps.isNotEmpty()) {
-                        gridRows.add(AppListRow.LetterHeader("📁 $fname"))
-                        fApps.forEach {
-                            gridRows.add(AppListRow.AppEntry(it))
-                            assignedKeys.add(it.uniqueKey())
-                        }
-                    }
-                }
-            }
-            val remaining = filtered.filter { it.uniqueKey() !in assignedKeys }
+            val remaining = filtered
             if (smart) {
                 gridRows.addAll(SmartCategories.rows(this, remaining))
             } else {
