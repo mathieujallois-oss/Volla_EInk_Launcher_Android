@@ -9423,12 +9423,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyDockGrayscale() {
+        if (!::bottomDockBar.isInitialized) return
         val gray = if (palette.isEInkMax) android.graphics.ColorMatrixColorFilter(
             android.graphics.ColorMatrix().apply { setSaturation(0f) }) else null
-        listOf(R.id.btnDockPhone, R.id.btnDockMessages, R.id.btnDockSearch,
-            R.id.btnDockBrowser, R.id.btnDockCamera).forEach { id ->
-            (findViewById<View>(id) as? android.widget.ImageView)?.colorFilter = gray
+        fun walk(v: View) {
+            if (v is android.widget.ImageView) v.colorFilter = gray
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
+        walk(bottomDockBar)
     }
 
     private fun applyBackgroundLayers() {
