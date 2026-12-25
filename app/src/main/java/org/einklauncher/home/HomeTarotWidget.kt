@@ -74,13 +74,26 @@ class HomeTarotWidget @JvmOverloads constructor(
     private lateinit var oneMeaning: TextView
     private lateinit var threeMeaning: TextView
 
+    private lateinit var fullMeaning: TextView
+
     init {
-        orientation = HORIZONTAL
-        isBaselineAligned = false
-        gravity = Gravity.CENTER_VERTICAL
+        orientation = VERTICAL
         setPadding(0, dp(2), 0, dp(2))
-        buildPanel("1 CARTE", "Lecture du moment", 1).also { addView(it, panelParams(isLeft = true)) }
-        buildPanel("3 CARTES", "Passé · Présent · Futur", 3).also { addView(it, panelParams(isLeft = false)) }
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            isBaselineAligned = false
+        }
+        buildPanel("1 CARTE", "Lecture du moment", 1).also { row.addView(it, panelParams(isLeft = true)) }
+        buildPanel("3 CARTES", "Passé · Présent · Futur", 3).also { row.addView(it, panelParams(isLeft = false)) }
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        // Interprétation pleine largeur, remplacée à chaque nouveau tirage.
+        fullMeaning = TextView(context).apply {
+            text = ""
+            gravity = Gravity.START
+            setPadding(dp(4), dp(8), dp(4), dp(2))
+        }
+        meaningViews.add(fullMeaning)
+        addView(fullMeaning, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         restoreReading(1)
         restoreReading(3)
         applyTheme(activePalette)
@@ -233,6 +246,7 @@ class HomeTarotWidget @JvmOverloads constructor(
             }
         }
         meaning.text = "Toucher pour tirer"
+        fullMeaning.text = ""
     }
 
     private fun restoreReading(count: Int) {
@@ -258,13 +272,14 @@ class HomeTarotWidget @JvmOverloads constructor(
                 )
             }
         }
-        meaning.text = if (count == 1) {
-            "${cards.first().name} — ${cards.first().meaning}"
+        meaning.text = cards.joinToString(" · ") { it.name }
+        fullMeaning.text = if (count == 1) {
+            "${cards.first().roman} · ${cards.first().name} — ${cards.first().meaning}"
         } else {
             cards.mapIndexed { i, c ->
                 val label = listOf("Passé", "Présent", "Futur")[i]
-                "$label — ${c.name} : ${c.meaning}"
-            }.joinToString("\n")
+                "$label — ${c.roman} · ${c.name} : ${c.meaning}"
+            }.joinToString("\n\n")
         }
     }
 
