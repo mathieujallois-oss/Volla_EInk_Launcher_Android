@@ -71,7 +71,7 @@ object IconMasks {
         // Zoom central : les icônes adaptatives Android ont une marge
         // (souvent blanche) autour du motif ; on zoome pour ne garder que
         // la couleur de l'icône, bord à bord comme sur MeeGo.
-        val zoom = if (mode == MODE_NOTHING) 0.72f else 1.38f
+        val zoom = if (mode == MODE_NOTHING) 1.28f else 1.38f
         val inset = ((zoom - 1f) * size / 2f).toInt()
         val clone = icon.constantState?.newDrawable()?.mutate() ?: icon
         clone.setBounds(-inset, -inset, size + inset, size + inset)
