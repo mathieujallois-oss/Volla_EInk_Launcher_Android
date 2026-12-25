@@ -2056,7 +2056,13 @@ class MainActivity : AppCompatActivity() {
                 setPadding(px(4), px(8), px(4), px(8))
                 setOnClickListener {
                     MediaNotificationListener.markRead(this@MainActivity, n)
-                    try { n.contentIntent?.send() } catch (_: Exception) {}
+                    // Ouvre l'application associée à l'événement.
+                    var opened = false
+                    try { n.contentIntent?.send(); opened = n.contentIntent != null } catch (_: Exception) {}
+                    if (!opened) {
+                        val launch = packageManager.getLaunchIntentForPackage(n.packageName)
+                        if (launch != null) startActivity(launch)
+                    }
                 }
                 setOnLongClickListener { homeFeedFilter = "Tout"; renderHomeFeed(); true }
             }
