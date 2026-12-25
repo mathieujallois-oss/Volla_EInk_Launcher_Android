@@ -49,7 +49,8 @@ object IconMasks {
         val rect = RectF(0f, 0f, size.toFloat(), size.toFloat())
         val path = when (mode) {
             MODE_MEEGO -> squirclePath(rect)
-            MODE_NOTHING, MODE_MATRIX -> Path().apply {
+            MODE_NOTHING -> roundedPath(rect, size * 0.28f)
+            MODE_MATRIX -> Path().apply {
                 addCircle(size / 2f, size / 2f, size / 2f, Path.Direction.CW)
             }
             MODE_SAILFISH -> sailfishPath(rect)
