@@ -112,8 +112,10 @@ object IconMasks {
         // Liseré fin pour détacher l'icône du fond.
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = size * 0.012f
-            color = Color.argb(if (mode == MODE_MEEGO) 70 else 46, 0, 0, 0)
+            // Nothing : contour rouge épais, signature du thème.
+            strokeWidth = if (mode == MODE_NOTHING) size * 0.045f else size * 0.012f
+            color = if (mode == MODE_NOTHING) Color.parseColor("#D71921")
+                else Color.argb(if (mode == MODE_MEEGO) 70 else 46, 0, 0, 0)
         }
         canvas.drawPath(path, stroke)
         return BitmapDrawable(ctx.resources, bmp)
