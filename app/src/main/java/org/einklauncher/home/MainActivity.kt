@@ -5291,8 +5291,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val smart = PrefsManager.isSmartSort(this) && query.isEmpty()
-        val rawLayoutMode = PrefsManager.getAppLayoutMode(this)
-        val layoutMode = if (rawLayoutMode == PrefsManager.APP_LAYOUT_GRID_PAGED) PrefsManager.APP_LAYOUT_GRID_SCROLL else rawLayoutMode
+        val layoutMode = PrefsManager.getAppLayoutMode(this)
         val showIcons = PrefsManager.isShowAppIcons(this)
         val pinnedRed = PrefsManager.getPinnedApps(this)
         val pinnedSecond = PrefsManager.getSecondDotApps(this)
