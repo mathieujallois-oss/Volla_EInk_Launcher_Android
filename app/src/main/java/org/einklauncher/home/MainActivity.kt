@@ -987,6 +987,8 @@ class MainActivity : AppCompatActivity() {
         for (app in apps) cell().apply {
             if (style != 1) addView(android.widget.ImageView(context).apply {
                 setImageDrawable(app.icon?.constantState?.newDrawable()?.mutate() ?: app.icon)
+                if (palette.isEInkMax) colorFilter = android.graphics.ColorMatrixColorFilter(
+                    android.graphics.ColorMatrix().apply { setSaturation(0f) })
             }, android.widget.LinearLayout.LayoutParams(dp(32), dp(32)))
             if (style != 0) addView(label(app.label))
             setOnClickListener { AppRepository.launchApp(this@MainActivity, app) }
