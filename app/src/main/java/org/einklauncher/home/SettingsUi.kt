@@ -123,8 +123,18 @@ object SettingsUi {
                 }
                 views[index].forEach { body.addView(it) }
                 if (index == 0) add(body, Action({ "Masque des icônes : " + IconMasks.LABELS[PrefsManager.getIconMaskMode(ctx)] }) {
-                    PrefsManager.setIconMaskMode(ctx, (PrefsManager.getIconMaskMode(ctx) + 1) % IconMasks.LABELS.size)
-                    (ctx as? android.app.Activity)?.recreate() })
+                    val act2 = ctx as? android.app.Activity
+                    android.app.AlertDialog.Builder(ctx)
+                        .setTitle("Masque des icônes")
+                        .setSingleChoiceItems(IconMasks.LABELS.toTypedArray(),
+                            PrefsManager.getIconMaskMode(ctx)) { d, which ->
+                            PrefsManager.setIconMaskMode(ctx, which)
+                            d.dismiss()
+                            act2?.recreate()
+                        }
+                        .setNegativeButton("Annuler", null)
+                        .show()
+                })
                 if (index == 0) listOf(
                     Action({ "Sauvegarder mon thème" }, saveTheme),
                     Action({ "Restaurer mon thème" }, restoreTheme)).forEach { add(body, it) }
@@ -184,7 +194,7 @@ object SettingsUi {
                 val raw = row.text.toString().substringBefore("\n")
                 val value = if (row.text.contains("\n")) row.text.toString().substringAfter("\n") else null
                 val cut = raw.indexOf(": ")
-                val name = if (cut > 0) raw.substring(0, cut) else raw
+                val name = (if (cut > 0) raw.substring(0, cut) else raw).removeSuffix(" ›").trim()
                 val valText = if (cut > 0) raw.substring(cut + 2) else value
                 // Petit interrupteur façon MeeGo pour les options binaires.
                 val onWords = listOf("Activé", "Ajoutée", "Affiché", "Affichés", "Fenêtres E-Ink", "Oui")

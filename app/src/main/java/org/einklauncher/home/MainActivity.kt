@@ -5797,7 +5797,6 @@ class MainActivity : AppCompatActivity() {
         val feeds = PrefsManager.loadRssFeeds(this)
         val entries = mutableListOf<String>()
         entries.add("+ Ajouter une URL de flux RSS")
-        entries.add("+ Pack Actualités K-Pop (K-Gen FR & Soompi)")
         entries.add("↻ Actualiser les actualités maintenant")
         for (f in feeds) {
             val host = try { java.net.URL(f).host.removePrefix("www.") } catch (_: Exception) { f }
@@ -5810,21 +5809,11 @@ class MainActivity : AppCompatActivity() {
                 when (which) {
                     0 -> showAddRssUrlDialog()
                     1 -> {
-                        val added = PrefsManager.addKpopRssFeeds(this)
-                        Toast.makeText(
-                            this,
-                            if (added > 0) "$added flux K-Pop ajoutés !" else "Les flux K-Pop sont déjà actifs",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        renderSettingsTexts()
-                        refreshRssFeeds()
-                    }
-                    2 -> {
                         refreshRssFeeds()
                         Toast.makeText(this, "Actualisation des flux RSS…", Toast.LENGTH_SHORT).show()
                     }
                     else -> {
-                        val feedIdx = which - 3
+                        val feedIdx = which - 2
                         if (feedIdx in feeds.indices) {
                             val removed = feeds.removeAt(feedIdx)
                             PrefsManager.saveRssFeeds(this, feeds)
