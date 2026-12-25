@@ -657,8 +657,8 @@ object PrefsManager {
     fun isHideAppNames(ctx: Context): Boolean = prefs(ctx).getBoolean("hide_app_names", false)
     fun setHideAppNames(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("hide_app_names", on).apply()
 
-    fun getAppGridRows(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_GRID_ROWS, 5).coerceIn(4, 6)
-    fun setAppGridRows(ctx: Context, rows: Int) = prefs(ctx).edit().putInt(KEY_APP_GRID_ROWS, rows.coerceIn(4, 6)).apply()
+    fun getAppGridRows(ctx: Context): Int = prefs(ctx).getInt(KEY_APP_GRID_ROWS, 5).coerceIn(4, 8)
+    fun setAppGridRows(ctx: Context, rows: Int) = prefs(ctx).edit().putInt(KEY_APP_GRID_ROWS, rows.coerceIn(4, 8)).apply()
 
     fun isShowAppIcons(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_APP_ICONS, true)
     fun setShowAppIcons(ctx: Context, show: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_APP_ICONS, show).apply()

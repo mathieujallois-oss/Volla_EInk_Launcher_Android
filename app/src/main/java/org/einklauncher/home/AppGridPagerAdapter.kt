@@ -33,7 +33,7 @@ class AppGridPagerAdapter(
         newShowIcons: Boolean
     ) {
         columns = cols.coerceIn(3, 6)
-        val perPage = (columns * rows.coerceIn(4, 6)).coerceAtLeast(12)
+        val perPage = (columns * rows.coerceIn(4, 8)).coerceAtLeast(12)
         pages = if (apps.isEmpty()) listOf(emptyList()) else apps.chunked(perPage)
         palette = newPalette
         pinnedRedKeys = newPinnedRed

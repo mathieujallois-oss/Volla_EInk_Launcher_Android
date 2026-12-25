@@ -786,6 +786,10 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setAppGridCols(this, 4)
         }
         val uiPrefs = getSharedPreferences("eink_ui", MODE_PRIVATE)
+        if (!uiPrefs.getBoolean("paged_rows_v1", false)) {
+            PrefsManager.setAppGridRows(this, 7)
+            uiPrefs.edit().putBoolean("paged_rows_v1", true).apply()
+        }
         if (!uiPrefs.getBoolean("paged_grid_v1", false)) {
             PrefsManager.setAppLayoutMode(this, PrefsManager.APP_LAYOUT_GRID_PAGED)
             uiPrefs.edit().putBoolean("paged_grid_v1", true).apply()
