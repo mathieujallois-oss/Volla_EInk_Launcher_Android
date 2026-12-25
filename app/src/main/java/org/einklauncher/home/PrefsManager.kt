@@ -1161,7 +1161,7 @@ object PrefsManager {
         prefs(ctx).edit().putBoolean("setup_checklist_shown", true).apply()
 
     fun isRecentsRedirectEnabled(ctx: Context): Boolean =
-        prefs(ctx).getBoolean("recents_redirect_enabled", true)
+        prefs(ctx).getBoolean("recents_redirect_enabled", false)
     fun setRecentsRedirectEnabled(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("recents_redirect_enabled", v).apply()
     fun setHubSwipeEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_HUB_SWIPE, v).apply()

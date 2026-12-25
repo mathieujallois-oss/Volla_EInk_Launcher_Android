@@ -10,11 +10,11 @@ import androidx.core.graphics.ColorUtils
 /** Unified typographic scale used across all screens, adapters, and overlays. */
 object TypeScale {
     const val HERO = 26f
-    const val PAGE_TITLE = 22f
+    const val PAGE_TITLE = 21f
     const val SECTION = 11.5f
     const val TITLE = 15.5f
-    const val BODY = 13f
-    const val META = 11.5f
+    const val BODY = 13.5f
+    const val META = 12f
     const val CONTROL = 13f
     const val GLYPH = 17f
 }

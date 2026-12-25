@@ -1083,7 +1083,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildHorizontalPageSequence(): List<Int> =
-        listOf(TAB_SPRINGBOARD, TAB_ACTIVE_FRAMES, TAB_APPS)
+        listOf(TAB_SPRINGBOARD, TAB_APPS)
 
     private fun pageViewForTab(tab: Int): View = when (tab) {
         TAB_HUB -> pageHub
@@ -5201,7 +5201,10 @@ class MainActivity : AppCompatActivity() {
         etAppFilter.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
                 val raw = etAppFilter.text.toString().trim()
-                if (raw.isNotEmpty()) {
+                if (raw.startsWith(">")) {
+                    runTerminalCommand(raw.drop(1).trim().lowercase())
+                    etAppFilter.setText("")
+                } else if (raw.isNotEmpty()) {
                     val isDirectContactOrPhone = raw.startsWith("@") || raw.matches(Regex("^[+0-9][0-9\\s.-]{3,}$"))
                     val norm = AlphabetHelper.normalizeForSearch(raw)
                     val matchingApp = if (isDirectContactOrPhone) null else {
@@ -9556,6 +9559,35 @@ class MainActivity : AppCompatActivity() {
         et.setTextColor(palette.textPrimary)
         et.setHintTextColor(palette.textMuted)
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, (TypeScale.BODY + 1f) * palette.fontScale)
+    }
+
+    // Recherche terminal geek : >wifi, >torche, >batterie, >parametres...
+    private fun runTerminalCommand(cmd: String) {
+        fun open(action: String) {
+            try { startActivity(Intent(action)) } catch (_: Exception) {}
+        }
+        when {
+            cmd.startsWith("wifi") -> open(android.provider.Settings.ACTION_WIFI_SETTINGS)
+            cmd.startsWith("bluetooth") || cmd.startsWith("bt") ->
+                open(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+            cmd.startsWith("batterie") ->
+                open(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            cmd.startsWith("param") -> open(android.provider.Settings.ACTION_SETTINGS)
+            cmd.startsWith("torche") || cmd.startsWith("lampe") -> {
+                try {
+                    val cm = getSystemService(android.hardware.camera2.CameraManager::class.java)
+                    val id = cm.cameraIdList.firstOrNull()
+                    if (id != null) cm.setTorchMode(id, true)
+                } catch (_: Exception) {}
+            }
+            cmd.startsWith("eink") || cmd.startsWith("e-ink") -> cycleEInkMode()
+            cmd.startsWith("aide") || cmd.startsWith("help") ->
+                Toast.makeText(this,
+                    ">wifi >bluetooth >batterie >parametres >torche >eink",
+                    Toast.LENGTH_LONG).show()
+            else -> Toast.makeText(this, "Commande inconnue : >$cmd (essaie >aide)",
+                Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
