@@ -1709,7 +1709,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAppsDisplayMenu() {
         val items = arrayOf(
-            "Texte / Icônes", "Tri intelligent", "Nouveau dossier",
+            "Texte / Icônes", "Tri intelligent",
             "Grille / Liste", "Aller à une lettre", "Choisir les applications du dock"
         )
         AlertDialog.Builder(this)
@@ -1718,10 +1718,9 @@ class MainActivity : AppCompatActivity() {
                 when (which) {
                     0 -> findViewById<View>(R.id.btnAppTextMode).performClick()
                     1 -> findViewById<View>(R.id.btnSmartSortToggle).performClick()
-                    2 -> findViewById<View>(R.id.btnAddAppFolder).performClick()
-                    3 -> findViewById<View>(R.id.btnAppLayoutToggle).performClick()
-                    4 -> findViewById<View>(R.id.btnAppAlphaJump).performClick()
-                    5 -> showHomeFavDockPicker()
+                    2 -> findViewById<View>(R.id.btnAppLayoutToggle).performClick()
+                    3 -> findViewById<View>(R.id.btnAppAlphaJump).performClick()
+                    4 -> showHomeFavDockPicker()
                 }
             }
             .showSafely()
@@ -1754,7 +1753,6 @@ class MainActivity : AppCompatActivity() {
                         android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
                     Unit
                 },
-                "Créer un dossier" to { showCreateFolderDialog() },
                 "Affichage" to { showAppsDisplayMenu() }
             )
             else -> emptyList()
@@ -5183,17 +5181,7 @@ class MainActivity : AppCompatActivity() {
         appGridPagerAdapter = AppGridPagerAdapter(
             palette = palette,
             onClick = { app -> AppRepository.launchApp(this, app) },
-            onLongClick = { app -> showAppLongPressMenu(app) },
-            onDropOn = { dragged, target ->
-                val folders = PrefsManager.loadAppFolders(this)
-                val name = "Dossier"
-                val keys = folders.getOrPut(name) { mutableListOf() }
-                if (dragged.uniqueKey() !in keys) keys.add(dragged.uniqueKey())
-                if (target.uniqueKey() !in keys) keys.add(target.uniqueKey())
-                PrefsManager.saveAppFolders(this, folders)
-                Toast.makeText(this, "Dossier créé : ${dragged.label} + ${target.label}", Toast.LENGTH_SHORT).show()
-                renderAppsList()
-            }
+            onLongClick = { app -> showAppLongPressMenu(app) }
         )
         vpAppsPages.adapter = appGridPagerAdapter
         vpAppsPages.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
@@ -5327,11 +5315,7 @@ class MainActivity : AppCompatActivity() {
 
             val cols = PrefsManager.getAppGridCols(this)
             val rows = PrefsManager.getAppGridRows(this)
-            // Dossiers en tête de la première page, applis regroupées.
-            val folderKeys = PrefsManager.loadAppFolders(this).values.flatten().toSet()
-            val ordered = filtered.filter { it.uniqueKey() in folderKeys } +
-                filtered.filter { it.uniqueKey() !in folderKeys }
-            appGridPagerAdapter.update(ordered, cols, rows, palette, pinnedRed, pinnedSecond, showIcons)
+            appGridPagerAdapter.update(filtered, cols, rows, palette, pinnedRed, pinnedSecond, showIcons)
             val cur = vpAppsPages.currentItem.coerceIn(0, (appGridPagerAdapter.pageCount() - 1).coerceAtLeast(0))
             updateAppsPageIndicator(cur, appGridPagerAdapter.pageCount())
         } else if (layoutMode == PrefsManager.APP_LAYOUT_GRID_SCROLL) {
