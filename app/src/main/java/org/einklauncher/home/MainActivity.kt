@@ -785,6 +785,11 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setMeegoGridApplied(this)
             PrefsManager.setAppGridCols(this, 4)
         }
+        val uiPrefs = getSharedPreferences("eink_ui", MODE_PRIVATE)
+        if (!uiPrefs.getBoolean("system_recents_v1", false)) {
+            PrefsManager.setRecentsRedirectEnabled(this, false)
+            uiPrefs.edit().putBoolean("system_recents_v1", true).apply()
+        }
         palette = EInkController.buildPalette(this)
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
@@ -1083,7 +1088,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildHorizontalPageSequence(): List<Int> =
-        listOf(TAB_SPRINGBOARD, TAB_APPS)
+        listOf(TAB_SPRINGBOARD, TAB_ACTIVE_FRAMES, TAB_APPS)
 
     private fun pageViewForTab(tab: Int): View = when (tab) {
         TAB_HUB -> pageHub
@@ -1220,7 +1225,31 @@ class MainActivity : AppCompatActivity() {
      * la page des fenêtres suit le doigt en montant, l'écran actuel recule
      * en parallaxe, et tout se pose en douceur au relâcher.
      */
+    private var slideHomeStartX = 0f
+    private var slideHomeStartY = 0f
+    private var slideHomeDone = false
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // Slide vers la droite dans une sous-page (Jeux, Loisirs...) :
+        // retour à l'accueil, façon MeeGo/webOS.
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                slideHomeStartX = ev.rawX; slideHomeStartY = ev.rawY
+                slideHomeDone = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!slideHomeDone && activeTab != TAB_SPRINGBOARD &&
+                    slideHomeStartX < dp(80)) {
+                    val dx = ev.rawX - slideHomeStartX
+                    val dy = kotlin.math.abs(ev.rawY - slideHomeStartY)
+                    if (dx > dp(110) && dx > dy * 1.6f) {
+                        slideHomeDone = true
+                        showTab(TAB_SPRINGBOARD)
+                        return true
+                    }
+                }
+            }
+        }
         if (handlePulleyTouch(ev)) return true
         val h = (rootContainer.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels).toFloat()
         when (ev.actionMasked) {
