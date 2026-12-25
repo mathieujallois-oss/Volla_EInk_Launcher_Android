@@ -8292,6 +8292,12 @@ class MainActivity : AppCompatActivity() {
                         customToastShown = true
                         Toast.makeText(this, "Thème Sailfish OS : glissez vers le bas pour le menu pulley", Toast.LENGTH_LONG).show()
                     }
+                    PrefsManager.THEME_RETHING -> {
+                        if (PrefsManager.getIconMaskMode(this) != IconMasks.MODE_NOTHING) {
+                            PrefsManager.setIconMaskMode(this, IconMasks.MODE_NOTHING)
+                        }
+                        PrefsManager.setFlatUi(this, true)
+                    }
                     PrefsManager.THEME_MATRIX -> PrefsManager.setFontStyle(this, PrefsManager.FONT_MATRIX)
                     PrefsManager.THEME_CYBERPUNK -> PrefsManager.setFontStyle(this, PrefsManager.FONT_CYBERPUNK)
                     PrefsManager.THEME_JUNJI_ITO -> PrefsManager.setFontStyle(this, PrefsManager.FONT_SERIF)

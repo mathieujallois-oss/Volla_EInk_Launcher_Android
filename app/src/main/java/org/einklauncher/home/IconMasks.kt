@@ -20,8 +20,9 @@ object IconMasks {
     const val MODE_NONE = 0
     const val MODE_MEEGO = 1
     const val MODE_SAILFISH = 2
+    const val MODE_NOTHING = 3
 
-    val LABELS = listOf("Aucun", "MeeGo (Nokia N9)", "Sailfish OS")
+    val LABELS = listOf("Aucun", "MeeGo (Nokia N9)", "Sailfish OS", "Nothing (monochrome)")
 
     private val cache = HashMap<Int, BitmapDrawable>()
 
@@ -45,7 +46,13 @@ object IconMasks {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val rect = RectF(0f, 0f, size.toFloat(), size.toFloat())
-        val path = if (mode == MODE_MEEGO) squirclePath(rect) else roundedPath(rect, size * 0.24f)
+        val path = when (mode) {
+            MODE_MEEGO -> squirclePath(rect)
+            MODE_NOTHING -> Path().apply {
+                addCircle(size / 2f, size / 2f, size / 2f, Path.Direction.CW)
+            }
+            else -> roundedPath(rect, size * 0.24f)
+        }
 
         canvas.save()
         canvas.clipPath(path)
@@ -53,7 +60,10 @@ object IconMasks {
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, 0f, size.toFloat(),
-                Color.parseColor("#F2F2F0"), Color.parseColor("#C9C9C4"),
+                if (mode == MODE_NOTHING) Color.parseColor("#101012")
+                else Color.parseColor("#F2F2F0"),
+                if (mode == MODE_NOTHING) Color.parseColor("#101012")
+                else Color.parseColor("#C9C9C4"),
                 Shader.TileMode.CLAMP
             )
         }
@@ -61,12 +71,15 @@ object IconMasks {
         // Zoom central : les icônes adaptatives Android ont une marge
         // (souvent blanche) autour du motif ; on zoome pour ne garder que
         // la couleur de l'icône, bord à bord comme sur MeeGo.
-        val zoom = 1.38f
+        val zoom = if (mode == MODE_NOTHING) 0.72f else 1.38f
         val inset = ((zoom - 1f) * size / 2f).toInt()
         val clone = icon.constantState?.newDrawable()?.mutate() ?: icon
         clone.setBounds(-inset, -inset, size + inset, size + inset)
         // Couleurs plus flashy, comme les icônes MeeGo qui sautaient à l'œil.
-        val sat = android.graphics.ColorMatrix().apply { setSaturation(1.45f) }
+        val sat = android.graphics.ColorMatrix().apply {
+            // Nothing : glyphe monochrome blanc sur cercle noir.
+            if (mode == MODE_NOTHING) setSaturation(0f) else setSaturation(1.45f)
+        }
         val layer = Paint().apply {
             colorFilter = android.graphics.ColorMatrixColorFilter(sat)
         }
