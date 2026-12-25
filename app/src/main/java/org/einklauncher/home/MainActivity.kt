@@ -1474,11 +1474,6 @@ class MainActivity : AppCompatActivity() {
                 isDefaultHomeApp()
             ) to { try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (_: Exception) {} },
             Triple(
-                "Aperçus d'écran et multitâche (Accessibilité)",
-                "Active « Active Frames (aperçus d'écran) » : vignettes réelles et swipe haut vers tes fenêtres",
-                ActiveFrameStore.isServiceEnabled(this)
-            ) to { showActiveFramesPermissionHelp() },
-            Triple(
                 "Accès aux notifications",
                 "Centre de notifications, vignette et Play/Pause de la musique",
                 hasMediaNotificationAccess()
@@ -1513,7 +1508,12 @@ class MainActivity : AppCompatActivity() {
                 "Activité physique",
                 "Compteur de pas sur l'écran d'accueil",
                 hasPerm(Manifest.permission.ACTIVITY_RECOGNITION)
-            ) to { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_ACTIVITY_RECOGNITION) }
+            ) to { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQ_ACTIVITY_RECOGNITION) },
+            Triple(
+                "Aperçus d'écran et multitâche (Accessibilité)",
+                "Active « Active Frames (aperçus d'écran) » : vignettes réelles et swipe haut vers tes fenêtres",
+                ActiveFrameStore.isServiceEnabled(this)
+            ) to { showActiveFramesPermissionHelp() }
         )
         // Si l'étape reprise vient d'être activée, passer directement à la suivante.
         var start = fromIndex

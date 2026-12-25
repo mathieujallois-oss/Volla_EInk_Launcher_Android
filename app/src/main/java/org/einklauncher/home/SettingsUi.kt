@@ -122,12 +122,12 @@ object SettingsUi {
                     setPadding(px(8), 0, px(8), px(2))
                 }
                 views[index].forEach { body.addView(it) }
+                if (index == 0) add(body, Action({ "Masque des icônes : " + IconMasks.LABELS[PrefsManager.getIconMaskMode(ctx)] }) {
+                    PrefsManager.setIconMaskMode(ctx, (PrefsManager.getIconMaskMode(ctx) + 1) % IconMasks.LABELS.size)
+                    (ctx as? android.app.Activity)?.recreate() })
                 if (index == 0) listOf(
                     Action({ "Sauvegarder mon thème" }, saveTheme),
                     Action({ "Restaurer mon thème" }, restoreTheme)).forEach { add(body, it) }
-                if (index == 0) add(body, Action({ "Masque des icônes : " + IconMasks.LABELS[PrefsManager.getIconMaskMode(ctx)] }) {
-                    PrefsManager.setIconMaskMode(ctx, (PrefsManager.getIconMaskMode(ctx) + 1) % 3)
-                    (ctx as? android.app.Activity)?.recreate() })
                 if (info.title == "Fonds d’écran") add(body, Action({ "Diaporama de fonds d’écran" }, slideshow))
                 val act = ctx as? android.app.Activity
                 if (info.title == "Accueil") {
@@ -143,8 +143,7 @@ object SettingsUi {
                 if (info.title == "Applications") {
                     add(body, Action({ "Noms sous les icônes : " + if (PrefsManager.isHideAppNames(ctx)) "Masqués" else "Affichés" }) {
                         PrefsManager.setHideAppNames(ctx, !PrefsManager.isHideAppNames(ctx)); act?.recreate() })
-                    add(body, Action({ "Colonnes de la grille : ${PrefsManager.getAppGridCols(ctx)}" }) {
-                        PrefsManager.setAppGridCols(ctx, if (PrefsManager.getAppGridCols(ctx) >= 6) 3 else PrefsManager.getAppGridCols(ctx) + 1); act?.recreate() })
+
                 }
                 if (index == categories.lastIndex) {
                     others.forEach { body.addView(it) }
