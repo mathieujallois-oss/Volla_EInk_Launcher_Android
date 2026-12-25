@@ -9381,9 +9381,11 @@ class MainActivity : AppCompatActivity() {
         if (::btnCameraFontSecret.isInitialized) {
             // Petit point discret, sans pastille qui déplace l'interface.
             btnCameraFontSecret.background = null
-            btnCameraFontSecret.text = if (PrefsManager.isCameraPillVisible(this)) "●" else ""
-            btnCameraFontSecret.textSize = 8f
-            btnCameraFontSecret.setTextColor(palette.accent)
+            (btnCameraFontSecret as? TextView)?.apply {
+                text = if (PrefsManager.isCameraPillVisible(this@MainActivity)) "●" else ""
+                textSize = 8f
+                setTextColor(palette.accent)
+            }
         }
         // Refresh visible lists
         renderSettingsTexts()
