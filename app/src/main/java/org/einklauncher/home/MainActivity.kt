@@ -5177,7 +5177,17 @@ class MainActivity : AppCompatActivity() {
         appGridPagerAdapter = AppGridPagerAdapter(
             palette = palette,
             onClick = { app -> AppRepository.launchApp(this, app) },
-            onLongClick = { app -> showAppLongPressMenu(app) }
+            onLongClick = { app -> showAppLongPressMenu(app) },
+            onDropOn = { dragged, target ->
+                val folders = PrefsManager.loadAppFolders(this)
+                val name = "Dossier"
+                val keys = folders.getOrPut(name) { mutableListOf() }
+                if (dragged.uniqueKey() !in keys) keys.add(dragged.uniqueKey())
+                if (target.uniqueKey() !in keys) keys.add(target.uniqueKey())
+                PrefsManager.saveAppFolders(this, folders)
+                Toast.makeText(this, "Dossier créé : ${dragged.label} + ${target.label}", Toast.LENGTH_SHORT).show()
+                renderAppsList()
+            }
         )
         vpAppsPages.adapter = appGridPagerAdapter
         vpAppsPages.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {

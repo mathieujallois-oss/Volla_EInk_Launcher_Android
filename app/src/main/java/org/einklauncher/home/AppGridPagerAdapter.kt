@@ -9,7 +9,8 @@ import androidx.recyclerview.widget.RecyclerView
 class AppGridPagerAdapter(
     private var palette: Palette,
     private val onClick: (AppItem) -> Unit,
-    private val onLongClick: (AppItem) -> Unit
+    private val onLongClick: (AppItem) -> Unit,
+    private val onDropOn: (AppItem, AppItem) -> Unit = { _, _ -> }
 ) : RecyclerView.Adapter<AppGridPagerAdapter.PageVH>() {
 
     private var pages: List<List<AppItem>> = emptyList()
@@ -68,5 +69,36 @@ class AppGridPagerAdapter(
             newGridMode = true
         )
         holder.rv.adapter = pageAdapter
+        // Façon iOS : glisser une icône sur une autre crée un dossier.
+        val pageApps = pages[position]
+        var dragFrom = -1
+        var dragTo = -1
+        val helper = androidx.recyclerview.widget.ItemTouchHelper(
+            object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+                androidx.recyclerview.widget.ItemTouchHelper.UP or
+                    androidx.recyclerview.widget.ItemTouchHelper.DOWN or
+                    androidx.recyclerview.widget.ItemTouchHelper.LEFT or
+                    androidx.recyclerview.widget.ItemTouchHelper.RIGHT, 0
+            ) {
+                override fun onMove(
+                    rv: RecyclerView,
+                    vh: RecyclerView.ViewHolder,
+                    target: RecyclerView.ViewHolder
+                ): Boolean {
+                    if (dragFrom < 0) dragFrom = vh.bindingAdapterPosition
+                    dragTo = target.bindingAdapterPosition
+                    pageAdapter.notifyItemMoved(vh.bindingAdapterPosition, target.bindingAdapterPosition)
+                    return true
+                }
+                override fun onSwiped(vh: RecyclerView.ViewHolder, dir: Int) {}
+                override fun clearView(rv: RecyclerView, vh: RecyclerView.ViewHolder) {
+                    super.clearView(rv, vh)
+                    if (dragFrom in pageApps.indices && dragTo in pageApps.indices && dragFrom != dragTo) {
+                        onDropOn(pageApps[dragFrom], pageApps[dragTo])
+                    }
+                    dragFrom = -1; dragTo = -1
+                }
+            })
+        helper.attachToRecyclerView(holder.rv)
     }
 }
