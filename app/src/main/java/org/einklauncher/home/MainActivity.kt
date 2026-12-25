@@ -7713,7 +7713,7 @@ class MainActivity : AppCompatActivity() {
         items.add(QuickMenuAction("Téléphone") {
             try { startActivity(Intent(Intent.ACTION_DIAL)) } catch (_: Exception) {}
         })
-        items.add(QuickMenuAction("Messages") {
+        items.add(QuickMenuAction("Messages (SMS)") {
             val smsApp = HubOverlay.resolveDefaultSmsApp(this, visibleApps())
             if (smsApp != null) AppRepository.launchApp(this, smsApp) else sendSms("", "")
         })
@@ -7748,7 +7748,10 @@ class MainActivity : AppCompatActivity() {
             ?.substringAfter("=")?.toIntOrNull() ?: 0
         val sorted = when (sortMode) {
             1 -> items.sortedBy { it.label.lowercase() }
-            2 -> items
+            2 -> {
+                val order = sortPrefs.getString("red_dot_manual_order", "")?.split("|") ?: emptyList()
+                items.sortedBy { val i = order.indexOf(it.label); if (i < 0) Int.MAX_VALUE else i }
+            }
             else -> items.sortedBy { countOf(it.label) }
         }.map { item ->
             QuickMenuAction(item.label) {
@@ -7824,6 +7827,18 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     closeRedDotMenu()
                     action.execute()
+                }
+                setOnLongClickListener {
+                    val sp = getSharedPreferences("eink_ui", MODE_PRIVATE)
+                    if (sp.getInt("red_dot_sort", 0) == 2 && idx > 1) {
+                        val labels = items.drop(1).map { it.label }.toMutableList()
+                        val pos = idx - 1
+                        val tmp = labels[pos - 1]; labels[pos - 1] = labels[pos]; labels[pos] = tmp
+                        sp.edit().putString("red_dot_manual_order", labels.joinToString("|")).apply()
+                        closeRedDotMenu()
+                        openRedDotMenu()
+                    }
+                    true
                 }
             }
             floatingMenuItemViews.add(btn)
