@@ -11,8 +11,8 @@ android {
         applicationId = "org.einklauncher.home"
         minSdk = 26
         targetSdk = 34
-        versionCode = 204
-        versionName = "10.43.2"
+        versionCode = 205
+        versionName = "10.44.0"
     }
 
     // Signature stable : sans elle, GitHub Actions genere une nouvelle

@@ -29,6 +29,15 @@ object EmulatorCatalog {
 
     val SYSTEMS: List<ConsoleSystem> = listOf(
         ConsoleSystem(
+            id = "palm",
+            shortLabel = "Palm",
+            fullName = "Palm OS",
+            extensions = listOf("prc", "pdb"),
+            recommendedApps = "Cloudpilot, PumpkinOS (ROM Palm OS à fournir)",
+            keywords = listOf("palm", "cloudpilot", "pumpkin", "palmos"),
+            biosHint = "ROM Palm OS requise, à fournir par vos soins"
+        ),
+        ConsoleSystem(
             id = "gb",
             shortLabel = "GB",
             fullName = "Game Boy",
