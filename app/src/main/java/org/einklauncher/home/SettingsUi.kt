@@ -194,7 +194,8 @@ object SettingsUi {
                 val raw = row.text.toString().substringBefore("\n")
                 val value = if (row.text.contains("\n")) row.text.toString().substringAfter("\n") else null
                 val cut = raw.indexOf(": ")
-                val name = (if (cut > 0) raw.substring(0, cut) else raw).removeSuffix(" ›").trim()
+                var name = (if (cut > 0) raw.substring(0, cut) else raw).trim()
+                while (name.endsWith("›")) name = name.dropLast(1).trim()
                 val valText = if (cut > 0) raw.substring(cut + 2) else value
                 // Petit interrupteur façon MeeGo pour les options binaires.
                 val onWords = listOf("Activé", "Ajoutée", "Affiché", "Affichés", "Fenêtres E-Ink", "Oui")
@@ -204,7 +205,7 @@ object SettingsUi {
                 row.text = when {
                     isOn || isOff -> text(name, valText)
                     cut > 0 -> text("$name  ›", valText)
-                    else -> text("$raw  ›", value)
+                    else -> text("$name  ›", value)
                 }
                 // Vrai interrupteur MeeGo : pilule bleue, bouton blanc, à droite.
                 if (isOn || isOff) {

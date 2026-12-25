@@ -786,6 +786,10 @@ class MainActivity : AppCompatActivity() {
             PrefsManager.setAppGridCols(this, 4)
         }
         val uiPrefs = getSharedPreferences("eink_ui", MODE_PRIVATE)
+        if (!uiPrefs.getBoolean("paged_grid_v1", false)) {
+            PrefsManager.setAppLayoutMode(this, PrefsManager.APP_LAYOUT_GRID_PAGED)
+            uiPrefs.edit().putBoolean("paged_grid_v1", true).apply()
+        }
         if (!uiPrefs.getBoolean("system_recents_v1", false)) {
             PrefsManager.setRecentsRedirectEnabled(this, false)
             uiPrefs.edit().putBoolean("system_recents_v1", true).apply()
@@ -5195,9 +5199,9 @@ class MainActivity : AppCompatActivity() {
 
         btnAppLayoutToggle.setOnClickListener {
             val cur = PrefsManager.getAppLayoutMode(this)
-            val next = if (cur == PrefsManager.APP_LAYOUT_GRID_SCROLL) PrefsManager.APP_LAYOUT_LIST else PrefsManager.APP_LAYOUT_GRID_SCROLL
+            val next = (cur + 1) % 3
             PrefsManager.setAppLayoutMode(this, next)
-            Toast.makeText(this, if (next == PrefsManager.APP_LAYOUT_GRID_SCROLL) "Mode Icônes" else "Mode Liste", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, PrefsManager.APP_LAYOUT_LABELS[next], Toast.LENGTH_SHORT).show()
             renderAppsList()
         }
 
@@ -7735,6 +7739,33 @@ class MainActivity : AppCompatActivity() {
             items.add(QuickMenuAction(app.label) { AppRepository.launchApp(this, app) })
         }
 
+        // Tri du menu : utilisation (plus utilisé en bas, près du pouce),
+        // alphabétique, ou manuel (ordre d'origine).
+        val sortPrefs = getSharedPreferences("eink_ui", MODE_PRIVATE)
+        val sortMode = sortPrefs.getInt("red_dot_sort", 0)
+        val usage = sortPrefs.getStringSet("red_dot_usage", emptySet()) ?: emptySet()
+        fun countOf(label: String) = usage.firstOrNull { it.startsWith("$label=") }
+            ?.substringAfter("=")?.toIntOrNull() ?: 0
+        val sorted = when (sortMode) {
+            1 -> items.sortedBy { it.label.lowercase() }
+            2 -> items
+            else -> items.sortedBy { countOf(it.label) }
+        }.map { item ->
+            QuickMenuAction(item.label) {
+                val set = (sortPrefs.getStringSet("red_dot_usage", emptySet()) ?: emptySet())
+                    .filter { !it.startsWith("${item.label}=") }.toMutableSet()
+                set.add("${item.label}=${countOf(item.label) + 1}")
+                sortPrefs.edit().putStringSet("red_dot_usage", set).apply()
+                item.execute()
+            }
+        }
+        val sortLabel = listOf("Tri : Utilisation", "Tri : Alphabétique", "Tri : Manuel")[sortMode]
+        val withHeader = listOf(QuickMenuAction(sortLabel) {
+            sortPrefs.edit().putInt("red_dot_sort", (sortMode + 1) % 3).apply()
+            openRedDotMenu()
+        }) + sorted
+        items.clear(); items.addAll(withHeader)
+
         val alignLeft = PrefsManager.isDotOnLeft(this)
         val redAccent = if (palette.themePreset == PrefsManager.THEME_MATRIX && !palette.isEInkMax) Color.parseColor("#E6192E") else palette.accent
         showFloatingActionMenu(items, redAccent, alignLeft)
@@ -9348,15 +9379,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (::btnCameraFontSecret.isInitialized) {
-            if (PrefsManager.isCameraPillVisible(this)) {
-                btnCameraFontSecret.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(android.graphics.Color.BLACK)
-                    setStroke(dp(1), if (palette.isDark) palette.border else android.graphics.Color.WHITE)
-                }
-            } else {
-                btnCameraFontSecret.background = null
-            }
+            // Petit point discret, sans pastille qui déplace l'interface.
+            btnCameraFontSecret.background = null
+            btnCameraFontSecret.text = if (PrefsManager.isCameraPillVisible(this)) "●" else ""
+            btnCameraFontSecret.textSize = 8f
+            btnCameraFontSecret.setTextColor(palette.accent)
         }
         // Refresh visible lists
         renderSettingsTexts()
