@@ -1198,7 +1198,8 @@ class MainActivity : AppCompatActivity() {
             onRestoreAll = {
                 hiddenRecents.clear()
                 renderHomeActiveFrames()
-            }
+            },
+            onScroll = { dy, atTop -> onChromeScroll(dy, atTop) }
         )
     }
 
@@ -2731,7 +2732,8 @@ class MainActivity : AppCompatActivity() {
                     hiddenRecents.clear()
                     renderActiveFramesPage3()
                 },
-                columns = activeCols
+                columns = activeCols,
+                onScroll = { dy, atTop -> onChromeScroll(dy, atTop) }
             )
         }
     }
@@ -5197,25 +5199,28 @@ class MainActivity : AppCompatActivity() {
         if (chromeHidden == hidden) return
         chromeHidden = hidden
         if (!::bottomDockBar.isInitialized || !::homeCutoutTopBar.isInitialized) return
-        val dur = if (palette.isEInkMax) 0L else 280L
+        val dur = if (palette.isEInkMax) 0L else 380L
         val topViews = listOf<View>(homeCutoutTopBar, findViewById(R.id.homeSubInfoBlock))
         for (v in topViews) {
             v.animate().cancel()
             if (!hidden) v.visibility = View.VISIBLE
+            val shift = (if (v.height > 0) v.height else dp(56)) + dp(20)
             v.animate().alpha(if (hidden) 0f else 1f)
-                .translationY(if (hidden) -dp(28).toFloat() else 0f)
+                .translationY(if (hidden) -shift.toFloat() else 0f)
+                .scaleX(if (hidden) 0.96f else 1f).scaleY(if (hidden) 0.96f else 1f)
                 .setDuration(dur)
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
                 .withEndAction { if (hidden) v.visibility = View.INVISIBLE }
                 .start()
         }
         bottomDockBar.animate().cancel()
         if (!hidden) bottomDockBar.visibility = View.VISIBLE
-        val dockShift = if (bottomDockBar.height > 0) bottomDockBar.height.toFloat() else dp(64).toFloat()
+        val dockShift = (if (bottomDockBar.height > 0) bottomDockBar.height else dp(64)) + dp(20)
         bottomDockBar.animate().alpha(if (hidden) 0f else 1f)
-            .translationY(if (hidden) dockShift else 0f)
+            .translationY(if (hidden) dockShift.toFloat() else 0f)
+            .scaleX(if (hidden) 0.96f else 1f).scaleY(if (hidden) 0.96f else 1f)
             .setDuration(dur)
-            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
             .withEndAction { if (hidden) bottomDockBar.visibility = View.INVISIBLE }
             .start()
         bottomDivider.animate().cancel()

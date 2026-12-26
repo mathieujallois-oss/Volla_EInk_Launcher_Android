@@ -46,7 +46,8 @@ object ActiveFramesPage {
         embeddedOnHome: Boolean = true,
         hasHiddenFrames: Boolean = false,
         onRestoreAll: (() -> Unit)? = null,
-        columns: Int = 3
+        columns: Int = 3,
+        onScroll: ((Int, Boolean) -> Unit)? = null
     ) {
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
@@ -102,7 +103,7 @@ object ActiveFramesPage {
                     setOnClickListener {
                         editCloseMode = false
                         openMenuKey = null
-                        renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols)
+                        renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols, onScroll)
                     }
                 })
             } else if (hasHiddenFrames && onRestoreAll != null) {
@@ -154,7 +155,8 @@ object ActiveFramesPage {
         }
         // Même effet que la grille d'applications : les cartes rétrécissent
         // et s'estompent près des bords pendant le défilement.
-        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, oldY ->
+            onScroll?.invoke(scrollY - oldY, scrollY <= px(8))
             val h = scroll.height.toFloat()
             if (h > 0f) {
                 for (i in 0 until grid.childCount) {
@@ -217,7 +219,7 @@ object ActiveFramesPage {
                         onOpen = {
                             if (openMenuKey != null) {
                                 openMenuKey = null
-                                renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols)
+                                renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols, onScroll)
                             } else {
                                 onOpenApp(app)
                             }
@@ -230,18 +232,18 @@ object ActiveFramesPage {
                         },
                         onToggleMenu = {
                             openMenuKey = if (openMenuKey == app.uniqueKey()) null else app.uniqueKey()
-                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols)
+                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols, onScroll)
                         },
                         onToggleLock = {
                             val k = app.uniqueKey()
                             if (k in lockedKeys) lockedKeys.remove(k) else lockedKeys.add(k)
                             openMenuKey = null
-                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols)
+                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols, onScroll)
                         },
                         onToggleEditMode = {
                             editCloseMode = !editCloseMode
                             openMenuKey = null
-                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols)
+                            renderInto(ctx, container, palette, apps, onOpenApp, onCloseApp, onClearAll, onOpenAppInfo, embeddedOnHome, hasHiddenFrames, onRestoreAll, cols, onScroll)
                         }
                     )
                     card.layoutParams = LinearLayout.LayoutParams(0, cardHeight, 1f).apply {
