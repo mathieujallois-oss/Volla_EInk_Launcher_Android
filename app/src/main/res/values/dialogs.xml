@@ -1,0 +1,18 @@
+<resources>
+    <style name="Dialog.Light" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg_light</item>
+        <item name="android:textColorPrimary">#14161C</item>
+        <item name="android:colorAccent">#1668B8</item>
+    </style>
+    <style name="Dialogs.Light" parent="">
+        <item name="android:alertDialogTheme">@style/Dialog.Light</item>
+    </style>
+    <style name="Dialog.Dark" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg_dark</item>
+        <item name="android:textColorPrimary">#F2F4F8</item>
+        <item name="android:colorAccent">#4CB8E8</item>
+    </style>
+    <style name="Dialogs.Dark" parent="">
+        <item name="android:alertDialogTheme">@style/Dialog.Dark</item>
+    </style>
+</resources>

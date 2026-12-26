@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Springboard E-Ink</string>
+    <string name="springboard_hint">Taper une appli, @contact, note, URL…</string>
+    <string name="app_filter_hint">Filtrer les applications…</string>
+    <string name="contact_filter_hint">Rechercher un contact…</string>
+    <string name="note_hint">Écrire une note rapide…</string>
+    <string name="rss_hint">Coller une URL de flux RSS…</string>
+    <string name="question_hint">Formulez votre intention ou question…</string>
+    <string name="active_frame_service_desc">Capture un aperçu local de l’application en cours pour afficher son image réelle dans les Active Frames (aucune donnée envoyée sur Internet).</string>
+</resources>
