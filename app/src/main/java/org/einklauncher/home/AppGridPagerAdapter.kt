@@ -53,7 +53,10 @@ class AppGridPagerAdapter(
     }
 
     override fun onBindViewHolder(holder: PageVH, position: Int) {
-        holder.rv.layoutManager = GridLayoutManager(holder.itemView.context, columns)
+        holder.rv.layoutManager = object : GridLayoutManager(holder.itemView.context, columns) {
+            override fun canScrollVertically(): Boolean = false
+        }
+        holder.rv.isNestedScrollingEnabled = false
         val pageAdapter = AppListAdapter(
             palette = palette,
             onClick = onClick,

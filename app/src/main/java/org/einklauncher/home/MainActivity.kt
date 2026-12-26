@@ -411,6 +411,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appsPagedContainer: View
     private lateinit var vpAppsPages: ViewPager2
     private lateinit var tvAppsPageIndicator: TextView
+    private var pagedRowsEffective = 5
     private lateinit var appSearchBox: View
     private lateinit var etAppFilter: EditText
     private lateinit var btnClearAppFilter: TextView
@@ -5545,7 +5546,7 @@ class MainActivity : AppCompatActivity() {
         )
         vpAppsPages.adapter = appGridPagerAdapter
         vpAppsPages.clipToPadding = false
-        vpAppsPages.setPadding(0, 0, 0, dp(72))
+        vpAppsPages.setPadding(0, 0, 0, 0)
         vpAppsPages.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 updateAppsPageIndicator(position, appGridPagerAdapter.pageCount())
@@ -5678,7 +5679,13 @@ class MainActivity : AppCompatActivity() {
             btnAppAlphaJump.visibility = View.GONE
 
             val cols = PrefsManager.getAppGridCols(this)
-            val rows = PrefsManager.getAppGridRows(this)
+            // Rangées adaptées à la hauteur réelle entre l'heure et
+            // l'indicateur/dock : cellule de 100dp, aucune rangée coupée.
+            val availPx = if (vpAppsPages.height > 0) vpAppsPages.height
+                else resources.displayMetrics.heightPixels - chromeHeaderHeightPx - dp(140)
+            val fitRows = (availPx / dp(100)).coerceIn(4, 8)
+            val rows = minOf(PrefsManager.getAppGridRows(this), fitRows)
+            pagedRowsEffective = rows
             appGridPagerAdapter.update(filtered, cols, rows, palette, pinnedRed, pinnedSecond, showIcons)
             val cur = vpAppsPages.currentItem.coerceIn(0, (appGridPagerAdapter.pageCount() - 1).coerceAtLeast(0))
             updateAppsPageIndicator(cur, appGridPagerAdapter.pageCount())
@@ -5944,7 +5951,7 @@ class MainActivity : AppCompatActivity() {
             }
             val idx = vis.indexOfFirst { AlphabetHelper.bucketLetter(it.label) >= letter }
             if (idx >= 0) {
-                val perPage = (PrefsManager.getAppGridCols(this) * PrefsManager.getAppGridRows(this)).coerceAtLeast(1)
+                val perPage = (PrefsManager.getAppGridCols(this) * pagedRowsEffective).coerceAtLeast(1)
                 vpAppsPages.setCurrentItem(idx / perPage, false)
             }
             return
