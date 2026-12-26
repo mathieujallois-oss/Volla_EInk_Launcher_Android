@@ -973,8 +973,18 @@ class MainActivity : AppCompatActivity() {
             column.addView(dock, column.indexOfChild(bar), android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
         }
+        // Un seul dock : retirer tout doublon eventuel dans la barre et
+        // forcer la largeur restante a chaque rendu.
+        for (i in bar.childCount - 1 downTo 0) {
+            val child = bar.getChildAt(i)
+            if (child !== dock && child.id == R.id.homeFavDockContainer) bar.removeViewAt(i)
+        }
+        if (dock.parent === bar) {
+            dock.layoutParams = android.widget.LinearLayout.LayoutParams(
+                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
         dock.removeAllViews()
-        if (!showWhenIdle ||
+        if (!showWhenIdle || universalSearchOpen ||
             !PrefsManager.isShowHomeFavDock(this)) {
             dock.visibility = View.GONE
             return
@@ -983,7 +993,8 @@ class MainActivity : AppCompatActivity() {
         dock.background = null
         dock.setPadding(dp(6), dp(2), dp(6), dp(2))
         val byKey = allApps.associateBy { it.uniqueKey() }
-        val apps = PrefsManager.getHomeFavDockApps(this).mapNotNull { byKey[it] }.take(8)
+        val apps = PrefsManager.getHomeFavDockApps(this).distinct()
+            .mapNotNull { byKey[it] }.distinctBy { it.uniqueKey() }.take(8)
         val style = PrefsManager.getDockAppStyle(this)
         fun cell() = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -10117,7 +10128,14 @@ class MainActivity : AppCompatActivity() {
     private fun applyThemeToUi() {
         window.decorView.post { fitDockLabels(); styleSettings() }
         palette = EInkController.buildPalette(this)
-        applyEinkGrayscaleLayer(window.decorView)
+        // Filtre gris sur le contenu seul, jamais sur toute la fenetre :
+        // le calque materiel plein ecran tuilait le dock en surimpression
+        // en deux copies cote a cote sur certains GPU (v10.45.7).
+        // Le dock est deja gris par la palette et applyDockGrayscale().
+        window.decorView.setLayerType(View.LAYER_TYPE_NONE, null)
+        if (::mainForegroundColumn.isInitialized) applyEinkGrayscaleLayer(mainForegroundColumn)
+        chromeTopOverlay?.let { applyEinkGrayscaleLayer(it) }
+        if (::bottomDockBar.isInitialized) bottomDockBar.setLayerType(View.LAYER_TYPE_NONE, null)
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
             ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
