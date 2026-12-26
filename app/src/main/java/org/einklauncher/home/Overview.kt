@@ -119,6 +119,8 @@ object Overview {
                     setOnClickListener { choose(app) }
                 }
                 card.addView(ImageView(ctx).apply {
+                    if (palette.isEInkMax) colorFilter = android.graphics.ColorMatrixColorFilter(
+                        android.graphics.ColorMatrix().apply { setSaturation(0f) })
                     setImageDrawable(app.icon?.constantState?.newDrawable()?.mutate() ?: app.icon)
                 }, LinearLayout.LayoutParams(px(64), px(64)))
                 card.addView(TextView(ctx).apply {

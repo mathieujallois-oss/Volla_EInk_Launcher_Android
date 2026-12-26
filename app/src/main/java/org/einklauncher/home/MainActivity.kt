@@ -1851,6 +1851,7 @@ class MainActivity : AppCompatActivity() {
             textSize = TypeScale.PAGE_TITLE * palette.fontScale
         })
         val img = android.widget.ImageView(this).apply {
+            if (palette.isEInkMax) colorFilter = mediaGrayscaleFilter
             adjustViewBounds = true
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setOnClickListener {
@@ -3050,6 +3051,7 @@ class MainActivity : AppCompatActivity() {
         val todayStr = formatDurationFr(PrefsManager.getReadingTodaySeconds(this))
         val pages = PrefsManager.getReadingPagesTotal(this)
         val epubCover = findViewById<android.widget.ImageView>(R.id.ivHomeEpubCover)
+        epubCover.colorFilter = if (palette.isEInkMax) mediaGrayscaleFilter else null
         if (lastBook != null) {
             val cover = epubCoverBitmap(lastBook)
             if (cover != null) {
@@ -3071,6 +3073,7 @@ class MainActivity : AppCompatActivity() {
         if (retroGames.isEmpty()) retroGames = PrefsManager.loadRetroGames(this)
         val lastRom = retroGames.firstOrNull()
         val gameCover = findViewById<android.widget.ImageView>(R.id.ivHomeGameCover)
+        gameCover.colorFilter = if (palette.isEInkMax) mediaGrayscaleFilter else null
         if (lastRom != null) {
             // Vignette = capture d'écran du jeu en cours (Active Frame de
             // l'émulateur, ou du lanceur pour le cœur Game Boy intégré).
@@ -10122,27 +10125,24 @@ class MainActivity : AppCompatActivity() {
         walk(window.decorView)
     }
 
-    /** Mode E-Ink : filtre gris global sur toute la fenêtre, textes,
-     *  pastilles, filets et couleurs en dur compris, pas seulement les icônes. */
+    /** Mode E-Ink : plus aucun calque matériel plein écran. Le calque
+     *  HARDWARE avec filtre gris sur le contenu (v10.45.7/8) tuilait le
+     *  rendu sur certains GPU : dock dédoublé, puis rangées fantômes
+     *  superposées pendant le scroll de la grille. Le gris vient de la
+     *  palette E-Ink (déjà noir/blanc/gris) appliquée à la recréation de
+     *  l'écran, et de filtres saturation 0 posés image par image
+     *  (icônes, dock, vignettes, couvertures). */
     private fun applyEinkGrayscaleLayer(view: View) {
-        if (palette.isEInkMax) {
-            val paint = android.graphics.Paint().apply {
-                colorFilter = android.graphics.ColorMatrixColorFilter(
-                    android.graphics.ColorMatrix().apply { setSaturation(0f) })
-            }
-            view.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
-        } else {
-            view.setLayerType(View.LAYER_TYPE_NONE, null)
-        }
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
     }
 
     private fun applyThemeToUi() {
         window.decorView.post { fitDockLabels(); styleSettings() }
         palette = EInkController.buildPalette(this)
-        // Filtre gris sur le contenu seul, jamais sur toute la fenetre :
-        // le calque materiel plein ecran tuilait le dock en surimpression
-        // en deux copies cote a cote sur certains GPU (v10.45.7).
-        // Le dock est deja gris par la palette et applyDockGrayscale().
+        // Aucun calque materiel : il tuilait le rendu (dock dedouble
+        // v10.45.7, rangees fantomes au scroll). Gris par palette +
+        // filtres par image. applyEinkGrayscaleLayer ne fait que retirer
+        // tout calque herite d'une ancienne version.
         window.decorView.setLayerType(View.LAYER_TYPE_NONE, null)
         if (::mainForegroundColumn.isInitialized) applyEinkGrayscaleLayer(mainForegroundColumn)
         chromeTopOverlay?.let { applyEinkGrayscaleLayer(it) }

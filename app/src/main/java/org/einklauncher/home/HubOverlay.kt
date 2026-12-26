@@ -397,6 +397,9 @@ object HubOverlay {
         lastRenderCtx = ctx
         lastRenderContainer = container
         val palette = basePalette
+        val grayFilter = if (palette.isEInkMax)
+            android.graphics.ColorMatrixColorFilter(
+                android.graphics.ColorMatrix().apply { setSaturation(0f) }) else null
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         val strokeW = palette.strokeWidthPx.coerceAtLeast(1)
@@ -652,6 +655,7 @@ object HubOverlay {
                     setOnClickListener { dialog.dismiss(); action() }
                 }
                 val picture: View = if (icon != null) ImageView(ctx).apply {
+                    colorFilter = grayFilter
                     setImageDrawable(icon.constantState?.newDrawable()?.mutate() ?: icon)
                 } else TextView(ctx).apply {
                     text = glyph
@@ -1006,6 +1010,7 @@ object HubOverlay {
                                 setOnClickListener { onOpenApp(app) }
                             }
                             r.addView(ImageView(ctx).apply {
+                                colorFilter = grayFilter
                                 setImageDrawable(app.icon?.constantState?.newDrawable()?.mutate() ?: app.icon)
                                 scaleType = ImageView.ScaleType.FIT_CENTER
                             }, LinearLayout.LayoutParams(px(36), px(36)).apply { marginEnd = px(12) })
@@ -1099,6 +1104,7 @@ object HubOverlay {
                         }
                         if (iconImg != null) {
                             iconFrame.addView(ImageView(ctx).apply {
+                                colorFilter = grayFilter
                                 setImageDrawable(iconImg.constantState?.newDrawable()?.mutate() ?: iconImg)
                                 scaleType = ImageView.ScaleType.FIT_CENTER
                             }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
@@ -1122,13 +1128,15 @@ object HubOverlay {
                                 text = n.title.trim().take(1).uppercase(Locale.getDefault())
                                 textSize = 20f
                                 gravity = Gravity.CENTER
-                                setTextColor(Color.WHITE)
+                                setTextColor(if (palette.isEInkMax) palette.accentText else Color.WHITE)
                                 background = GradientDrawable().apply {
                                     shape = GradientDrawable.OVAL
-                                    setColor(colors[(n.title.hashCode() and 0x7FFFFFFF) % colors.size])
+                                    setColor(if (palette.isEInkMax) palette.accent
+                                        else colors[(n.title.hashCode() and 0x7FFFFFFF) % colors.size])
                                 }
                             }, FrameLayout.LayoutParams(px(46), px(46)))
                             iconFrame.addView(ImageView(ctx).apply {
+                                colorFilter = grayFilter
                                 setImageDrawable(iconImg?.constantState?.newDrawable()?.mutate() ?: iconImg)
                             }, FrameLayout.LayoutParams(px(22), px(22), Gravity.BOTTOM or Gravity.END))
                         }
@@ -1379,6 +1387,7 @@ object HubOverlay {
                 val iconHolder = FrameLayout(ctx)
                 if (appIcon != null) {
                     iconHolder.addView(ImageView(ctx).apply {
+                        colorFilter = grayFilter
                         setImageDrawable(appIcon.constantState?.newDrawable()?.mutate() ?: appIcon)
                         scaleType = ImageView.ScaleType.FIT_CENTER
                     }, FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER))
