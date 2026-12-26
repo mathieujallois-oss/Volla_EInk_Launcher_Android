@@ -1867,7 +1867,7 @@ class MainActivity : AppCompatActivity() {
             val line = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(0, px(13), 0, px(13))
+                setPadding(0, px(9), 0, px(9))
                 setOnClickListener { action() }
             }
             line.addView(TextView(this).apply {
@@ -1902,7 +1902,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(palette.textPrimary)
             typeface = palette.typeface
             textSize = TypeScale.TITLE * palette.fontScale
-            setPadding(px(12), px(16), px(12), px(16))
+            setPadding(px(12), px(10), px(12), px(10))
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = px(18).toFloat()
                 setColor(palette.surface)
@@ -1959,7 +1959,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(palette.textPrimary)
             typeface = palette.typeface
             textSize = TypeScale.TITLE * palette.fontScale
-            setPadding(0, px(16), 0, px(4))
+            setPadding(0, px(10), 0, px(2))
         })
         col.addView(SeekBar(this).apply {
             max = 100
@@ -3053,8 +3053,8 @@ class MainActivity : AppCompatActivity() {
     private fun AlertDialog.Builder.showSafely(): AlertDialog {
         val dialog = this.create()
         dialog.show()
-        // Lisibilité : fond du thème, boutons en couleur d'accent,
-        // jamais de noir sur gris.
+        // Modèle grande fenêtre (Réglages rapides) pour tous les sous-menus :
+        // pleine largeur, hauteur adaptée, tout visible sans défilement interne.
         dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
             cornerRadius = dp(20).toFloat()
             setColor(palette.bg)
@@ -3063,21 +3063,83 @@ class MainActivity : AppCompatActivity() {
         for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
             dialog.getButton(which)?.setTextColor(palette.accent)
         }
-        dialog.findViewById<TextView>(android.R.id.title)?.setTextColor(palette.textPrimary)
+        dialog.findViewById<TextView>(android.R.id.title)?.apply {
+            setTextColor(palette.textPrimary)
+            typeface = palette.typefaceBold
+        }
         dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(palette.textPrimary)
         val dm = resources.displayMetrics
-        val dialogW = (dm.widthPixels * 0.92f).toInt()
-        val maxDialogH = (dm.heightPixels * 0.74f).toInt()
-        val maxListH = (dm.heightPixels * 0.42f).toInt()
-
+        val dialogW = (dm.widthPixels * 0.96f).toInt()
+        val maxDialogH = (dm.heightPixels * 0.94f).toInt()
         dialog.window?.let { w ->
             w.setLayout(dialogW, WindowManager.LayoutParams.WRAP_CONTENT)
             w.decorView.post {
                 val lv = dialog.listView
-                if (lv != null && lv.height > maxListH) {
+                if (lv != null && lv.adapter != null) {
+                    // Lignes modèle Réglages rapides : libellé à gauche,
+                    // chevron › aligné à droite, coche si choix actif.
+                    val orig = lv.adapter
+                    val labels = (0 until orig.count).map { orig.getItem(it)?.toString() ?: "" }
+                    val checkedPos = (0 until orig.count).filter { lv.isItemChecked(it) }
+                    val choiceMode = lv.choiceMode
+                    lv.adapter = object : android.widget.ArrayAdapter<String>(
+                        this@MainActivity, android.R.layout.simple_list_item_1, labels) {
+                        override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                            val row = LinearLayout(this@MainActivity).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = android.view.Gravity.CENTER_VERTICAL
+                                setPadding(dp(20), dp(8), dp(20), dp(8))
+                                minimumHeight = dp(52)
+                            }
+                            val isChecked = lv.isItemChecked(position)
+                            if (choiceMode != android.widget.AbsListView.CHOICE_MODE_NONE) {
+                                row.addView(TextView(this@MainActivity).apply {
+                                    text = if (isChecked) "●" else "○"
+                                    setTextColor(if (isChecked) palette.accent else palette.textSecondary)
+                                    textSize = 15f
+                                    setPadding(0, 0, dp(14), 0)
+                                })
+                            }
+                            row.addView(TextView(this@MainActivity).apply {
+                                text = labels[position]
+                                setTextColor(palette.textPrimary)
+                                typeface = if (isChecked) palette.typefaceBold else palette.typeface
+                                textSize = if (labels.size > 12) 15f else 17f
+                            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                            row.addView(TextView(this@MainActivity).apply {
+                                text = "›"
+                                setTextColor(palette.textSecondary)
+                                typeface = palette.typeface
+                                textSize = 20f
+                            })
+                            return row
+                        }
+                    }
+                    checkedPos.forEach { lv.setItemChecked(it, true) }
+                }
+                if (lv != null) {
+                    // Filets accent et lignes compactes selon le nombre d'entrées,
+                    // pour que tout tienne sans scroller dans la fenêtre.
+                    lv.divider = android.graphics.drawable.ColorDrawable(palette.border)
+                    lv.dividerHeight = dp(1)
+                    val count = lv.adapter?.count ?: 0
+                    val avail = (dm.heightPixels * 0.78f).toInt()
+                    val rowH = if (count > 0) minOf(dp(56), maxOf(dp(36), avail / count)) else dp(56)
+                    for (i in 0 until lv.childCount) {
+                        val child = lv.getChildAt(i)
+                        child.minimumHeight = rowH
+                        child.setPadding(dp(20), dp(6), dp(20), dp(6))
+                        if (child is TextView) {
+                            child.setTextColor(palette.textPrimary)
+                            child.typeface = palette.typeface
+                            child.textSize = if (count > 12) 15f else 17f
+                            child.gravity = android.view.Gravity.CENTER_VERTICAL
+                        }
+                    }
                     val lp = lv.layoutParams
-                    lp.height = maxListH
+                    lp.height = if (count > 0) minOf(avail, count * rowH + count * dp(1)) else lp.height
                     lv.layoutParams = lp
+                    lv.isVerticalScrollBarEnabled = false
                 }
                 w.decorView.post {
                     if (w.decorView.height > maxDialogH) {
