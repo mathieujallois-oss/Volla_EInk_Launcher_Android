@@ -2588,6 +2588,14 @@ Appuyez sur « + Importer un livre EPUB » en bas pour ajouter vos livres et les
                         android:id="@+id/btnSetRssFeeds"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:padding="13dp"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/btnSetGeminiKey"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:layout_marginBottom="16dp"
                         android:padding="13dp"
                         android:textSize="14sp" />

@@ -272,6 +272,11 @@ object PrefsManager {
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // Clé API Gemini saisie par l'utilisateur, stockée en local uniquement.
+    fun getGeminiApiKey(ctx: Context): String = prefs(ctx).getString("gemini_api_key", "") ?: ""
+    fun setGeminiApiKey(ctx: Context, key: String) =
+        prefs(ctx).edit().putString("gemini_api_key", key.trim()).apply()
+
     fun getTtsEngine(ctx: Context): String = prefs(ctx).getString("tts_engine", "") ?: ""
     fun setTtsEngine(ctx: Context, pkg: String) = prefs(ctx).edit().putString("tts_engine", pkg).apply()
 

@@ -563,6 +563,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetShowFitness: TextView
     private lateinit var btnSetSearchEngine: TextView
     private lateinit var btnSetRssFeeds: TextView
+    private lateinit var btnSetGeminiKey: TextView
+    // Historique de la fenêtre IA, en session uniquement (rôle, texte).
+    private val geminiHistory = mutableListOf<Pair<String, String>>()
     private lateinit var tvSetSystemHeader: TextView
     private lateinit var btnSetDefaultHome: TextView
     private lateinit var btnOpenUsagePerm: TextView
@@ -1766,6 +1769,7 @@ class MainActivity : AppCompatActivity() {
         // Notifications en dernier.
         val accueil: Pair<String, () -> Unit> = "Accueil" to { btnDockHome.performClick(); Unit }
         val recherche: Pair<String, () -> Unit> = "Recherche" to { btnDockSearch.performClick(); Unit }
+        val ia: Pair<String, () -> Unit> = "IA" to { showGeminiWindow() }
         val rapides: Pair<String, () -> Unit> = "Réglages rapides" to { showMeegoQuickSettings() }
         val eink: Pair<String, () -> Unit> = "E-Ink" to { cycleEInkMode() }
         val applications: Pair<String, () -> Unit> = "Applications" to { showTab(TAB_APPS) }
@@ -1793,6 +1797,7 @@ class MainActivity : AppCompatActivity() {
         if (PrefsManager.isCurrentAppPageEnabled(this)) {
             tail.add("Application en cours" to { showCurrentAppPage() })
         }
+        tail.add(ia)
         tail.add(rapides)
         tail.add(eink)
         if (activeTab != TAB_APPS) tail.add(applications)
@@ -1855,6 +1860,201 @@ class MainActivity : AppCompatActivity() {
             }
         }
         mainHandler.postDelayed(refresher, 1500L)
+    }
+
+
+    /** Saisie de la clé API Gemini, stockée en local uniquement. */
+    private fun showGeminiKeyDialog() {
+        val input = EditText(this).apply {
+            hint = "Colle ta clé API Gemini (AIza…)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(PrefsManager.getGeminiApiKey(this@MainActivity))
+            setSelection(text.length)
+            setTextColor(palette.textPrimary)
+            setHintTextColor(palette.textSecondary)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Clé API Gemini")
+            .setMessage("Clé gratuite sur aistudio.google.com/apikey. Elle reste sur ton téléphone, jamais dans le code.")
+            .setView(input)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                PrefsManager.setGeminiApiKey(this, input.text.toString())
+                Toast.makeText(this, "Clé Gemini enregistrée", Toast.LENGTH_SHORT).show()
+                renderSettingsTexts()
+            }
+            .setNegativeButton("Annuler", null)
+            .showSafely()
+    }
+
+    /** Petite fenêtre IA : saisie, réponse directe, historique en session. */
+    private fun showGeminiWindow() {
+        val d = resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(20), px(4), px(20), px(8))
+        }
+        val transcript = TextView(this).apply {
+            setTextColor(palette.textPrimary)
+            typeface = palette.typeface
+            textSize = TypeScale.BODY * palette.fontScale
+            setTextIsSelectable(true)
+        }
+        val scroll = ScrollView(this).apply {
+            addView(transcript)
+            isVerticalScrollBarEnabled = false
+        }
+        fun renderTranscript(pending: String? = null) {
+            val sb = StringBuilder()
+            if (geminiHistory.isEmpty() && pending == null) {
+                sb.append(if (PrefsManager.getGeminiApiKey(this).isBlank())
+                    "Aucune clé API configurée.\n\nVa dans Paramètres, ligne « Clé API Gemini (IA) », et colle ta clé gratuite de aistudio.google.com/apikey. Ensuite reviens ici et pose ta question."
+                    else "Pose ta question ci-dessous, la réponse s'affichera ici.")
+            }
+            for ((role, text) in geminiHistory) {
+                if (sb.isNotEmpty()) sb.append("\n\n")
+                sb.append(if (role == "user") "Toi : " else "IA : ").append(text)
+            }
+            if (pending != null) {
+                if (sb.isNotEmpty()) sb.append("\n\n")
+                sb.append(pending)
+            }
+            transcript.text = sb.toString()
+            scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        }
+        col.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, px(360)))
+        col.addView(View(this).apply { setBackgroundColor(palette.border) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)).apply {
+                topMargin = px(8); bottomMargin = px(8)
+            })
+        val input = EditText(this).apply {
+            hint = "Ta demande…"
+            setTextColor(palette.textPrimary)
+            setHintTextColor(palette.textSecondary)
+            typeface = palette.typeface
+            textSize = TypeScale.BODY * palette.fontScale
+            maxLines = 3
+        }
+        val send = TextView(this).apply {
+            text = "Envoyer"
+            gravity = android.view.Gravity.CENTER
+            setTextColor(palette.accentText)
+            typeface = palette.typefaceBold
+            textSize = TypeScale.BODY * palette.fontScale
+            setPadding(px(18), px(12), px(18), px(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = px(14).toFloat()
+                setColor(palette.accent)
+            }
+        }
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        inputRow.addView(input, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = px(10) })
+        inputRow.addView(send)
+        col.addView(inputRow)
+        renderTranscript()
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("IA")
+            .setView(col)
+            .setNegativeButton("Fermer", null)
+            .showSafely()
+        input.requestFocus()
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
+            as? android.view.inputmethod.InputMethodManager
+        input.postDelayed({
+            imm?.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }, 250L)
+        send.setOnClickListener {
+            val question = input.text.toString().trim()
+            if (question.isEmpty()) return@setOnClickListener
+            if (PrefsManager.getGeminiApiKey(this).isBlank()) {
+                renderTranscript("Aucune clé API configurée : Paramètres, ligne « Clé API Gemini (IA) », colle ta clé puis reviens ici.")
+                return@setOnClickListener
+            }
+            input.setText("")
+            geminiHistory.add("user" to question)
+            renderTranscript("IA : …")
+            send.isEnabled = false
+            Thread {
+                val answer = askGemini(question)
+                mainHandler.post {
+                    geminiHistory.add("model" to answer)
+                    if (dlg.isShowing) renderTranscript()
+                    send.isEnabled = true
+                }
+            }.start()
+        }
+    }
+
+    /** Appel Gemini en HTTPS, clé en en-tête, réponse ou erreur claire. */
+    private fun askGemini(question: String): String {
+        val key = PrefsManager.getGeminiApiKey(this)
+        var conn: java.net.HttpURLConnection? = null
+        return try {
+            val contents = org.json.JSONArray()
+            for ((role, text) in geminiHistory.dropLast(1).takeLast(10)) {
+                contents.put(org.json.JSONObject()
+                    .put("role", role)
+                    .put("parts", org.json.JSONArray().put(
+                        org.json.JSONObject().put("text", text))))
+            }
+            contents.put(org.json.JSONObject()
+                .put("role", "user")
+                .put("parts", org.json.JSONArray().put(
+                    org.json.JSONObject().put("text", question))))
+            val body = org.json.JSONObject()
+                .put("systemInstruction", org.json.JSONObject().put("parts",
+                    org.json.JSONArray().put(org.json.JSONObject().put("text",
+                        "Tu es un assistant intégré à un lanceur Android. Réponds en français, de façon claire et concise, sauf si on te demande une autre langue."))))
+                .put("contents", contents)
+                .toString()
+            val url = java.net.URL(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
+            conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15000
+                readTimeout = 60000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("x-goog-api-key", key)
+            }
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            when {
+                code in 200..299 -> {
+                    val parts = org.json.JSONObject(raw)
+                        .optJSONArray("candidates")?.optJSONObject(0)
+                        ?.optJSONObject("content")?.optJSONArray("parts")
+                    val sb = StringBuilder()
+                    if (parts != null) {
+                        for (i in 0 until parts.length()) {
+                            sb.append(parts.optJSONObject(i)?.optString("text") ?: "")
+                        }
+                    }
+                    sb.toString().trim().ifBlank { "Réponse vide de Gemini, réessaie." }
+                }
+                code == 400 || code == 401 || code == 403 ->
+                    "Clé API refusée (erreur $code). Vérifie la clé dans Paramètres, ligne « Clé API Gemini (IA) »."
+                code == 429 ->
+                    "Quota Gemini atteint pour le moment (erreur 429). Réessaie dans quelques minutes."
+                else -> "Erreur Gemini $code. Réessaie dans un instant."
+            }
+        } catch (e: java.net.UnknownHostException) {
+            "Pas de réseau : vérifie ta connexion puis réessaie."
+        } catch (e: java.net.SocketTimeoutException) {
+            "Gemini met trop de temps à répondre, réessaie."
+        } catch (e: Exception) {
+            "Impossible de joindre Gemini : ${e.message ?: "erreur inconnue"}"
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     /** Panneau de réglages rapides façon MeeGo : liste noire, lignes + chevron. */
@@ -3865,6 +4065,7 @@ class MainActivity : AppCompatActivity() {
         btnSetShowFitness = findViewById(R.id.btnSetShowFitness)
         btnSetSearchEngine = findViewById(R.id.btnSetSearchEngine)
         btnSetRssFeeds = findViewById(R.id.btnSetRssFeeds)
+        btnSetGeminiKey = findViewById(R.id.btnSetGeminiKey)
         tvSetSystemHeader = findViewById(R.id.tvSetSystemHeader)
         btnSetDefaultHome = findViewById(R.id.btnSetDefaultHome)
         btnOpenUsagePerm = findViewById(R.id.btnOpenUsagePerm)
@@ -8506,6 +8707,7 @@ class MainActivity : AppCompatActivity() {
             renderSettingsTexts()
         }
         btnSetRssFeeds.setOnClickListener { showManageFeedsDialog() }
+        btnSetGeminiKey.setOnClickListener { showGeminiKeyDialog() }
 
         // System
         btnSetDefaultHome.setOnClickListener {
@@ -9444,6 +9646,7 @@ class MainActivity : AppCompatActivity() {
         btnSetShowFitness.text = "Pas & Vitesse vélo (Accueil) : ${if (PrefsManager.isShowFitnessBar(this)) "Affichés" else "Masqués"}"
         btnSetSearchEngine.text = "Recherche web privée : ${PrefsManager.SEARCH_ENGINES[PrefsManager.getSearchEngine(this)]}"
         btnSetRssFeeds.text = "Flux RSS (Actualités) : ${PrefsManager.loadRssFeeds(this).size} source(s)"
+        btnSetGeminiKey.text = "Clé API Gemini (IA) : ${if (PrefsManager.getGeminiApiKey(this).isNotBlank()) "Configurée" else "Non configurée"}"
 
         tvEInkSystemHint.text = if (EInkController.hasSystemSecureWrite(this)) {
             "Permission monochrome système active : E-Ink Blanc ou Noir bascule aussi tout Android en niveaux de gris matériel."
@@ -9721,7 +9924,7 @@ class MainActivity : AppCompatActivity() {
             btnSetHiddenApps, btnSetDotSide, btnSetSecondDot, btnSetSecondDotApps,
             btnSetMusicShortcut, btnSetMusicApp, btnSetRecentBubbles, btnSetBubbleColor, findViewById(R.id.btnSetRecentStyle), findViewById(R.id.btnSetHubSwipe), findViewById(R.id.btnSetActiveFramesPerm), findViewById(R.id.btnSetKeyboard), findViewById(R.id.btnSetBubbleSpeed), findViewById(R.id.btnSetBubbleSize), btnSetHomeFavDock,
             btnSetEpubMode, btnSetEpubVolumeKeys, btnSetWeatherCity, btnSetZodiac, findViewById(R.id.btnSetTtsEngine),
-            btnSetShowWisdom, btnSetShowFitness, btnSetSearchEngine, btnSetRssFeeds,
+            btnSetShowWisdom, btnSetShowFitness, btnSetSearchEngine, btnSetRssFeeds, btnSetGeminiKey,
             btnSetDefaultHome, btnOpenUsagePerm, btnOpenNotifPerm, btnOpenDisplaySettings,
             btnOpenTtsSettings, btnCopyAdbEInk
         )
