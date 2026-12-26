@@ -1149,6 +1149,11 @@ object PrefsManager {
     fun getScrollEffect(ctx: Context): Int = prefs(ctx).getInt("scroll_effect", 1)
     fun setScrollEffect(ctx: Context, v: Int) =
         prefs(ctx).edit().putInt("scroll_effect", v).apply()
+    // Masquer heure (haut) et dock (bas) pendant le défilement, fondu + glissement
+    fun isChromeHideOnScroll(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("chrome_hide_scroll", true)
+    fun setChromeHideOnScroll(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("chrome_hide_scroll", v).apply()
     fun isCurrentAppPageEnabled(ctx: Context): Boolean =
         prefs(ctx).getBoolean("current_app_page", false)
     fun setCurrentAppPageEnabled(ctx: Context, v: Boolean) =

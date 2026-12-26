@@ -574,6 +574,8 @@ class MainActivity : AppCompatActivity() {
     // Bottom Dock & Overlays
     private lateinit var bottomDivider: View
     private lateinit var bottomDockBar: LinearLayout
+    private var chromeHidden = false
+    private val chromeShowRunnable = Runnable { setChromeHidden(false) }
     private lateinit var pageActiveFrames: LinearLayout
     private lateinit var tvActiveFramesPageTitle: TextView
     private lateinit var btnAfModeToggle: TextView
@@ -826,6 +828,7 @@ class MainActivity : AppCompatActivity() {
         setupBottomBar()
         setupHomeHeaderAndWisdom()
         setupSpringboard()
+        setupChromeAutoHide()
         setupApps()
         setupCollections()
         setupContactsPage()
@@ -4261,6 +4264,8 @@ class MainActivity : AppCompatActivity() {
             pv.alpha = 1f
         }
 
+        mainHandler.removeCallbacks(chromeShowRunnable)
+        setChromeHidden(false)
         pageSpringboard.visibility = if (tab == TAB_SPRINGBOARD) View.VISIBLE else View.GONE
         pageApps.visibility = if (tab == TAB_APPS) View.VISIBLE else View.GONE
         pageCollections.visibility = if (tab == TAB_COLLECTIONS) View.VISIBLE else View.GONE
@@ -5167,6 +5172,66 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== APPLICATIONS (LIST, GRID SCROLL, GRID PAGED, HIDE, ICON PACK) ====================
 
+    // Masquage doux du haut (heure/date) et du bas (dock) pendant le défilement :
+    // fondu + glissement vers le haut pour l'heure, vers le bas pour le dock.
+    // Réapparition au retour en haut, au défilement inverse ou après une pause.
+    private fun onChromeScroll(dy: Int, atTop: Boolean) {
+        if (!PrefsManager.isChromeHideOnScroll(this)) {
+            mainHandler.removeCallbacks(chromeShowRunnable)
+            if (chromeHidden) setChromeHidden(false)
+            return
+        }
+        mainHandler.removeCallbacks(chromeShowRunnable)
+        when {
+            atTop -> setChromeHidden(false)
+            dy > 6 -> {
+                setChromeHidden(true)
+                mainHandler.postDelayed(chromeShowRunnable, 1400L)
+            }
+            dy < -6 -> setChromeHidden(false)
+            chromeHidden -> mainHandler.postDelayed(chromeShowRunnable, 1400L)
+        }
+    }
+
+    private fun setChromeHidden(hidden: Boolean) {
+        if (chromeHidden == hidden) return
+        chromeHidden = hidden
+        if (!::bottomDockBar.isInitialized || !::homeCutoutTopBar.isInitialized) return
+        val dur = if (palette.isEInkMax) 0L else 280L
+        val topViews = listOf<View>(homeCutoutTopBar, findViewById(R.id.homeSubInfoBlock))
+        for (v in topViews) {
+            v.animate().cancel()
+            if (!hidden) v.visibility = View.VISIBLE
+            v.animate().alpha(if (hidden) 0f else 1f)
+                .translationY(if (hidden) -dp(28).toFloat() else 0f)
+                .setDuration(dur)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .withEndAction { if (hidden) v.visibility = View.INVISIBLE }
+                .start()
+        }
+        bottomDockBar.animate().cancel()
+        if (!hidden) bottomDockBar.visibility = View.VISIBLE
+        val dockShift = if (bottomDockBar.height > 0) bottomDockBar.height.toFloat() else dp(64).toFloat()
+        bottomDockBar.animate().alpha(if (hidden) 0f else 1f)
+            .translationY(if (hidden) dockShift else 0f)
+            .setDuration(dur)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .withEndAction { if (hidden) bottomDockBar.visibility = View.INVISIBLE }
+            .start()
+        bottomDivider.animate().cancel()
+        if (!hidden) bottomDivider.visibility = View.VISIBLE
+        bottomDivider.animate().alpha(if (hidden) 0f else 1f).setDuration(dur)
+            .withEndAction { if (hidden) bottomDivider.visibility = View.INVISIBLE }
+            .start()
+    }
+
+    private fun setupChromeAutoHide() {
+        val home = pageSpringboard as? android.widget.ScrollView ?: return
+        home.setOnScrollChangeListener { _, _, scrollY, _, oldY ->
+            onChromeScroll(scrollY - oldY, scrollY <= dp(8))
+        }
+    }
+
     private fun setupApps() {
         appsLinearLM = LinearLayoutManager(this)
         appListAdapter = AppListAdapter(
@@ -5180,6 +5245,7 @@ class MainActivity : AppCompatActivity() {
         // Effet slide : les icônes rétrécissent et s'estompent près des bords.
         rvApps.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                onChromeScroll(dy, !rv.canScrollVertically(-1))
                 val h = rv.height.toFloat()
                 if (h <= 0f) return
                 for (i in 0 until rv.childCount) {
@@ -7974,6 +8040,12 @@ class MainActivity : AppCompatActivity() {
                 listOf("Aucun", "Vague", "Inclinaison 3D", "Rétrécissement des bords")[next],
                 Toast.LENGTH_SHORT).show()
         }
+        findViewById<TextView>(R.id.btnSetChromeHideScroll).setOnClickListener {
+            val next = !PrefsManager.isChromeHideOnScroll(this)
+            PrefsManager.setChromeHideOnScroll(this, next)
+            if (!next) setChromeHidden(false)
+            renderSettingsTexts()
+        }
         findViewById<TextView>(R.id.btnSetCurrentAppPage).setOnClickListener {
             val next = !PrefsManager.isCurrentAppPageEnabled(this)
             PrefsManager.setCurrentAppPageEnabled(this, next)
@@ -9028,6 +9100,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnSetScrollEffect).text =
             "Effet de défilement : " + listOf("Aucun", "Vague", "Inclinaison 3D",
                 "Rétrécissement des bords")[PrefsManager.getScrollEffect(this).coerceIn(0, 3)]
+        findViewById<TextView>(R.id.btnSetChromeHideScroll).text =
+            "Masquer heure et dock au défilement : ${if (PrefsManager.isChromeHideOnScroll(this)) "Activé" else "Désactivé"}"
         findViewById<TextView>(R.id.btnSetCurrentAppPage).text =
             "Page Application en cours : ${if (PrefsManager.isCurrentAppPageEnabled(this)) "Ajoutée" else "Retirée"}"
         btnSetImmersiveFullscreen.text = "Plein écran immersif : ${if (PrefsManager.isImmersiveFullscreen(this)) "Activé (barres masquées)" else "Désactivé (barres affichées)"}"
