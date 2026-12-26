@@ -566,6 +566,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetGeminiKey: TextView
     // Historique de la fenêtre IA, en session uniquement (rôle, texte).
     private val geminiHistory = mutableListOf<Pair<String, String>>()
+    // Modèle Gemini résolu via ListModels, mémorisé pour la session.
+    private var geminiModel: String? = null
     private lateinit var tvSetSystemHeader: TextView
     private lateinit var btnSetDefaultHome: TextView
     private lateinit var btnOpenUsagePerm: TextView
@@ -1879,7 +1881,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage("Clé gratuite sur aistudio.google.com/apikey. Elle reste sur ton téléphone, jamais dans le code.")
             .setView(input)
             .setPositiveButton("Enregistrer") { _, _ ->
-                PrefsManager.setGeminiApiKey(this, input.text.toString())
+                PrefsManager.setGeminiApiKey(this, input.text.toString()); geminiModel = null
                 Toast.makeText(this, "Clé Gemini enregistrée", Toast.LENGTH_SHORT).show()
                 renderSettingsTexts()
             }
@@ -1991,7 +1993,68 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Appel Gemini en HTTPS, repli automatique sur plusieurs modèles si 404. */
+    /** Interroge ListModels et choisit le meilleur modèle generateContent pour cette clé. */
+    private fun resolveGeminiModel(key: String): Pair<String?, String> {
+        var conn: java.net.HttpURLConnection? = null
+        try {
+            val url = java.net.URL(
+                "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000")
+            conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15000
+                readTimeout = 30000
+                setRequestProperty("x-goog-api-key", key)
+            }
+            val code = conn.responseCode
+            val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code !in 200..299) {
+                val apiMessage = try {
+                    org.json.JSONObject(raw).optJSONObject("error")?.optString("message") ?: ""
+                } catch (_: Exception) { "" }
+                return null to ("Erreur Gemini $code (liste des modèles)" +
+                    if (apiMessage.isNotBlank()) " : $apiMessage" else "")
+            }
+            val models = org.json.JSONObject(raw).optJSONArray("models")
+                ?: return null to "Aucun modèle Gemini renvoyé pour cette clé."
+            var best: String? = null
+            var bestScore = Int.MIN_VALUE
+            for (i in 0 until models.length()) {
+                val m = models.optJSONObject(i) ?: continue
+                val name = m.optString("name").removePrefix("models/")
+                if (name.isBlank()) continue
+                val methods = m.optJSONArray("supportedGenerationMethods") ?: continue
+                var supports = false
+                for (j in 0 until methods.length()) {
+                    if (methods.optString(j) == "generateContent") supports = true
+                }
+                if (!supports) continue
+                val lower = name.lowercase()
+                var score = 0
+                if ("flash" in lower) score += 1000
+                val vm = Regex("gemini-(\\d+)\\.(\\d+)").find(lower)
+                if (vm != null) {
+                    score += vm.groupValues[1].toInt() * 100 + vm.groupValues[2].toInt() * 10
+                }
+                if ("preview" in lower || "exp" in lower) score -= 50
+                if ("lite" in lower) score -= 10
+                if ("thinking" in lower) score -= 5
+                if (score > bestScore) { bestScore = score; best = name }
+            }
+            return if (best != null) best to ""
+            else null to "Aucun modèle Gemini compatible generateContent pour cette clé."
+        } catch (e: java.net.UnknownHostException) {
+            return null to "Pas de réseau : vérifie ta connexion puis réessaie."
+        } catch (e: java.net.SocketTimeoutException) {
+            return null to "Gemini met trop de temps à répondre, réessaie."
+        } catch (e: Exception) {
+            return null to "Impossible de joindre Gemini : ${e.message ?: "erreur inconnue"}"
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /** Appel Gemini en HTTPS, modèle résolu via ListModels au premier appel. */
     private fun askGemini(question: String): String {
         val key = PrefsManager.getGeminiApiKey(this)
         val contents = org.json.JSONArray()
@@ -2011,9 +2074,14 @@ class MainActivity : AppCompatActivity() {
                     "Tu es un assistant intégré à un lanceur Android. Réponds en français, de façon claire et concise, sauf si on te demande une autre langue."))))
             .put("contents", contents)
             .toString()
-        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
-        var lastError = ""
-        for (model in models) {
+        // Deux tentatives : si le modèle mémorisé renvoie 404, on le résous à nouveau.
+        for (attempt in 0..1) {
+            val model = geminiModel ?: run {
+                val (resolved, error) = resolveGeminiModel(key)
+                if (resolved == null) return error
+                geminiModel = resolved
+                resolved
+            }
             var conn: java.net.HttpURLConnection? = null
             try {
                 val url = java.net.URL(
@@ -2045,17 +2113,22 @@ class MainActivity : AppCompatActivity() {
                 val apiMessage = try {
                     org.json.JSONObject(raw).optJSONObject("error")?.optString("message") ?: ""
                 } catch (_: Exception) { "" }
-                lastError = "Erreur Gemini $code" +
-                    if (apiMessage.isNotBlank()) " : $apiMessage" else ""
                 when (code) {
-                    404 -> continue
+                    404 -> {
+                        geminiModel = null
+                        if (attempt == 1) {
+                            return "Modèle Gemini introuvable (erreur 404)." +
+                                if (apiMessage.isNotBlank()) "\n\nDétail : $apiMessage" else ""
+                        }
+                    }
                     400, 401, 403 -> return "Clé API refusée (erreur $code). " +
                         "Vérifie la clé dans Paramètres, ligne « Clé API Gemini (IA) »." +
                         if (apiMessage.isNotBlank()) "\n\nDétail : $apiMessage" else ""
                     429 -> return "Quota Gemini atteint pour le moment (erreur 429). " +
                         "Réessaie dans quelques minutes." +
                         if (apiMessage.isNotBlank()) "\n\nDétail : $apiMessage" else ""
-                    else -> return lastError
+                    else -> return "Erreur Gemini $code" +
+                        if (apiMessage.isNotBlank()) " : $apiMessage" else ""
                 }
             } catch (e: java.net.UnknownHostException) {
                 return "Pas de réseau : vérifie ta connexion puis réessaie."
@@ -2067,7 +2140,7 @@ class MainActivity : AppCompatActivity() {
                 conn?.disconnect()
             }
         }
-        return "Aucun modèle Gemini disponible pour cette clé.\n\n$lastError"
+        return "Aucun modèle Gemini disponible pour cette clé."
     }
 
     /** Panneau de réglages rapides façon MeeGo : liste noire, lignes + chevron. */
