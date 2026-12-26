@@ -568,6 +568,8 @@ class MainActivity : AppCompatActivity() {
     private val geminiHistory = mutableListOf<Pair<String, String>>()
     // Modèles Gemini résolus via ListModels, par ordre de préférence, mémorisés pour la session.
     private var geminiModels: List<String> = emptyList()
+    // Vrai dès qu'un modèle refuse l'historique multi-tours : on envoie alors un seul message.
+    private var geminiSingleTurnOnly = false
     private lateinit var tvSetSystemHeader: TextView
     private lateinit var btnSetDefaultHome: TextView
     private lateinit var btnOpenUsagePerm: TextView
@@ -1881,7 +1883,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage("Clé gratuite sur aistudio.google.com/apikey. Elle reste sur ton téléphone, jamais dans le code.")
             .setView(input)
             .setPositiveButton("Enregistrer") { _, _ ->
-                PrefsManager.setGeminiApiKey(this, input.text.toString()); geminiModels = emptyList()
+                PrefsManager.setGeminiApiKey(this, input.text.toString()); geminiModels = emptyList(); geminiSingleTurnOnly = false
                 Toast.makeText(this, "Clé Gemini enregistrée", Toast.LENGTH_SHORT).show()
                 renderSettingsTexts()
             }
@@ -2192,6 +2194,7 @@ class MainActivity : AppCompatActivity() {
             val models = org.json.JSONObject(raw).optJSONArray("models")
                 ?: return emptyList<String>() to "Aucun modèle Gemini renvoyé pour cette clé."
             val scored = mutableListOf<Pair<Int, String>>()
+            val scoredFallback = mutableListOf<Pair<Int, String>>()
             for (i in 0 until models.length()) {
                 val m = models.optJSONObject(i) ?: continue
                 val name = m.optString("name").removePrefix("models/")
@@ -2212,9 +2215,14 @@ class MainActivity : AppCompatActivity() {
                 if ("preview" in lower || "exp" in lower) score -= 50
                 if ("lite" in lower) score -= 10
                 if ("thinking" in lower) score -= 5
-                scored.add(score to name)
+                if ("tts" in lower || "image" in lower || "audio" in lower || "live" in lower) {
+                    scoredFallback.add(score to name)
+                } else {
+                    scored.add(score to name)
+                }
             }
-            val sorted = scored.sortedByDescending { it.first }.map { it.second }
+            val sorted = (if (scored.isNotEmpty()) scored else scoredFallback)
+                .sortedByDescending { it.first }.map { it.second }
             return if (sorted.isNotEmpty()) sorted to ""
             else emptyList<String>() to "Aucun modèle Gemini compatible generateContent pour cette clé."
         } catch (e: java.net.UnknownHostException) {
@@ -2231,23 +2239,55 @@ class MainActivity : AppCompatActivity() {
     /** Appel Gemini en HTTPS, modèle résolu via ListModels au premier appel. */
     private fun askGemini(question: String): String {
         val key = PrefsManager.getGeminiApiKey(this)
-        val contents = org.json.JSONArray()
-        for ((role, text) in geminiHistory.dropLast(1).takeLast(10)) {
-            contents.put(org.json.JSONObject()
-                .put("role", role)
-                .put("parts", org.json.JSONArray().put(
-                    org.json.JSONObject().put("text", text))))
+        // Historique utile : on écarte les anciens messages d'erreur affichés dans la fenêtre,
+        // ils ne doivent pas repartir comme contexte.
+        val history = geminiHistory.dropLast(1).takeLast(10).filterNot { (role, text) ->
+            role == "model" && (text.startsWith("Clé API refusée") ||
+                text.startsWith("Erreur Gemini") || text.startsWith("Tous les modèles") ||
+                text.startsWith("Gemini n'a pas pu") || text.startsWith("Pas de réseau") ||
+                text.startsWith("Impossible de joindre Gemini") ||
+                text.startsWith("Réponse vide de Gemini") ||
+                text.startsWith("Aucun modèle Gemini") ||
+                text.startsWith("Gemini met trop de temps"))
         }
-        contents.put(org.json.JSONObject()
-            .put("role", "user")
-            .put("parts", org.json.JSONArray().put(
-                org.json.JSONObject().put("text", question))))
-        val body = org.json.JSONObject()
-            .put("systemInstruction", org.json.JSONObject().put("parts",
-                org.json.JSONArray().put(org.json.JSONObject().put("text",
-                    "Tu es un assistant intégré à un lanceur Android. Réponds en français, de façon claire et concise, sauf si on te demande une autre langue."))))
-            .put("contents", contents)
-            .toString()
+        fun bodyFor(singleTurn: Boolean): String {
+            val contents = org.json.JSONArray()
+            if (singleTurn || history.isEmpty()) {
+                // Un seul message : le contexte est fusionné en texte avant la demande.
+                val merged = if (history.isEmpty()) question else buildString {
+                    append("Voici le contexte de notre échange :\n\n")
+                    for ((role, text) in history) {
+                        append(if (role == "user") "Toi : " else "IA : ")
+                        append(text)
+                        append("\n\n")
+                    }
+                    append("Nouvelle demande : ")
+                    append(question)
+                    append("\n\nRéponds uniquement à cette dernière demande, en tenant compte du contexte.")
+                }
+                contents.put(org.json.JSONObject()
+                    .put("role", "user")
+                    .put("parts", org.json.JSONArray().put(
+                        org.json.JSONObject().put("text", merged))))
+            } else {
+                for ((role, text) in history) {
+                    contents.put(org.json.JSONObject()
+                        .put("role", role)
+                        .put("parts", org.json.JSONArray().put(
+                            org.json.JSONObject().put("text", text))))
+                }
+                contents.put(org.json.JSONObject()
+                    .put("role", "user")
+                    .put("parts", org.json.JSONArray().put(
+                        org.json.JSONObject().put("text", question))))
+            }
+            return org.json.JSONObject()
+                .put("systemInstruction", org.json.JSONObject().put("parts",
+                    org.json.JSONArray().put(org.json.JSONObject().put("text",
+                        "Tu es un assistant intégré à un lanceur Android. Réponds en français, de façon claire et concise, sauf si on te demande une autre langue."))))
+                .put("contents", contents)
+                .toString()
+        }
         // Modèles classés par préférence ; en cas de 503/429/404, on essaie le suivant.
         if (geminiModels.isEmpty()) {
             val (resolved, error) = resolveGeminiModels(key)
@@ -2255,71 +2295,98 @@ class MainActivity : AppCompatActivity() {
             geminiModels = resolved
         }
         var lastError = ""
+        var lastErrorCode = 0
         for (model in geminiModels) {
-            var conn: java.net.HttpURLConnection? = null
-            try {
-                val url = java.net.URL(
-                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-                conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 60000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("x-goog-api-key", key)
-                }
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                if (code in 200..299) {
-                    val parts = org.json.JSONObject(raw)
-                        .optJSONArray("candidates")?.optJSONObject(0)
-                        ?.optJSONObject("content")?.optJSONArray("parts")
-                    val sb = StringBuilder()
-                    if (parts != null) {
-                        for (i in 0 until parts.length()) {
-                            sb.append(parts.optJSONObject(i)?.optString("text") ?: "")
+            var singleTurn = geminiSingleTurnOnly || history.isEmpty()
+            // Au plus deux essais par modèle : multi-tours, puis un seul message fusionné
+            // si le modèle refuse l'historique multi-tours (erreur 400 « Multiturn chat »).
+            while (true) {
+                var conn: java.net.HttpURLConnection? = null
+                try {
+                    val url = java.net.URL(
+                        "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+                    conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15000
+                        readTimeout = 60000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("x-goog-api-key", key)
+                    }
+                    conn.outputStream.use {
+                        it.write(bodyFor(singleTurn).toByteArray(Charsets.UTF_8))
+                    }
+                    val code = conn.responseCode
+                    val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                    if (code in 200..299) {
+                        val parts = org.json.JSONObject(raw)
+                            .optJSONArray("candidates")?.optJSONObject(0)
+                            ?.optJSONObject("content")?.optJSONArray("parts")
+                        val sb = StringBuilder()
+                        if (parts != null) {
+                            for (i in 0 until parts.length()) {
+                                sb.append(parts.optJSONObject(i)?.optString("text") ?: "")
+                            }
                         }
+                        val answer = sb.toString().trim()
+                        if (answer.isNotBlank()) {
+                            // Le modèle qui répond passe en tête pour la prochaine question.
+                            geminiModels = listOf(model) + geminiModels.filter { it != model }
+                            if (singleTurn && history.isNotEmpty()) geminiSingleTurnOnly = true
+                            return answer
+                        }
+                        lastError = "Réponse vide de Gemini, réessaie."
+                        lastErrorCode = code
+                        break
                     }
-                    val answer = sb.toString().trim()
-                    if (answer.isNotBlank()) {
-                        // Le modèle qui répond passe en tête pour la prochaine question.
-                        geminiModels = listOf(model) + geminiModels.filter { it != model }
-                        return answer
-                    }
-                    lastError = "Réponse vide de Gemini, réessaie."
-                    continue
-                }
-                val apiMessage = try {
-                    org.json.JSONObject(raw).optJSONObject("error")?.optString("message") ?: ""
-                } catch (_: Exception) { "" }
-                when (code) {
-                    404, 429, 500, 503 -> {
-                        // Modèle saturé, quota ou introuvable : on tente le suivant.
-                        lastError = "Erreur Gemini $code" +
-                            if (apiMessage.isNotBlank()) " : $apiMessage" else ""
+                    val apiMessage = try {
+                        org.json.JSONObject(raw).optJSONObject("error")?.optString("message") ?: ""
+                    } catch (_: Exception) { "" }
+                    val multiturnRefused = code == 400 &&
+                        (apiMessage.contains("multiturn", ignoreCase = true) ||
+                            apiMessage.contains("multi-turn", ignoreCase = true) ||
+                            apiMessage.contains("multi turn", ignoreCase = true))
+                    if (multiturnRefused && !singleTurn) {
+                        // Même modèle, nouvel essai en un seul message avec contexte fusionné.
+                        singleTurn = true
                         continue
                     }
-                    400, 401, 403 -> return "Clé API refusée (erreur $code). " +
-                        "Vérifie la clé dans Paramètres, ligne « Clé API Gemini (IA) »." +
-                        if (apiMessage.isNotBlank()) "\n\nDétail : $apiMessage" else ""
-                    else -> return "Erreur Gemini $code" +
+                    if (code == 401 || code == 403 ||
+                        (code == 400 && apiMessage.contains("api key", ignoreCase = true))) {
+                        return "Clé API refusée (erreur $code). " +
+                            "Vérifie la clé dans Paramètres, ligne « Clé API Gemini (IA) »." +
+                            if (apiMessage.isNotBlank()) "\n\nDétail : $apiMessage" else ""
+                    }
+                    // 400 (dont multiturn même en un seul message), 404, 429, 500, 503 :
+                    // ce n'est pas la clé, on tente le modèle suivant.
+                    lastError = "Erreur Gemini $code" +
                         if (apiMessage.isNotBlank()) " : $apiMessage" else ""
+                    lastErrorCode = code
+                    break
+                } catch (e: java.net.UnknownHostException) {
+                    return "Pas de réseau : vérifie ta connexion puis réessaie."
+                } catch (e: java.net.SocketTimeoutException) {
+                    lastError = "Gemini met trop de temps à répondre, réessaie."
+                    lastErrorCode = 0
+                    break
+                } catch (e: Exception) {
+                    return "Impossible de joindre Gemini : ${e.message ?: "erreur inconnue"}"
+                } finally {
+                    conn?.disconnect()
                 }
-            } catch (e: java.net.UnknownHostException) {
-                return "Pas de réseau : vérifie ta connexion puis réessaie."
-            } catch (e: java.net.SocketTimeoutException) {
-                lastError = "Gemini met trop de temps à répondre, réessaie."
-                continue
-            } catch (e: Exception) {
-                return "Impossible de joindre Gemini : ${e.message ?: "erreur inconnue"}"
-            } finally {
-                conn?.disconnect()
             }
         }
-        if (lastError.isNotBlank()) return "Tous les modèles Gemini sont saturés pour le moment. " +
-            "Réessaie dans un instant.\n\nDétail : $lastError"
+        if (lastError.isNotBlank()) {
+            return if (lastErrorCode == 400) {
+                "Gemini n'a pas pu traiter la demande avec les modèles disponibles. " +
+                    "Ta clé n'est pas en cause pour cette erreur, réessaie dans un instant." +
+                    "\n\nDétail : $lastError"
+            } else {
+                "Tous les modèles Gemini sont saturés pour le moment. " +
+                    "Réessaie dans un instant.\n\nDétail : $lastError"
+            }
+        }
         return "Aucun modèle Gemini disponible pour cette clé."
     }
 
