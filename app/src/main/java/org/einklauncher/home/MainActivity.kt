@@ -3588,6 +3588,7 @@ class MainActivity : AppCompatActivity() {
     private fun AlertDialog.Builder.showSafely(): AlertDialog {
         val dialog = this.create()
         dialog.show()
+        dialog.window?.decorView?.let { applyEinkGrayscaleLayer(it) }
         // Modèle grande fenêtre (Réglages rapides) pour tous les sous-menus :
         // pleine largeur, hauteur adaptée, tout visible sans défilement interne.
         dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
@@ -9797,7 +9798,9 @@ class MainActivity : AppCompatActivity() {
     private fun setEInkMode(mode: Int) {
         PrefsManager.setEInkMode(this, mode)
         val monoApplied = EInkController.applySystemMonochrome(this, mode != PrefsManager.EINK_OFF)
-        applyThemeToUi()
+        // Recréation complète : les blocs construits dynamiquement (événements,
+        // météo, actualités, pastilles) repartent avec la palette grise.
+        recreate()
         val msg = when (mode) {
             PrefsManager.EINK_WHITE -> if (monoApplied) "E-Ink Blanc + monochrome système" else "E-Ink Blanc activé"
             PrefsManager.EINK_BLACK -> if (monoApplied) "E-Ink Noir + monochrome système" else "E-Ink Noir activé"
@@ -10097,9 +10100,24 @@ class MainActivity : AppCompatActivity() {
         walk(window.decorView)
     }
 
+    /** Mode E-Ink : filtre gris global sur toute la fenêtre, textes,
+     *  pastilles, filets et couleurs en dur compris, pas seulement les icônes. */
+    private fun applyEinkGrayscaleLayer(view: View) {
+        if (palette.isEInkMax) {
+            val paint = android.graphics.Paint().apply {
+                colorFilter = android.graphics.ColorMatrixColorFilter(
+                    android.graphics.ColorMatrix().apply { setSaturation(0f) })
+            }
+            view.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
+        } else {
+            view.setLayerType(View.LAYER_TYPE_NONE, null)
+        }
+    }
+
     private fun applyThemeToUi() {
         window.decorView.post { fitDockLabels(); styleSettings() }
         palette = EInkController.buildPalette(this)
+        applyEinkGrayscaleLayer(window.decorView)
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
             ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
