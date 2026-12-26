@@ -417,22 +417,25 @@
                         android:maxLines="2"
                         android:textSize="12.5sp" />
 
-                    <!-- Tirages tarot placés directement sous l’horoscope -->
+                </LinearLayout>
 
-                    <TextView
-                        android:id="@+id/tvTarotTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="Tirage tarot"
-                        android:textSize="20sp" />
+                <!-- Bloc tarot autonome : titre, cartes et interprétation
+                     restent ensemble, hors de la carte citation/horoscope -->
+                <TextView
+                    android:id="@+id/tvTarotTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Tirage tarot"
+                    android:textSize="20sp" />
 
                 <org.einklauncher.home.HomeTarotWidget
-                        android:id="@+id/homeTarotWidget"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="9dp" />
-                </LinearLayout>
+                    android:id="@+id/homeTarotWidget"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="4dp"
+                    android:layout_marginTop="9dp"
+                    android:layout_marginBottom="6dp" />
 <!-- Flux MeeGo : derniers messages, interactif sur l'accueil -->
                 <LinearLayout
                     android:id="@+id/homeFeedContainer"

@@ -1650,26 +1650,37 @@ class MainActivity : AppCompatActivity() {
     private fun applyHomeCustomization() {
         val order = PrefsManager.getHomeOrder(this).filter { k -> homeElements.any { it.first == k } } +
             homeElements.map { it.first }.filter { it !in PrefsManager.getHomeOrder(this) }
-        val views = order.mapNotNull { k -> homeElementView(k)?.let { k to it } }
-        val parent = views.firstOrNull()?.second?.parent as? android.view.ViewGroup ?: return
         // Chaque titre voyage avec son bloc, sinon il reste orphelin quand
-        // l'ordre personnalisé déplace l'élément.
+        // l'ordre personnalisé déplace l'élément. Réorganisation idempotente :
+        // cette fonction est appelée à chaque onResume, donc on retire d'abord
+        // tous les blocs, puis on les réinsère en séquence juste avant les
+        // modules fixes (Actualités, Sport, livre, jeu). L'ancienne version
+        // réinsérait en place un par un : à chaque appel, un bloc glissait
+        // après les modules, d'où le titre « Tirage tarot » seul en haut et
+        // les cartes 1 CARTE / 3 CARTES tout en bas de l'accueil.
+        val parent = findViewById<LinearLayout>(R.id.pageSpringboardContent) ?: return
         val titleIds = mapOf(
             "musique" to R.id.tvMusicTitle,
             "citation" to R.id.tvQuoteTitle,
             "tarot" to R.id.tvTarotTitle
         )
-        val insertAt = views.minOf { parent.indexOfChild(it.second).takeIf { i -> i >= 0 } ?: parent.childCount }
-        var slot = insertAt
-        for ((key, v) in views) {
-            val title = titleIds[key]?.let { findViewById<View>(it) }
+        val units = order.mapNotNull { k ->
+            homeElementView(k)?.let { v ->
+                Triple(k, titleIds[k]?.let { findViewById<View>(it) }, v)
+            }
+        }
+        for ((_, title, v) in units) {
+            (title?.parent as? android.view.ViewGroup)?.removeView(title)
+            (v.parent as? android.view.ViewGroup)?.removeView(v)
+        }
+        var slot = parent.indexOfChild(findViewById<View>(R.id.homeModulesGrid))
+            .takeIf { it >= 0 } ?: parent.childCount
+        for ((key, title, v) in units) {
             if (title != null) {
-                (title.parent as? android.view.ViewGroup)?.removeView(title)
-                parent.addView(title, minOf(slot, parent.childCount)); slot++
+                parent.addView(title, slot); slot++
                 title.visibility = if (PrefsManager.isHomeElementOn(this, key)) View.VISIBLE else View.GONE
             }
-            (v.parent as? android.view.ViewGroup)?.removeView(v)
-            parent.addView(v, minOf(slot, parent.childCount)); slot++
+            parent.addView(v, slot); slot++
             if (key != "evenements") {
                 v.visibility = if (PrefsManager.isHomeElementOn(this, key)) View.VISIBLE else View.GONE
             }
@@ -10135,6 +10146,15 @@ class MainActivity : AppCompatActivity() {
         window.decorView.setLayerType(View.LAYER_TYPE_NONE, null)
         if (::mainForegroundColumn.isInitialized) applyEinkGrayscaleLayer(mainForegroundColumn)
         chromeTopOverlay?.let { applyEinkGrayscaleLayer(it) }
+        // Fond opaque couleur du thème pour l'en-tête en surimpression :
+        // quand l'heure et la date réapparaissent par-dessus un accueil déjà
+        // défilé, le contenu derrière ne doit pas se superposer au texte.
+        chromeTopOverlay?.setBackgroundColor(
+            ColorUtils.setAlphaComponent(
+                palette.bg,
+                if (PrefsManager.isWallpaperEnabled(this)) 235 else 255
+            )
+        )
         if (::bottomDockBar.isInitialized) bottomDockBar.setLayerType(View.LAYER_TYPE_NONE, null)
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
