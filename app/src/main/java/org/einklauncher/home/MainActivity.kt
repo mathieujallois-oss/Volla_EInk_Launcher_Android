@@ -5277,6 +5277,10 @@ class MainActivity : AppCompatActivity() {
             }
         })
         rvApps.isVerticalScrollBarEnabled = false
+        // Dernière rangée entièrement visible au-dessus du dock (56dp) :
+        // padding bas = hauteur du dock + marge, défilement jusqu'au bout.
+        rvApps.clipToPadding = false
+        rvApps.setPadding(rvApps.paddingLeft, rvApps.paddingTop, rvApps.paddingRight, dp(72))
 
         appGridPagerAdapter = AppGridPagerAdapter(
             palette = palette,
@@ -5284,6 +5288,8 @@ class MainActivity : AppCompatActivity() {
             onLongClick = { app -> showAppLongPressMenu(app) }
         )
         vpAppsPages.adapter = appGridPagerAdapter
+        vpAppsPages.clipToPadding = false
+        vpAppsPages.setPadding(0, 0, 0, dp(72))
         vpAppsPages.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 updateAppsPageIndicator(position, appGridPagerAdapter.pageCount())
