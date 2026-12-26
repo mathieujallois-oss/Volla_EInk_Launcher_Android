@@ -5671,6 +5671,8 @@ class MainActivity : AppCompatActivity() {
         appHeaderPositions.clear()
 
         if (layoutMode == PrefsManager.APP_LAYOUT_GRID_PAGED && query.isEmpty()) {
+            // Mode paginé : pas de scroll vertical, heure et dock restent affichés.
+            setChromeHidden(false)
             rvApps.visibility = View.GONE
             appsPagedContainer.visibility = View.VISIBLE
             btnAppAlphaJump.visibility = View.GONE
