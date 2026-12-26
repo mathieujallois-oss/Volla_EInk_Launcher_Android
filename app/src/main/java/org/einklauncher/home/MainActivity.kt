@@ -1991,44 +1991,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Appel Gemini en HTTPS, clé en en-tête, réponse ou erreur claire. */
+    /** Appel Gemini en HTTPS, repli automatique sur plusieurs modèles si 404. */
     private fun askGemini(question: String): String {
         val key = PrefsManager.getGeminiApiKey(this)
-        var conn: java.net.HttpURLConnection? = null
-        return try {
-            val contents = org.json.JSONArray()
-            for ((role, text) in geminiHistory.dropLast(1).takeLast(10)) {
-                contents.put(org.json.JSONObject()
-                    .put("role", role)
-                    .put("parts", org.json.JSONArray().put(
-                        org.json.JSONObject().put("text", text))))
-            }
+        val contents = org.json.JSONArray()
+        for ((role, text) in geminiHistory.dropLast(1).takeLast(10)) {
             contents.put(org.json.JSONObject()
-                .put("role", "user")
+                .put("role", role)
                 .put("parts", org.json.JSONArray().put(
-                    org.json.JSONObject().put("text", question))))
-            val body = org.json.JSONObject()
-                .put("systemInstruction", org.json.JSONObject().put("parts",
-                    org.json.JSONArray().put(org.json.JSONObject().put("text",
-                        "Tu es un assistant intégré à un lanceur Android. Réponds en français, de façon claire et concise, sauf si on te demande une autre langue."))))
-                .put("contents", contents)
-                .toString()
-            val url = java.net.URL(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
-            conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 15000
-                readTimeout = 60000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("x-goog-api-key", key)
-            }
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            when {
-                code in 200..299 -> {
+                    org.json.JSONObject().put("text", text))))
+        }
+        contents.put(org.json.JSONObject()
+            .put("role", "user")
+            .put("parts", org.json.JSONArray().put(
+                org.json.JSONObject().put("text", question))))
+        val body = org.json.JSONObject()
+            .put("systemInstruction", org.json.JSONObject().put("parts",
+                org.json.JSONArray().put(org.json.JSONObject().put("text",
+                    "Tu es un assistant intégré à un lanceur Android. Réponds en français, de façon claire et concise, sauf si on te demande une autre langue."))))
+            .put("contents", contents)
+            .toString()
+        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
+        var lastError = ""
+        for (model in models) {
+            var conn: java.net.HttpURLConnection? = null
+            try {
+                val url = java.net.URL(
+                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+                conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 60000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("x-goog-api-key", key)
+                }
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                if (code in 200..299) {
                     val parts = org.json.JSONObject(raw)
                         .optJSONArray("candidates")?.optJSONObject(0)
                         ?.optJSONObject("content")?.optJSONArray("parts")
@@ -2038,23 +2040,34 @@ class MainActivity : AppCompatActivity() {
                             sb.append(parts.optJSONObject(i)?.optString("text") ?: "")
                         }
                     }
-                    sb.toString().trim().ifBlank { "Réponse vide de Gemini, réessaie." }
+                    return sb.toString().trim().ifBlank { "Réponse vide de Gemini, réessaie." }
                 }
-                code == 400 || code == 401 || code == 403 ->
-                    "Clé API refusée (erreur $code). Vérifie la clé dans Paramètres, ligne « Clé API Gemini (IA) »."
-                code == 429 ->
-                    "Quota Gemini atteint pour le moment (erreur 429). Réessaie dans quelques minutes."
-                else -> "Erreur Gemini $code. Réessaie dans un instant."
+                val apiMessage = try {
+                    org.json.JSONObject(raw).optJSONObject("error")?.optString("message") ?: ""
+                } catch (_: Exception) { "" }
+                lastError = "Erreur Gemini $code" +
+                    if (apiMessage.isNotBlank()) " : $apiMessage" else ""
+                when (code) {
+                    404 -> continue
+                    400, 401, 403 -> return "Clé API refusée (erreur $code). " +
+                        "Vérifie la clé dans Paramètres, ligne « Clé API Gemini (IA) »." +
+                        if (apiMessage.isNotBlank()) "\n\nDétail : $apiMessage" else ""
+                    429 -> return "Quota Gemini atteint pour le moment (erreur 429). " +
+                        "Réessaie dans quelques minutes." +
+                        if (apiMessage.isNotBlank()) "\n\nDétail : $apiMessage" else ""
+                    else -> return lastError
+                }
+            } catch (e: java.net.UnknownHostException) {
+                return "Pas de réseau : vérifie ta connexion puis réessaie."
+            } catch (e: java.net.SocketTimeoutException) {
+                return "Gemini met trop de temps à répondre, réessaie."
+            } catch (e: Exception) {
+                return "Impossible de joindre Gemini : ${e.message ?: "erreur inconnue"}"
+            } finally {
+                conn?.disconnect()
             }
-        } catch (e: java.net.UnknownHostException) {
-            "Pas de réseau : vérifie ta connexion puis réessaie."
-        } catch (e: java.net.SocketTimeoutException) {
-            "Gemini met trop de temps à répondre, réessaie."
-        } catch (e: Exception) {
-            "Impossible de joindre Gemini : ${e.message ?: "erreur inconnue"}"
-        } finally {
-            conn?.disconnect()
         }
+        return "Aucun modèle Gemini disponible pour cette clé.\n\n$lastError"
     }
 
     /** Panneau de réglages rapides façon MeeGo : liste noire, lignes + chevron. */
