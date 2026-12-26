@@ -2040,8 +2040,9 @@ class MainActivity : AppCompatActivity() {
                 if ("thinking" in lower) score -= 5
                 scored.add(score to name)
             }
-            return if (best != null) best to ""
-            else null to "Aucun modèle Gemini compatible generateContent pour cette clé."
+            val sorted = scored.sortedByDescending { it.first }.map { it.second }
+            return if (sorted.isNotEmpty()) sorted to ""
+            else emptyList<String>() to "Aucun modèle Gemini compatible generateContent pour cette clé."
         } catch (e: java.net.UnknownHostException) {
             return emptyList<String>() to "Pas de réseau : vérifie ta connexion puis réessaie."
         } catch (e: java.net.SocketTimeoutException) {
