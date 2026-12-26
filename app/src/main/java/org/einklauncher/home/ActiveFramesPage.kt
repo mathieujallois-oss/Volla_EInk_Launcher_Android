@@ -355,7 +355,7 @@ object ActiveFramesPage {
             scaleType = ImageView.ScaleType.FIT_CENTER
             val dr = BubblesView.cloneDrawableSafely(app.icon, ctx)
             setImageDrawable(dr)
-            if (palette.isEInkMax) colorFilter = grayscaleFilter
+            // Gris cuit dans le bitmap (IconMasks), aucun filtre de vue.
         }
         iconBox.addView(iv)
         content.addView(iconBox)

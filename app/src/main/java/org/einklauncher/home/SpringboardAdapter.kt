@@ -1,7 +1,6 @@
 package org.einklauncher.home
 
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -17,7 +16,6 @@ class SpringboardAdapter(
 
     private var items: List<SpringboardAction> = emptyList()
     private var showIcons: Boolean = true
-    private val grayscaleFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val root: View = v.findViewById(R.id.actionRowRoot)
@@ -47,7 +45,7 @@ class SpringboardAdapter(
         val d = holder.itemView.resources.displayMetrics.density
 
         if (palette.flatUi) {
-            holder.root.background = null
+            holder.root.background = if (palette.isEInkMax) ColorDrawable(palette.bg) else null
         } else {
             holder.root.background = GradientDrawable().apply {
                 cornerRadius = 10f * d
@@ -60,7 +58,8 @@ class SpringboardAdapter(
             holder.icon.visibility = View.VISIBLE
             holder.glyph.visibility = View.GONE
             holder.icon.setImageDrawable(item.icon)
-            holder.icon.colorFilter = if (palette.isEInkMax) grayscaleFilter else null
+            // Gris cuit dans le bitmap (IconMasks), aucun filtre de vue.
+            holder.icon.colorFilter = null
         } else if (!item.glyph.isNullOrBlank()) {
             holder.icon.visibility = View.GONE
             holder.glyph.visibility = View.VISIBLE

@@ -1,7 +1,6 @@
 package org.einklauncher.home
 
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.LayoutInflater
@@ -29,8 +28,6 @@ class AppListAdapter(
     private var pinnedSecondKeys: Set<String> = emptySet()
     private var showIcons: Boolean = true
     private var gridMode: Boolean = false
-
-    private val grayscaleFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
 
     class HeaderVH(v: View) : RecyclerView.ViewHolder(v) {
         val letter: TextView = v.findViewById(R.id.tvWpLetter)
@@ -131,7 +128,9 @@ class AppListAdapter(
     private fun bindRowHolder(h: AppRowVH, app: AppItem, badgeText: String) {
         val d = h.itemView.resources.displayMetrics.density
         if (palette.flatUi) {
-            h.root.background = null
+            // Mode E-Ink : fond opaque couleur du fond, la cellule repeint
+            // entièrement sa case pendant le scroll, pas de fantôme.
+            h.root.background = if (palette.isEInkMax) ColorDrawable(palette.bg) else null
         } else {
             h.root.background = GradientDrawable().apply {
                 cornerRadius = 10f * d
@@ -143,7 +142,8 @@ class AppListAdapter(
         if (showIcons && app.icon != null) {
             h.icon.visibility = View.VISIBLE
             h.icon.setImageDrawable(app.icon)
-            h.icon.colorFilter = if (palette.isEInkMax) grayscaleFilter else null
+            // Gris cuit dans le bitmap (IconMasks), aucun filtre de vue.
+            h.icon.colorFilter = null
         } else {
             h.icon.visibility = View.GONE
         }
@@ -176,7 +176,7 @@ class AppListAdapter(
     private fun bindGridHolder(h: AppGridVH, app: AppItem, badgeText: String) {
         val d = h.itemView.resources.displayMetrics.density
         if (palette.flatUi) {
-            h.root.background = null
+            h.root.background = if (palette.isEInkMax) ColorDrawable(palette.bg) else null
         } else {
             h.root.background = GradientDrawable().apply {
                 cornerRadius = 12f * d
@@ -188,7 +188,8 @@ class AppListAdapter(
         if (showIcons && app.icon != null) {
             h.icon.visibility = View.VISIBLE
             h.icon.setImageDrawable(app.icon)
-            h.icon.colorFilter = if (palette.isEInkMax) grayscaleFilter else null
+            // Gris cuit dans le bitmap (IconMasks), aucun filtre de vue.
+            h.icon.colorFilter = null
             // Application pro : contour coloré, plus de badge PRO coupé.
             h.icon.background = if (app.isWorkProfile) GradientDrawable().apply {
                 cornerRadius = 14f * d

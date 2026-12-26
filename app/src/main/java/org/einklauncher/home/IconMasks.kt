@@ -29,12 +29,19 @@ object IconMasks {
 
     fun apply(ctx: Context, icon: Drawable?): Drawable? {
         val mode = PrefsManager.getIconMaskMode(ctx)
-        if (icon == null || mode == MODE_NONE) return icon
-        val key = System.identityHashCode(icon) * 31 + mode
+        // Mode E-Ink : le gris est cuit dans le bitmap de l'icône, jamais
+        // en filtre de vue. Un ColorMatrixColorFilter sur chaque ImageView
+        // de la grille force un calque hors écran par icône ; sur le GPU de
+        // Mathieu, ces calques tuilent le rendu pendant le scroll doigt en
+        // contact et laissent des rangées fantômes superposées, alors que
+        // le mode standard, sans filtre, défile proprement.
+        val einkMode = PrefsManager.getEInkMode(ctx)
+        if (icon == null || (mode == MODE_NONE && einkMode == PrefsManager.EINK_OFF)) return icon
+        val key = (System.identityHashCode(icon) * 31 + mode) * 31 + einkMode
         cache[key]?.let { return it }
         if (cache.size > 300) cache.clear()
         val masked = try {
-            render(ctx, icon, mode)
+            render(ctx, icon, mode, einkMode)
         } catch (_: Exception) {
             null
         } ?: return icon
@@ -42,10 +49,25 @@ object IconMasks {
         return masked
     }
 
-    private fun render(ctx: Context, icon: Drawable, mode: Int): BitmapDrawable {
+    private fun render(ctx: Context, icon: Drawable, mode: Int, einkMode: Int): BitmapDrawable {
+        val eink = einkMode != PrefsManager.EINK_OFF
         val size = 192
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
+        if (mode == MODE_NONE) {
+            // Aucun masque, mais mode E-Ink : icône telle quelle, en gris
+            // cuit dans le bitmap.
+            val clone = icon.constantState?.newDrawable()?.mutate() ?: icon
+            clone.setBounds(0, 0, size, size)
+            val gray = Paint().apply {
+                colorFilter = android.graphics.ColorMatrixColorFilter(
+                    android.graphics.ColorMatrix().apply { setSaturation(0f) })
+            }
+            val saved = canvas.saveLayer(RectF(0f, 0f, size.toFloat(), size.toFloat()), gray)
+            clone.draw(canvas)
+            canvas.restoreToCount(saved)
+            return BitmapDrawable(ctx.resources, bmp)
+        }
         val rect = RectF(0f, 0f, size.toFloat(), size.toFloat())
         val path = when (mode) {
             MODE_MEEGO -> squirclePath(rect)
@@ -81,7 +103,7 @@ object IconMasks {
         // Couleurs plus flashy, comme les icônes MeeGo qui sautaient à l'œil.
         val sat = android.graphics.ColorMatrix().apply {
             // Nothing : glyphe monochrome blanc sur cercle noir.
-            if (mode == MODE_NOTHING || mode == MODE_MATRIX) setSaturation(0f) else setSaturation(1.45f)
+            if (eink || mode == MODE_NOTHING || mode == MODE_MATRIX) setSaturation(0f) else setSaturation(1.45f)
         }
         val layer = Paint().apply {
             colorFilter = android.graphics.ColorMatrixColorFilter(sat)
@@ -117,7 +139,9 @@ object IconMasks {
             style = Paint.Style.STROKE
             // Nothing : contour rouge épais, signature du thème.
             strokeWidth = if (mode == MODE_NOTHING || mode == MODE_MATRIX) size * 0.045f else size * 0.012f
-            color = if (mode == MODE_NOTHING) Color.parseColor("#D71921")
+            color = if (eink) {
+                if (einkMode == PrefsManager.EINK_BLACK) Color.WHITE else Color.BLACK
+            } else if (mode == MODE_NOTHING) Color.parseColor("#D71921")
                 else if (mode == MODE_MATRIX) Color.parseColor("#00FF41")
                 else Color.argb(if (mode == MODE_MEEGO) 70 else 46, 0, 0, 0)
         }

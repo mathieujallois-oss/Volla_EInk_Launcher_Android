@@ -1017,8 +1017,7 @@ class MainActivity : AppCompatActivity() {
         for (app in apps) cell().apply {
             if (style != 1) addView(android.widget.ImageView(context).apply {
                 setImageDrawable(app.icon?.constantState?.newDrawable()?.mutate() ?: app.icon)
-                if (palette.isEInkMax) colorFilter = android.graphics.ColorMatrixColorFilter(
-                    android.graphics.ColorMatrix().apply { setSaturation(0f) })
+                // Gris cuit dans le bitmap (IconMasks), aucun filtre de vue.
             }, android.widget.LinearLayout.LayoutParams(dp(32), dp(32)))
             if (style != 0) addView(label(app.label))
             setOnClickListener { AppRepository.launchApp(this@MainActivity, app) }
@@ -6068,6 +6067,9 @@ class MainActivity : AppCompatActivity() {
                 // cellules pendant le scroll laisse des rangées fantômes
                 // superposées sur ce GPU, doigt en contact (vidéo Mathieu).
                 if (palette.isEInkMax) {
+                    // Redessin complet de la grille à chaque pas de scroll :
+                    // pas d'invalidation partielle qui laisse des fantômes.
+                    rv.invalidate()
                     for (i in 0 until rv.childCount) {
                         val child = rv.getChildAt(i)
                         if (child.scaleX != 1f || child.scaleY != 1f ||
@@ -10393,10 +10395,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyDockGrayscale() {
         if (!::bottomDockBar.isInitialized) return
-        val gray = if (palette.isEInkMax) android.graphics.ColorMatrixColorFilter(
-            android.graphics.ColorMatrix().apply { setSaturation(0f) }) else null
+        // Le gris des icônes est cuit dans leurs bitmaps (IconMasks) :
+        // aucun filtre de vue sur le dock, ils tuilaient son rendu.
         fun walk(v: View) {
-            if (v is android.widget.ImageView) v.colorFilter = gray
+            if (v is android.widget.ImageView) v.colorFilter = null
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
         walk(bottomDockBar)
