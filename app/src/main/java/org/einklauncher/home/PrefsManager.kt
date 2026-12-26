@@ -277,6 +277,44 @@ object PrefsManager {
     fun setGeminiApiKey(ctx: Context, key: String) =
         prefs(ctx).edit().putString("gemini_api_key", key.trim()).apply()
 
+    // Réponses IA épinglées, conservées sur le téléphone (question, réponse, date).
+    fun getGeminiPinned(ctx: Context): List<Triple<String, String, Long>> {
+        return try {
+            val arr = JSONArray(prefs(ctx).getString("gemini_pinned", "[]") ?: "[]")
+            val out = mutableListOf<Triple<String, String, Long>>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val a = o.optString("a")
+                if (a.isBlank()) continue
+                out.add(Triple(o.optString("q"), a, o.optLong("d")))
+            }
+            out
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun saveGeminiPinned(ctx: Context, items: List<Triple<String, String, Long>>) {
+        val arr = JSONArray()
+        for ((q, a, d) in items) {
+            arr.put(JSONObject().put("q", q).put("a", a).put("d", d))
+        }
+        prefs(ctx).edit().putString("gemini_pinned", arr.toString()).apply()
+    }
+
+    fun addGeminiPinned(ctx: Context, question: String, answer: String) {
+        val current = getGeminiPinned(ctx)
+        if (current.any { it.first == question && it.second == answer }) return
+        saveGeminiPinned(ctx,
+            listOf(Triple(question, answer, System.currentTimeMillis())) + current)
+    }
+
+    fun removeGeminiPinned(ctx: Context, index: Int) {
+        val current = getGeminiPinned(ctx).toMutableList()
+        if (index in current.indices) {
+            current.removeAt(index)
+            saveGeminiPinned(ctx, current)
+        }
+    }
+
     fun getTtsEngine(ctx: Context): String = prefs(ctx).getString("tts_engine", "") ?: ""
     fun setTtsEngine(ctx: Context, pkg: String) = prefs(ctx).edit().putString("tts_engine", pkg).apply()
 

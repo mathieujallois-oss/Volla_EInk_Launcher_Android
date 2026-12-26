@@ -1889,46 +1889,85 @@ class MainActivity : AppCompatActivity() {
             .showSafely()
     }
 
-    /** Petite fenêtre IA : saisie, réponse directe, historique en session. */
+    /** Fenêtre IA : saisie, réponse directe, historique en session, réponses épinglées persistantes. */
     private fun showGeminiWindow() {
         val d = resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
+        var showingPinned = false
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(20), px(4), px(20), px(8))
         }
-        val transcript = TextView(this).apply {
-            setTextColor(palette.textPrimary)
-            typeface = palette.typeface
+        fun pillButton(label: String, filled: Boolean): TextView = TextView(this).apply {
+            text = label
+            gravity = android.view.Gravity.CENTER
+            setTextColor(if (filled) palette.accentText else palette.accent)
+            typeface = palette.typefaceBold
             textSize = TypeScale.BODY * palette.fontScale
-            setTextIsSelectable(true)
+            setPadding(px(14), px(8), px(14), px(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = px(14).toFloat()
+                if (filled) setColor(palette.accent)
+                else {
+                    setColor(palette.surface)
+                    setStroke(px(1), palette.border)
+                }
+            }
         }
+        fun smallButton(label: String): TextView = TextView(this).apply {
+            text = label
+            gravity = android.view.Gravity.CENTER
+            setTextColor(palette.accent)
+            typeface = palette.typefaceBold
+            textSize = TypeScale.META * palette.fontScale
+            setPadding(px(12), px(6), px(12), px(6))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = px(12).toFloat()
+                setColor(palette.surface)
+                setStroke(px(1), palette.border)
+            }
+        }
+        fun bodyText(value: String, bold: Boolean = false, secondary: Boolean = false): TextView =
+            TextView(this).apply {
+                text = value
+                setTextColor(if (secondary) palette.textSecondary else palette.textPrimary)
+                typeface = if (bold) palette.typefaceBold else palette.typeface
+                textSize = TypeScale.BODY * palette.fontScale
+                setTextIsSelectable(true)
+            }
+        fun copyToClipboard(value: String) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+                as? android.content.ClipboardManager
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("IA", value))
+            Toast.makeText(this, "Copié", Toast.LENGTH_SHORT).show()
+        }
+        fun isErrorAnswer(value: String): Boolean =
+            value.startsWith("Erreur Gemini") || value.startsWith("Tous les modèles") ||
+                value.startsWith("Impossible de joindre") || value.startsWith("Pas de réseau") ||
+                value.startsWith("Aucun modèle") || value.startsWith("Réponse vide") ||
+                value.startsWith("Gemini met trop") || value.startsWith("Aucune clé")
+
+        val tabDiscussion = pillButton("Discussion", true)
+        val tabPinned = pillButton("Épinglés", false)
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        tabRow.addView(tabDiscussion, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = px(8) })
+        tabRow.addView(tabPinned, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        col.addView(tabRow)
+
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply {
-            addView(transcript)
+            addView(content)
             isVerticalScrollBarEnabled = false
         }
-        fun renderTranscript(pending: String? = null) {
-            val sb = StringBuilder()
-            if (geminiHistory.isEmpty() && pending == null) {
-                sb.append(if (PrefsManager.getGeminiApiKey(this).isBlank())
-                    "Aucune clé API configurée.\n\nVa dans Paramètres, ligne « Clé API Gemini (IA) », et colle ta clé gratuite de aistudio.google.com/apikey. Ensuite reviens ici et pose ta question."
-                    else "Pose ta question ci-dessous, la réponse s'affichera ici.")
-            }
-            for ((role, text) in geminiHistory) {
-                if (sb.isNotEmpty()) sb.append("\n\n")
-                sb.append(if (role == "user") "Toi : " else "IA : ").append(text)
-            }
-            if (pending != null) {
-                if (sb.isNotEmpty()) sb.append("\n\n")
-                sb.append(pending)
-            }
-            transcript.text = sb.toString()
-            scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
-        }
         col.addView(scroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, px(360)))
-        col.addView(View(this).apply { setBackgroundColor(palette.border) },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)).apply {
+            LinearLayout.LayoutParams.MATCH_PARENT, px(420)).apply { topMargin = px(10) })
+        val divider = View(this).apply { setBackgroundColor(palette.border) }
+        col.addView(divider, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, px(1)).apply {
                 topMargin = px(8); bottomMargin = px(8)
             })
         val input = EditText(this).apply {
@@ -1939,18 +1978,7 @@ class MainActivity : AppCompatActivity() {
             textSize = TypeScale.BODY * palette.fontScale
             maxLines = 3
         }
-        val send = TextView(this).apply {
-            text = "Envoyer"
-            gravity = android.view.Gravity.CENTER
-            setTextColor(palette.accentText)
-            typeface = palette.typefaceBold
-            textSize = TypeScale.BODY * palette.fontScale
-            setPadding(px(18), px(12), px(18), px(12))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = px(14).toFloat()
-                setColor(palette.accent)
-            }
-        }
+        val send = pillButton("Envoyer", true)
         val inputRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -1959,7 +1987,153 @@ class MainActivity : AppCompatActivity() {
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = px(10) })
         inputRow.addView(send)
         col.addView(inputRow)
-        renderTranscript()
+
+        fun refreshTabs() {
+            val count = PrefsManager.getGeminiPinned(this).size
+            tabPinned.text = if (count > 0) "Épinglés ($count)" else "Épinglés"
+            fun style(tab: TextView, active: Boolean) {
+                tab.setTextColor(if (active) palette.accentText else palette.accent)
+                tab.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = px(14).toFloat()
+                    if (active) setColor(palette.accent)
+                    else {
+                        setColor(palette.surface)
+                        setStroke(px(1), palette.border)
+                    }
+                }
+            }
+            style(tabDiscussion, !showingPinned)
+            style(tabPinned, showingPinned)
+            inputRow.visibility = if (showingPinned) View.GONE else View.VISIBLE
+            divider.visibility = if (showingPinned) View.GONE else View.VISIBLE
+        }
+
+        fun renderDiscussion(pending: String? = null) {
+            content.removeAllViews()
+            if (geminiHistory.isEmpty() && pending == null) {
+                content.addView(bodyText(
+                    if (PrefsManager.getGeminiApiKey(this).isBlank())
+                        "Aucune clé API configurée.\n\nVa dans Paramètres, ligne « Clé API Gemini (IA) », et colle ta clé gratuite de aistudio.google.com/apikey. Ensuite reviens ici et pose ta question."
+                    else "Pose ta question ci-dessous, la réponse s'affichera ici. Épingle celles que tu veux garder, tu les retrouveras dans « Épinglés »."))
+            }
+            val pinned = PrefsManager.getGeminiPinned(this)
+            for (i in geminiHistory.indices) {
+                val (role, text) = geminiHistory[i]
+                val block = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, px(6), 0, px(6))
+                }
+                block.addView(bodyText(
+                    (if (role == "user") "Toi : " else "IA : ") + text,
+                    bold = role == "user"))
+                if (role == "model" && !isErrorAnswer(text)) {
+                    val question = if (i > 0 && geminiHistory[i - 1].first == "user")
+                        geminiHistory[i - 1].second else ""
+                    val already = pinned.any { it.first == question && it.second == text }
+                    val actions = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                    }
+                    val pinBtn = smallButton(if (already) "Épinglé ✓" else "Épingler")
+                    pinBtn.isEnabled = !already
+                    pinBtn.setOnClickListener {
+                        PrefsManager.addGeminiPinned(this, question, text)
+                        Toast.makeText(this, "Réponse épinglée", Toast.LENGTH_SHORT).show()
+                        refreshTabs()
+                        renderDiscussion()
+                    }
+                    val copyBtn = smallButton("Copier")
+                    copyBtn.setOnClickListener { copyToClipboard(text) }
+                    actions.addView(pinBtn, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                            topMargin = px(6); rightMargin = px(8)
+                        })
+                    actions.addView(copyBtn, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) })
+                    block.addView(actions)
+                }
+                content.addView(block)
+                if (i < geminiHistory.lastIndex) {
+                    content.addView(View(this).apply { setBackgroundColor(palette.border) },
+                        LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+                }
+            }
+            if (pending != null) {
+                content.addView(bodyText(pending).apply { setPadding(0, px(6), 0, px(6)) })
+            }
+            scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        }
+
+        fun renderPinned() {
+            content.removeAllViews()
+            val pinned = PrefsManager.getGeminiPinned(this)
+            if (pinned.isEmpty()) {
+                content.addView(bodyText(
+                    "Aucune réponse épinglée pour le moment.\n\nDans Discussion, touche « Épingler » sous une réponse pour la garder ici, même après avoir fermé le lanceur."))
+                return
+            }
+            val dateFmt = java.text.SimpleDateFormat(
+                "dd/MM/yyyy HH:mm", java.util.Locale.FRENCH)
+            for (index in pinned.indices) {
+                val (question, answer, date) = pinned[index]
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(px(14), px(12), px(14), px(12))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = px(14).toFloat()
+                        setColor(palette.surface)
+                        setStroke(px(1), palette.border)
+                    }
+                }
+                if (question.isNotBlank()) card.addView(bodyText(question, bold = true))
+                card.addView(bodyText(dateFmt.format(java.util.Date(date)),
+                    secondary = true).apply {
+                    textSize = TypeScale.META * palette.fontScale
+                    setPadding(0, px(2), 0, px(6))
+                })
+                card.addView(bodyText(answer))
+                val actions = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                val copyBtn = smallButton("Copier")
+                copyBtn.setOnClickListener { copyToClipboard(answer) }
+                val removeBtn = smallButton("Retirer l'épingle")
+                removeBtn.setOnClickListener {
+                    PrefsManager.removeGeminiPinned(this, index)
+                    Toast.makeText(this, "Épingle retirée", Toast.LENGTH_SHORT).show()
+                    refreshTabs()
+                    renderPinned()
+                }
+                actions.addView(copyBtn, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = px(8); rightMargin = px(8)
+                    })
+                actions.addView(removeBtn, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
+                card.addView(actions)
+                content.addView(card, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = px(10) })
+            }
+            scroll.post { scroll.scrollTo(0, 0) }
+        }
+
+        tabDiscussion.setOnClickListener {
+            showingPinned = false
+            refreshTabs()
+            renderDiscussion()
+        }
+        tabPinned.setOnClickListener {
+            showingPinned = true
+            refreshTabs()
+            renderPinned()
+        }
+        refreshTabs()
+        renderDiscussion()
         val dlg = AlertDialog.Builder(this)
             .setTitle("IA")
             .setView(col)
@@ -1975,18 +2149,18 @@ class MainActivity : AppCompatActivity() {
             val question = input.text.toString().trim()
             if (question.isEmpty()) return@setOnClickListener
             if (PrefsManager.getGeminiApiKey(this).isBlank()) {
-                renderTranscript("Aucune clé API configurée : Paramètres, ligne « Clé API Gemini (IA) », colle ta clé puis reviens ici.")
+                renderDiscussion("Aucune clé API configurée : Paramètres, ligne « Clé API Gemini (IA) », colle ta clé puis reviens ici.")
                 return@setOnClickListener
             }
             input.setText("")
             geminiHistory.add("user" to question)
-            renderTranscript("IA : …")
+            renderDiscussion("IA : …")
             send.isEnabled = false
             Thread {
                 val answer = askGemini(question)
                 mainHandler.post {
                     geminiHistory.add("model" to answer)
-                    if (dlg.isShowing) renderTranscript()
+                    if (dlg.isShowing && !showingPinned) renderDiscussion()
                     send.isEnabled = true
                 }
             }.start()
