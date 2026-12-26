@@ -3238,9 +3238,24 @@ class MainActivity : AppCompatActivity() {
         if (::btnAfModeToggle.isInitialized) {
             (btnAfModeToggle.parent as? android.widget.LinearLayout)?.let { row ->
                 row.setBaselineAligned(false)
-                row.minimumHeight = (headerHeight * (1f - chromeProgress)).toInt()
+                // Hauteur reelle de la rangee (pas seulement minimumHeight) :
+                // les enfants de 30dp et les paddings gardaient une bande
+                // sombre au niveau de la camera quand l'heure s'effacait.
+                // A progression 1, hauteur 0 : les cartes touchent le bord.
+                if (immersive && headerHeight > 0) {
+                    val lp = row.layoutParams
+                    lp.height = (headerHeight * (1f - chromeProgress)).toInt()
+                    row.layoutParams = lp
+                    row.alpha = 1f - chromeProgress
+                    row.setPadding(row.paddingLeft, 0, row.paddingRight, 0)
+                } else {
+                    val lp = row.layoutParams
+                    lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    row.layoutParams = lp
+                    row.alpha = 1f
+                }
+                row.minimumHeight = 0
                 row.gravity = android.view.Gravity.CENTER_VERTICAL
-                row.setPadding(row.paddingLeft, if (immersive) dp(6) else 0, row.paddingRight, row.paddingBottom)
             }
         }
         if (::tvActiveFramesPageTitle.isInitialized) {
@@ -5303,8 +5318,22 @@ class MainActivity : AppCompatActivity() {
             }
             page.invalidate()
         }
-        if (::btnAfModeToggle.isInitialized) {
-            (btnAfModeToggle.parent as? android.view.View)?.minimumHeight = topSpace
+        if (::btnAfModeToggle.isInitialized && chromeHeaderHeightPx > 0) {
+            (btnAfModeToggle.parent as? android.view.View)?.let { row ->
+                val lp = row.layoutParams
+                if (lp.height != topSpace) {
+                    lp.height = topSpace
+                    row.layoutParams = lp
+                }
+                row.minimumHeight = 0
+                row.alpha = 1f - chromeProgress
+                row.setPadding(row.paddingLeft, 0, row.paddingRight, 0)
+            }
+            // Aucun espace reserve en haut du multitache, encoche comprise.
+            if (::pageActiveFrames.isInitialized && pageActiveFrames.paddingTop != 0) {
+                pageActiveFrames.setPadding(pageActiveFrames.paddingLeft, 0,
+                    pageActiveFrames.paddingRight, pageActiveFrames.paddingBottom)
+            }
         }
         // Accueil : le padding haut du contenu defilant suit aussi, pour
         // que les blocs remontent jusqu'en haut quand l'heure s'efface.
