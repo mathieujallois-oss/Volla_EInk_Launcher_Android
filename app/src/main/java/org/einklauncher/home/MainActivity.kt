@@ -6064,13 +6064,29 @@ class MainActivity : AppCompatActivity() {
                 onChromeScroll(dy, !rv.canScrollVertically(-1))
                 val h = rv.height.toFloat()
                 if (h <= 0f) return
+                // Mode E-Ink : aucun effet de défilement. Transformer les
+                // cellules pendant le scroll laisse des rangées fantômes
+                // superposées sur ce GPU, doigt en contact (vidéo Mathieu).
+                if (palette.isEInkMax) {
+                    for (i in 0 until rv.childCount) {
+                        val child = rv.getChildAt(i)
+                        if (child.scaleX != 1f || child.scaleY != 1f ||
+                            child.alpha != 1f || child.rotationX != 0f) {
+                            child.scaleX = 1f; child.scaleY = 1f
+                            child.alpha = 1f; child.rotationX = 0f
+                        }
+                    }
+                    return
+                }
                 for (i in 0 until rv.childCount) {
                     val child = rv.getChildAt(i)
                     val center = (child.top + child.height / 2f) / h
                     val edge = minOf(center, 1f - center).coerceIn(0f, 0.5f) / 0.5f
                     when (PrefsManager.getScrollEffect(this@MainActivity)) {
-                        1 -> { // Vague : grossit au centre, jamais terne
-                            val scale = 0.96f + 0.10f * edge
+                        1 -> { // Vague : pleine taille au centre, jamais terne.
+                            // Plafond 1.0 : dépasser la case laisse des
+                            // traces fantômes hors de la zone repeinte.
+                            val scale = 0.94f + 0.06f * edge
                             child.scaleX = scale; child.scaleY = scale
                             child.alpha = 1f; child.rotationX = 0f
                         }
@@ -6093,6 +6109,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
         rvApps.isVerticalScrollBarEnabled = false
+        rvApps.itemAnimator = null
         // Dernière rangée entièrement visible au-dessus du dock (56dp) :
         // padding bas = hauteur du dock + marge, défilement jusqu'au bout.
         rvApps.clipToPadding = false
@@ -10387,6 +10404,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyBackgroundLayers() {
         rootContainer.setBackgroundColor(palette.bg)
+        // Fond opaque de la grille : les cellules transparentes qui
+        // défilent repeignent sur du plein, pas de fantômes.
+        if (::rvApps.isInitialized) rvApps.setBackgroundColor(palette.bg)
         window.statusBarColor = palette.bg
         window.navigationBarColor = palette.bg
 

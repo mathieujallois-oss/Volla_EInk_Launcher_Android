@@ -165,6 +165,13 @@ object ActiveFramesPage {
                     rowView.scaleX = 1f; rowView.scaleY = 1f
                     rowView.alpha = 1f; rowView.rotationX = 0f
                 }
+            } else if (h > 0f && palette.isEInkMax) {
+                // Mode E-Ink : aucun effet, cartes fixes, pas de fantômes.
+                for (i in 0 until grid.childCount) {
+                    val rowView = grid.getChildAt(i)
+                    rowView.scaleX = 1f; rowView.scaleY = 1f
+                    rowView.alpha = 1f; rowView.rotationX = 0f
+                }
             } else if (h > 0f) {
                 for (i in 0 until grid.childCount) {
                     val rowView = grid.getChildAt(i)
@@ -172,7 +179,7 @@ object ActiveFramesPage {
                     val edge = minOf(center, 1f - center).coerceIn(0f, 0.5f) / 0.5f
                     when (PrefsManager.getScrollEffect(ctx)) {
                         1 -> {
-                            val scale = 0.97f + 0.07f * edge
+                            val scale = 0.94f + 0.06f * edge
                             rowView.scaleX = scale; rowView.scaleY = scale
                             rowView.alpha = 1f; rowView.rotationX = 0f
                         }

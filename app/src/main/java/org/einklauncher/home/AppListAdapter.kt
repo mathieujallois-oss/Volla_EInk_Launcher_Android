@@ -87,6 +87,14 @@ class AppListAdapter(
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        // Cellule recyclée : effacer l'effet de défilement de l'ancienne
+        // position, sinon échelle/alpha/inclinaison fantômes au scroll.
+        holder.itemView.scaleX = 1f
+        holder.itemView.scaleY = 1f
+        holder.itemView.alpha = 1f
+        holder.itemView.rotationX = 0f
+        holder.itemView.translationX = 0f
+        holder.itemView.translationY = 0f
         when (val row = rows[position]) {
             is AppListRow.LetterHeader -> {
                 val h = holder as HeaderVH
@@ -214,5 +222,15 @@ class AppListAdapter(
             onLongClick(app)
             true
         }
+    }
+
+    override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        holder.itemView.scaleX = 1f
+        holder.itemView.scaleY = 1f
+        holder.itemView.alpha = 1f
+        holder.itemView.rotationX = 0f
+        holder.itemView.translationX = 0f
+        holder.itemView.translationY = 0f
+        super.onViewRecycled(holder)
     }
 }
