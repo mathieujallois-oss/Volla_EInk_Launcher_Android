@@ -582,6 +582,7 @@ class MainActivity : AppCompatActivity() {
     private var chromeTopOverlay: LinearLayout? = null
     private var chromeAnimator: android.animation.ValueAnimator? = null
     private var chromeProgress = 0f
+    private var chromeHeaderHeightPx = 0
     private lateinit var pageActiveFrames: LinearLayout
     private lateinit var tvActiveFramesPageTitle: TextView
     private lateinit var btnAfModeToggle: TextView
@@ -3197,6 +3198,7 @@ class MainActivity : AppCompatActivity() {
             }
             headerHeight = if (headerViews[2].height > 0) bottom + dp(8) else bandHeight + dp(36)
         }
+        chromeHeaderHeightPx = headerHeight
         headerPages = listOf(pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub, pageActiveFrames)
         // Hub et multitâche : leurs boutons montent à droite de l'heure, sans marge au-dessus
         HubOverlay.headerHeight = headerHeight
@@ -3204,7 +3206,11 @@ class MainActivity : AppCompatActivity() {
         for (page in headerPages) {
             val show = immersive && !(page === pageBooks && inReader)
             val own = page === pageHub || page === pageActiveFrames
-            page.setPadding(page.paddingLeft, if (show && !own) headerHeight else 0, page.paddingRight, page.paddingBottom)
+            // Espace du haut anime avec l'heure : quand elle s'efface, le
+            // contenu remonte jusqu'en haut, sans bande sombre vide.
+            page.setPadding(page.paddingLeft,
+                if (show && !own) (headerHeight * (1f - chromeProgress)).toInt() else 0,
+                page.paddingRight, page.paddingBottom)
             page.foreground = if (show) {
                 CameraBand(pageSpringboard, headerViews).also { band ->
                     band.chromeAlpha = 1f - chromeProgress
@@ -3232,7 +3238,7 @@ class MainActivity : AppCompatActivity() {
         if (::btnAfModeToggle.isInitialized) {
             (btnAfModeToggle.parent as? android.widget.LinearLayout)?.let { row ->
                 row.setBaselineAligned(false)
-                row.minimumHeight = headerHeight
+                row.minimumHeight = (headerHeight * (1f - chromeProgress)).toInt()
                 row.gravity = android.view.Gravity.CENTER_VERTICAL
                 row.setPadding(row.paddingLeft, if (immersive) dp(6) else 0, row.paddingRight, row.paddingBottom)
             }
@@ -5287,7 +5293,29 @@ class MainActivity : AppCompatActivity() {
             band.chromeAlpha = 1f - chromeProgress
             band.chromeOffsetY = -chromeProgress * shift
         }
-        for (page in headerPages) page.invalidate()
+        // L'espace reserve en haut suit la meme progression : a 1, plus
+        // aucune bande vide, le contenu occupe tout l'ecran jusqu'en haut.
+        val topSpace = (chromeHeaderHeightPx * (1f - chromeProgress)).toInt()
+        for (page in headerPages) {
+            if (page !== pageHub && page !== pageActiveFrames &&
+                !(page === pageBooks && activeTab == TAB_BOOKS && openBookMeta != null)) {
+                page.setPadding(page.paddingLeft, topSpace, page.paddingRight, page.paddingBottom)
+            }
+            page.invalidate()
+        }
+        if (::btnAfModeToggle.isInitialized) {
+            (btnAfModeToggle.parent as? android.view.View)?.minimumHeight = topSpace
+        }
+        // Accueil : le padding haut du contenu defilant suit aussi, pour
+        // que les blocs remontent jusqu'en haut quand l'heure s'efface.
+        if (overlay != null && overlay.height > 0) {
+            val content = findViewById<View>(R.id.pageSpringboardContent)
+            val homeTop = (overlay.height * (1f - chromeProgress)).toInt()
+            if (content.paddingTop != homeTop) {
+                content.setPadding(content.paddingLeft, homeTop,
+                    content.paddingRight, content.paddingBottom)
+            }
+        }
     }
 
     private fun syncCameraBands() { applyChromeProgress() }
