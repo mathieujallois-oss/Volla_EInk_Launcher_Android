@@ -576,6 +576,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bottomDockBar: LinearLayout
     private var chromeHidden = false
     private val chromeShowRunnable = Runnable { setChromeHidden(false) }
+    // Haut de l'accueil en surimpression (heure/date) + progression
+    // d'animation indépendante des vues : sur les Active Frames, l'accueil
+    // est GONE et son animateur ne tourne pas, d'où l'effet absent.
+    private var chromeTopOverlay: LinearLayout? = null
+    private var chromeAnimator: android.animation.ValueAnimator? = null
+    private var chromeProgress = 0f
     private lateinit var pageActiveFrames: LinearLayout
     private lateinit var tvActiveFramesPageTitle: TextView
     private lateinit var btnAfModeToggle: TextView
@@ -3179,7 +3185,10 @@ class MainActivity : AppCompatActivity() {
         val headerViews = listOf(R.id.tvClock, R.id.tvBatteryHome, R.id.tvDate, R.id.tvSaintOfDay)
             .map { findViewById<View>(it) }
         var headerHeight = 0
-        if (immersive) {
+        val overlayH = chromeTopOverlay?.height ?: 0
+        if (immersive && overlayH > 0) {
+            headerHeight = overlayH + dp(4)
+        } else if (immersive) {
             var current: View = headerViews[2]
             var bottom = current.height
             while (current !== pageSpringboard) {
@@ -3198,10 +3207,8 @@ class MainActivity : AppCompatActivity() {
             page.setPadding(page.paddingLeft, if (show && !own) headerHeight else 0, page.paddingRight, page.paddingBottom)
             page.foreground = if (show) {
                 CameraBand(pageSpringboard, headerViews).also { band ->
-                    if (::homeCutoutTopBar.isInitialized) {
-                        band.chromeAlpha = homeCutoutTopBar.alpha
-                        band.chromeOffsetY = homeCutoutTopBar.translationY
-                    }
+                    band.chromeAlpha = 1f - chromeProgress
+                    band.chromeOffsetY = -chromeProgress * ((chromeTopOverlay?.height ?: dp(96)) + dp(20)).toFloat()
                     bands.add(band)
                 }
             } else null
@@ -4292,6 +4299,8 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(chromeShowRunnable)
         setChromeHidden(false)
         pageSpringboard.visibility = if (tab == TAB_SPRINGBOARD) View.VISIBLE else View.GONE
+        chromeTopOverlay?.visibility =
+            if (tab == TAB_SPRINGBOARD && chromeProgress < 0.99f) View.VISIBLE else View.GONE
         pageApps.visibility = if (tab == TAB_APPS) View.VISIBLE else View.GONE
         pageCollections.visibility = if (tab == TAB_COLLECTIONS) View.VISIBLE else View.GONE
         pageBooks.visibility = if (tab == TAB_BOOKS) View.VISIBLE else View.GONE
@@ -5223,19 +5232,25 @@ class MainActivity : AppCompatActivity() {
         chromeHidden = hidden
         if (!::bottomDockBar.isInitialized || !::homeCutoutTopBar.isInitialized) return
         val dur = if (palette.isEInkMax) 0L else 380L
-        val topViews = listOf<View>(homeCutoutTopBar, findViewById(R.id.homeSubInfoBlock))
-        for (v in topViews) {
-            v.animate().cancel()
-            if (!hidden) v.visibility = View.VISIBLE
-            val shift = (if (v.height > 0) v.height else dp(56)) + dp(20)
-            v.animate().alpha(if (hidden) 0f else 1f)
-                .translationY(if (hidden) -shift.toFloat() else 0f)
-                .setUpdateListener { if (v === homeCutoutTopBar) syncCameraBands() }
-                .scaleX(if (hidden) 0.96f else 1f).scaleY(if (hidden) 0.96f else 1f)
-                .setDuration(dur)
-                .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
-                .withEndAction { if (hidden) v.visibility = View.INVISIBLE }
-                .start()
+        // Haut : fondu + glissement vers le haut, piloté par un
+        // ValueAnimator indépendant pour que les calques CameraBand des
+        // autres pages (Active Frames comprises) suivent même quand
+        // l'accueil est masqué.
+        chromeAnimator?.cancel()
+        val target = if (hidden) 1f else 0f
+        if (dur == 0L) {
+            chromeProgress = target
+            applyChromeProgress()
+        } else {
+            chromeAnimator = android.animation.ValueAnimator.ofFloat(chromeProgress, target).apply {
+                duration = dur
+                interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+                addUpdateListener {
+                    chromeProgress = it.animatedValue as Float
+                    applyChromeProgress()
+                }
+                start()
+            }
         }
         // Lecteur plein écran : le dock y est GONE, ne pas le ressusciter.
         if (bottomDockBar.visibility == View.GONE) return
@@ -5256,16 +5271,55 @@ class MainActivity : AppCompatActivity() {
             .start()
     }
 
-    private fun syncCameraBands() {
-        if (!::homeCutoutTopBar.isInitialized) return
+    private fun applyChromeProgress() {
+        val overlay = chromeTopOverlay
+        val h = if (overlay != null && overlay.height > 0) overlay.height else dp(96)
+        val shift = (h + dp(20)).toFloat()
+        if (overlay != null) {
+            overlay.alpha = 1f - chromeProgress
+            overlay.translationY = -chromeProgress * shift
+            val sc = 1f - 0.04f * chromeProgress
+            overlay.scaleX = sc; overlay.scaleY = sc
+            overlay.visibility = if (chromeProgress >= 0.99f) View.INVISIBLE
+                else if (activeTab == TAB_SPRINGBOARD) View.VISIBLE else View.GONE
+        }
         for (band in cameraBands) {
-            band.chromeAlpha = homeCutoutTopBar.alpha
-            band.chromeOffsetY = homeCutoutTopBar.translationY
+            band.chromeAlpha = 1f - chromeProgress
+            band.chromeOffsetY = -chromeProgress * shift
         }
         for (page in headerPages) page.invalidate()
     }
 
+    private fun syncCameraBands() { applyChromeProgress() }
+
     private fun setupChromeAutoHide() {
+        // Haut de l'accueil en surimpression au-dessus du contenu, comme
+        // le dock en bas : dans le ScrollView, l'heure défilait avec le
+        // contenu et l'effet d'apparition ne se voyait jamais.
+        if (chromeTopOverlay == null && ::homeCutoutTopBar.isInitialized) {
+            val subInfo = findViewById<View>(R.id.homeSubInfoBlock)
+            val overlay = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(4), 0, dp(4), 0)
+            }
+            (homeCutoutTopBar.parent as? android.view.ViewGroup)?.removeView(homeCutoutTopBar)
+            (subInfo.parent as? android.view.ViewGroup)?.removeView(subInfo)
+            overlay.addView(homeCutoutTopBar)
+            overlay.addView(subInfo)
+            val at = rootContainer.indexOfChild(mainForegroundColumn) + 1
+            rootContainer.addView(overlay, at, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP
+            ))
+            chromeTopOverlay = overlay
+            overlay.post {
+                val content = findViewById<View>(R.id.pageSpringboardContent)
+                content.setPadding(content.paddingLeft, overlay.height,
+                    content.paddingRight, content.paddingBottom)
+                applyChromeProgress()
+            }
+        }
         // Dock en surimpression au bas de l'écran, fond semi-transparent :
         // le contenu défile derrière, et quand le dock s'efface en fondu
         // glissant il ne reste aucun bandeau noir opaque.
