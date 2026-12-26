@@ -930,6 +930,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var headerPages: List<View> = emptyList()
+    private var cameraBands: List<CameraBand> = emptyList()
     private val headerTick = object : Runnable {
         override fun run() {
             headerPages.forEach { it.invalidate() }
@@ -3166,10 +3167,10 @@ class MainActivity : AppCompatActivity() {
         val uniformTop = if (immersive) dp(2) else 0
         mainForegroundColumn.setPadding(0, uniformTop, 0, if (immersive) lastImeBottomPx else 0)
 
-        pageSpringboard.setPadding(dp(4), 0, dp(4), dp(8))
+        pageSpringboard.setPadding(dp(4), 0, dp(4), dp(72))
         pageApps.setPadding(dp(4), 0, dp(4), dp(8))
         pageCollections.setPadding(dp(4), 0, dp(4), dp(8))
-        pageSettings.setPadding(dp(6), 0, dp(6), dp(34))
+        pageSettings.setPadding(dp(6), 0, dp(6), dp(72))
         pageContacts.setPadding(dp(4), 0, dp(4), dp(8))
         if (::bookLibraryContainer.isInitialized) {
             bookLibraryContainer.setPadding(dp(4), 0, dp(4), dp(8))
@@ -3190,11 +3191,33 @@ class MainActivity : AppCompatActivity() {
         headerPages = listOf(pageApps, pageCollections, pageBooks, pageSettings, pageContacts, pageHub, pageActiveFrames)
         // Hub et multitâche : leurs boutons montent à droite de l'heure, sans marge au-dessus
         HubOverlay.headerHeight = headerHeight
+        val bands = mutableListOf<CameraBand>()
         for (page in headerPages) {
             val show = immersive && !(page === pageBooks && inReader)
             val own = page === pageHub || page === pageActiveFrames
             page.setPadding(page.paddingLeft, if (show && !own) headerHeight else 0, page.paddingRight, page.paddingBottom)
-            page.foreground = if (show) CameraBand(pageSpringboard, headerViews) else null
+            page.foreground = if (show) {
+                CameraBand(pageSpringboard, headerViews).also { band ->
+                    if (::homeCutoutTopBar.isInitialized) {
+                        band.chromeAlpha = homeCutoutTopBar.alpha
+                        band.chromeOffsetY = homeCutoutTopBar.translationY
+                    }
+                    bands.add(band)
+                }
+            } else null
+        }
+        cameraBands = bands
+        if (::bottomDockBar.isInitialized && bottomDockBar.parent === rootContainer) {
+            val lp = bottomDockBar.layoutParams as? FrameLayout.LayoutParams
+            if (lp != null && lp.bottomMargin != lastImeBottomPx) {
+                lp.bottomMargin = lastImeBottomPx
+                bottomDockBar.layoutParams = lp
+            }
+            val dlp = bottomDivider.layoutParams as? FrameLayout.LayoutParams
+            if (dlp != null && dlp.bottomMargin != dp(56) + lastImeBottomPx) {
+                dlp.bottomMargin = dp(56) + lastImeBottomPx
+                bottomDivider.layoutParams = dlp
+            }
         }
         // Rangée du bouton Bulles/Cartes : centrée dans la bande d'en-tête,
         // à droite de l'heure. Le titre vit désormais sous cette rangée, donc
@@ -5186,11 +5209,11 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(chromeShowRunnable)
         when {
             atTop -> setChromeHidden(false)
-            dy > 6 -> {
+            dy > 2 -> {
                 setChromeHidden(true)
                 mainHandler.postDelayed(chromeShowRunnable, 1400L)
             }
-            dy < -6 -> setChromeHidden(false)
+            dy < -2 -> setChromeHidden(false)
             chromeHidden -> mainHandler.postDelayed(chromeShowRunnable, 1400L)
         }
     }
@@ -5207,12 +5230,15 @@ class MainActivity : AppCompatActivity() {
             val shift = (if (v.height > 0) v.height else dp(56)) + dp(20)
             v.animate().alpha(if (hidden) 0f else 1f)
                 .translationY(if (hidden) -shift.toFloat() else 0f)
+                .setUpdateListener { if (v === homeCutoutTopBar) syncCameraBands() }
                 .scaleX(if (hidden) 0.96f else 1f).scaleY(if (hidden) 0.96f else 1f)
                 .setDuration(dur)
                 .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
                 .withEndAction { if (hidden) v.visibility = View.INVISIBLE }
                 .start()
         }
+        // Lecteur plein écran : le dock y est GONE, ne pas le ressusciter.
+        if (bottomDockBar.visibility == View.GONE) return
         bottomDockBar.animate().cancel()
         if (!hidden) bottomDockBar.visibility = View.VISIBLE
         val dockShift = (if (bottomDockBar.height > 0) bottomDockBar.height else dp(64)) + dp(20)
@@ -5230,10 +5256,60 @@ class MainActivity : AppCompatActivity() {
             .start()
     }
 
+    private fun syncCameraBands() {
+        if (!::homeCutoutTopBar.isInitialized) return
+        for (band in cameraBands) {
+            band.chromeAlpha = homeCutoutTopBar.alpha
+            band.chromeOffsetY = homeCutoutTopBar.translationY
+        }
+        for (page in headerPages) page.invalidate()
+    }
+
     private fun setupChromeAutoHide() {
-        val home = pageSpringboard as? android.widget.ScrollView ?: return
-        home.setOnScrollChangeListener { _, _, scrollY, _, oldY ->
-            onChromeScroll(scrollY - oldY, scrollY <= dp(8))
+        // Dock en surimpression au bas de l'écran, fond semi-transparent :
+        // le contenu défile derrière, et quand le dock s'efface en fondu
+        // glissant il ne reste aucun bandeau noir opaque.
+        if (::bottomDockBar.isInitialized && bottomDockBar.parent !== rootContainer) {
+            (bottomDockBar.parent as? android.view.ViewGroup)?.removeView(bottomDockBar)
+            (bottomDivider.parent as? android.view.ViewGroup)?.removeView(bottomDivider)
+            val at = rootContainer.indexOfChild(mainForegroundColumn) + 1
+            rootContainer.addView(bottomDivider, at, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(1),
+                android.view.Gravity.BOTTOM
+            ).apply { bottomMargin = dp(56) })
+            rootContainer.addView(bottomDockBar, at + 1, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(56),
+                android.view.Gravity.BOTTOM
+            ))
+        }
+        fun attachScroll(v: View) {
+            when (v) {
+                is android.widget.ScrollView -> {
+                    v.clipToPadding = false
+                    v.setOnScrollChangeListener { _, _, scrollY, _, oldY ->
+                        onChromeScroll(scrollY - oldY, scrollY <= dp(8))
+                    }
+                }
+                is androidx.recyclerview.widget.RecyclerView -> {
+                    v.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                        override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                            onChromeScroll(dy, !rv.canScrollVertically(-1))
+                        }
+                    })
+                }
+                is android.view.ViewGroup -> for (i in 0 until v.childCount) attachScroll(v.getChildAt(i))
+            }
+        }
+        (pageSpringboard as? android.widget.ScrollView)?.let { home ->
+            home.clipToPadding = false
+            home.setOnScrollChangeListener { _, _, scrollY, _, oldY ->
+                onChromeScroll(scrollY - oldY, scrollY <= dp(8))
+            }
+        }
+        // Toutes les autres pages défilantes : applications gérées dans
+        // setupApps, Active Frames par callback, le reste ici.
+        for (page in listOf(pageCollections, pageBooks, pageSettings, pageContacts)) {
+            attachScroll(page)
         }
     }
 
@@ -5290,7 +5366,8 @@ class MainActivity : AppCompatActivity() {
         appGridPagerAdapter = AppGridPagerAdapter(
             palette = palette,
             onClick = { app -> AppRepository.launchApp(this, app) },
-            onLongClick = { app -> showAppLongPressMenu(app) }
+            onLongClick = { app -> showAppLongPressMenu(app) },
+            onScroll = { dy, atTop -> onChromeScroll(dy, atTop) }
         )
         vpAppsPages.adapter = appGridPagerAdapter
         vpAppsPages.clipToPadding = false
@@ -9474,10 +9551,12 @@ class MainActivity : AppCompatActivity() {
         // Bottom Dock
         bottomDivider.setBackgroundColor(ColorUtils.setAlphaComponent(palette.border, if (flat) 110 else 255))
         bottomDockBar.setBackgroundColor(
-            if (PrefsManager.isWallpaperEnabled(this) && !palette.isEInkMax) {
-                ColorUtils.setAlphaComponent(palette.bg, 210)
-            } else {
+            if (palette.isEInkMax) {
                 palette.bg
+            } else if (PrefsManager.isWallpaperEnabled(this)) {
+                ColorUtils.setAlphaComponent(palette.bg, 190)
+            } else {
+                ColorUtils.setAlphaComponent(palette.bg, 165)
             }
         )
         styleBox(btnEInkSwitch, if (palette.isEInkMax) palette.accent else palette.surface, !flat, 8f)

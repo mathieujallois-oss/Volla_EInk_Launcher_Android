@@ -10,7 +10,8 @@ class AppGridPagerAdapter(
     private var palette: Palette,
     private val onClick: (AppItem) -> Unit,
     private val onLongClick: (AppItem) -> Unit,
-    private val onDropOn: (AppItem, AppItem) -> Unit = { _, _ -> }
+    private val onDropOn: (AppItem, AppItem) -> Unit = { _, _ -> },
+    private val onScroll: ((Int, Boolean) -> Unit)? = null
 ) : RecyclerView.Adapter<AppGridPagerAdapter.PageVH>() {
 
     private var pages: List<List<AppItem>> = emptyList()
@@ -69,6 +70,14 @@ class AppGridPagerAdapter(
             newGridMode = true
         )
         holder.rv.adapter = pageAdapter
+        if (holder.rv.tag != "chrome-scroll") {
+            holder.rv.tag = "chrome-scroll"
+            holder.rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                    onScroll?.invoke(dy, !rv.canScrollVertically(-1))
+                }
+            })
+        }
         // Façon iOS : glisser une icône sur une autre crée un dossier.
         val pageApps = pages[position]
         var dragFrom = -1

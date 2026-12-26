@@ -151,7 +151,7 @@ object ActiveFramesPage {
 
         val grid = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, px(2), 0, px(12))
+            setPadding(0, px(2), 0, px(84))
         }
         // Même effet que la grille d'applications : les cartes rétrécissent
         // et s'estompent près des bords pendant le défilement.
