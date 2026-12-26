@@ -2060,7 +2060,18 @@ class MainActivity : AppCompatActivity() {
                     MediaNotificationListener.markRead(this@MainActivity, n)
                     // Ouvre l'application associée à l'événement.
                     var opened = false
-                    try { n.contentIntent?.send(); opened = n.contentIntent != null } catch (_: Exception) {}
+                    try {
+                        val pi = n.contentIntent
+                        if (pi != null) {
+                            val opts = android.app.ActivityOptions.makeBasic()
+                            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                                opts.setPendingIntentBackgroundActivityStartMode(
+                                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                            }
+                            pi.send(this@MainActivity, 0, null, null, null, null, opts.toBundle())
+                            opened = true
+                        }
+                    } catch (_: Exception) { opened = false }
                     if (!opened) {
                         val launch = packageManager.getLaunchIntentForPackage(n.packageName)
                         if (launch != null) startActivity(launch)
