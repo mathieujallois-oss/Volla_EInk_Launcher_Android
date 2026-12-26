@@ -1738,18 +1738,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAppsDisplayMenu() {
         val items = arrayOf(
-            "Texte / Icônes", "Tri intelligent",
+            "Perso", "Pro", "Toutes",
+            "Tri intelligent", "Texte / Icônes",
             "Grille / Liste", "Aller à une lettre", "Choisir les applications du dock"
         )
         AlertDialog.Builder(this)
             .setTitle("Affichage des applications")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> findViewById<View>(R.id.btnAppTextMode).performClick()
-                    1 -> findViewById<View>(R.id.btnSmartSortToggle).performClick()
-                    2 -> findViewById<View>(R.id.btnAppLayoutToggle).performClick()
-                    3 -> findViewById<View>(R.id.btnAppAlphaJump).performClick()
-                    4 -> showHomeFavDockPicker()
+                    0 -> chipAppPersonal.performClick()
+                    1 -> chipAppWork.performClick()
+                    2 -> chipAppAll.performClick()
+                    3 -> findViewById<View>(R.id.btnSmartSortToggle).performClick()
+                    4 -> findViewById<View>(R.id.btnAppTextMode).performClick()
+                    5 -> findViewById<View>(R.id.btnAppLayoutToggle).performClick()
+                    6 -> findViewById<View>(R.id.btnAppAlphaJump).performClick()
+                    7 -> showHomeFavDockPicker()
                 }
             }
             .showSafely()
@@ -1770,9 +1774,7 @@ class MainActivity : AppCompatActivity() {
                 (if (afShowBubbles) "Vue Cartes" else "Vue Bulles") to { btnAfModeToggle.performClick(); Unit }
             )
             TAB_APPS -> listOf(
-                "Perso" to { chipAppPersonal.performClick(); Unit },
-                "Pro" to { chipAppWork.performClick(); Unit },
-                "Toutes" to { chipAppAll.performClick(); Unit },
+                "Affichage" to { showAppsDisplayMenu() },
                 "Rechercher" to {
                     findViewById<View>(R.id.appSearchBox).visibility = View.VISIBLE
                     etAppFilter.requestFocus()
@@ -1781,8 +1783,7 @@ class MainActivity : AppCompatActivity() {
                     imm?.showSoftInput(etAppFilter,
                         android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
                     Unit
-                },
-                "Affichage" to { showAppsDisplayMenu() }
+                }
             )
             else -> emptyList()
         }
