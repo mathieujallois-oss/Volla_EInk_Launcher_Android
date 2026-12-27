@@ -3885,7 +3885,7 @@ class MainActivity : AppCompatActivity() {
     private fun AlertDialog.Builder.showSafely(): AlertDialog {
         // Modèle unique de tous les menus : voir MenuDialogs (grande
         // fenêtre façon menu Profil, police et tailles homogènes).
-        val dialog = MenuDialogs.show(this, palette, this)
+        val dialog = MenuDialogs.show(this@MainActivity, palette, this)
         dialog.window?.decorView?.let { applyEinkGrayscaleLayer(it) }
         return dialog
     }
