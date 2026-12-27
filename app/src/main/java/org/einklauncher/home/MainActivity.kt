@@ -45,7 +45,9 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.CalendarContract
+import android.provider.ContactsContract
 import android.provider.MediaStore
+import android.provider.Telephony
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
@@ -125,6 +127,7 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_CALENDAR = 1002
         private const val REQ_ACTIVITY_RECOGNITION = 1003
         private const val REQ_LOCATION_SPEED = 1004
+        private const val REQ_SMS = 1005
         private const val GOOGLE_TTS_PKG = "com.google.android.tts"
         private val TTS_SPEEDS = floatArrayOf(0.85f, 1.0f, 1.15f, 1.30f, 1.50f)
     }
@@ -137,6 +140,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var palette: Palette
     private var activeTab = TAB_SPRINGBOARD
     private var homeFeedFilter = "Tout"
+    // SMS non lus de l'accueil : cache chargé en arrière-plan.
+    private var unreadSmsCache: List<LiveNotifItem> = emptyList()
+    private var unreadSmsLoading = false
+    private var unreadSmsDirty = true
+    private var unreadSmsLoadedMs = 0L
     private var pendingSetupIndex = -1
     private var previousTabBeforeContacts = TAB_SPRINGBOARD
     private var previousTabBeforeHub = TAB_SPRINGBOARD
@@ -865,6 +873,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        unreadSmsDirty = true
         enableImmersiveFullscreen()
         // Swipe haut maintenu depuis une application, intercepté par le
         // service d'accessibilité : ouvrir les fenêtres E-Ink, pas l'accueil.
@@ -913,10 +922,13 @@ class MainActivity : AppCompatActivity() {
         MediaNotificationListener.setChangeListener {
             if (activeTab == TAB_HUB && ::pageHub.isInitialized) {
                 renderHubPage(animateDir = 0)
-            } else if (activeTab == TAB_SPRINGBOARD && ::homeActiveFramesContainer.isInitialized &&
-                PrefsManager.getHomeRecentMode(this) == PrefsManager.HOME_RECENT_ACTIVE_FRAMES
-            ) {
-                renderHomeActiveFrames()
+            } else if (activeTab == TAB_SPRINGBOARD) {
+                renderHomeFeed()
+                if (::homeActiveFramesContainer.isInitialized &&
+                    PrefsManager.getHomeRecentMode(this) == PrefsManager.HOME_RECENT_ACTIVE_FRAMES
+                ) {
+                    renderHomeActiveFrames()
+                }
             }
         }
         ActiveFrameStore.setUpdateListener {
@@ -1765,6 +1777,24 @@ class MainActivity : AppCompatActivity() {
     // suivant le doigt, l'option surlignée dépend de la distance parcourue,
     // et relâcher active l'option où l'on s'est arrêté.
 
+    /** Focus immédiat + clavier automatique à l'activation d'une recherche. */
+    private fun openKeyboardFor(field: EditText) {
+        field.post {
+            field.requestFocus()
+            field.setSelection(field.text.length)
+            WindowInsetsControllerCompat(window, field).show(WindowInsetsCompat.Type.ime())
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
+                as? android.view.inputmethod.InputMethodManager
+            imm?.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+        // Deuxième essai après la mise en page, si le premier arrive trop tôt.
+        field.postDelayed({
+            if (field.isShown && field.hasFocus()) {
+                WindowInsetsControllerCompat(window, field).show(WindowInsetsCompat.Type.ime())
+            }
+        }, 150L)
+    }
+
     private fun showAppsDisplayMenu() {
         val items = arrayOf(
             "Perso", "Pro", "Toutes",
@@ -1807,11 +1837,7 @@ class MainActivity : AppCompatActivity() {
                 "Affichage" to { showAppsDisplayMenu() },
                 "Rechercher" to {
                     findViewById<View>(R.id.appSearchBox).visibility = View.VISIBLE
-                    etAppFilter.requestFocus()
-                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
-                        as? android.view.inputmethod.InputMethodManager
-                    imm?.showSoftInput(etAppFilter,
-                        android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    openKeyboardFor(etAppFilter)
                     Unit
                 }
             )
@@ -2540,12 +2566,137 @@ class MainActivity : AppCompatActivity() {
             .showSafely()
     }
 
-    /** Flux MeeGo sur l'accueil : 3 derniers messages, toucher pour ouvrir. */
+    /** Charge les SMS non lus en arrière-plan, puis redessine l'accueil. */
+    private fun loadUnreadSmsAsync() {
+        if (unreadSmsLoading || !hasPerm(Manifest.permission.READ_SMS)) return
+        if (!unreadSmsDirty && System.currentTimeMillis() - unreadSmsLoadedMs < 30_000L) return
+        unreadSmsLoading = true
+        ioExecutor.execute {
+            val loaded = try { queryUnreadSms() } catch (_: Exception) { emptyList() }
+            mainHandler.post {
+                unreadSmsLoading = false
+                unreadSmsDirty = false
+                unreadSmsLoadedMs = System.currentTimeMillis()
+                val changed = loaded.map { it.key } != unreadSmsCache.map { it.key }
+                unreadSmsCache = loaded
+                if (changed && activeTab == TAB_SPRINGBOARD) renderHomeFeed()
+            }
+        }
+    }
+
+    private fun queryUnreadSms(): List<LiveNotifItem> {
+        val smsPkg = try { Telephony.Sms.getDefaultSmsPackage(this) } catch (_: Exception) { null }
+            ?: "com.google.android.apps.messaging"
+        val canLookupContact = hasPerm(Manifest.permission.READ_CONTACTS)
+        val nameCache = HashMap<String, String>()
+        fun contactName(address: String): String {
+            if (address.isBlank()) return "SMS"
+            nameCache[address]?.let { return it }
+            var name = address
+            if (canLookupContact) {
+                try {
+                    val uri = Uri.withAppendedPath(
+                        ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(address))
+                    contentResolver.query(uri,
+                        arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            c.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+            nameCache[address] = name
+            return name
+        }
+        val out = ArrayList<LiveNotifItem>()
+        contentResolver.query(
+            Telephony.Sms.Inbox.CONTENT_URI,
+            arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY,
+                Telephony.Sms.DATE, Telephony.Sms.THREAD_ID),
+            Telephony.Sms.READ + " = 0", null, Telephony.Sms.DATE + " DESC"
+        )?.use { c ->
+            val iId = c.getColumnIndex(Telephony.Sms._ID)
+            val iAddr = c.getColumnIndex(Telephony.Sms.ADDRESS)
+            val iBody = c.getColumnIndex(Telephony.Sms.BODY)
+            val iDate = c.getColumnIndex(Telephony.Sms.DATE)
+            val iThread = c.getColumnIndex(Telephony.Sms.THREAD_ID)
+            while (c.moveToNext() && out.size < 30) {
+                val address = if (iAddr >= 0) c.getString(iAddr).orEmpty() else ""
+                val body = if (iBody >= 0) c.getString(iBody).orEmpty() else ""
+                if (body.isBlank() && address.isBlank()) continue
+                out.add(LiveNotifItem(
+                    key = "sms:" + (if (iId >= 0) c.getLong(iId) else out.size.toLong()),
+                    packageName = smsPkg,
+                    appLabel = "Messages",
+                    title = contactName(address),
+                    text = body,
+                    postTime = if (iDate >= 0) c.getLong(iDate) else 0L,
+                    contentIntent = null,
+                    category = "sms",
+                    isMessaging = true,
+                    smsAddress = address,
+                    smsThreadId = if (iThread >= 0) c.getLong(iThread) else -1L
+                ))
+            }
+        }
+        return out
+    }
+
+    private fun openSmsConversation(item: LiveNotifItem) {
+        unreadSmsDirty = true
+        val smsPkg = item.packageName.takeIf { it.isNotBlank() }
+        val address = item.smsAddress
+        val attempts = ArrayList<Intent>()
+        if (address.isNotBlank()) {
+            attempts.add(Intent(Intent.ACTION_VIEW, Uri.parse("smsto:" + Uri.encode(address)))
+                .apply { smsPkg?.let { setPackage(it) } })
+            attempts.add(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(address))))
+        }
+        if (item.smsThreadId >= 0) {
+            attempts.add(Intent(Intent.ACTION_VIEW,
+                ContentUris.withAppendedId(Uri.parse("content://mms-sms/conversations"), item.smsThreadId))
+                .apply { smsPkg?.let { setPackage(it) } })
+        }
+        for (intent in attempts) {
+            try { startActivity(intent); return } catch (_: Exception) {}
+        }
+        smsPkg?.let { pkg ->
+            try { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } }
+            catch (_: Exception) {}
+        }
+    }
+
+    /** Flux MeeGo sur l'accueil : notifications, SMS non lus, Telegram et
+     *  WhatsApp (via leurs notifications), toucher pour ouvrir. */
     private fun renderHomeFeed() {
         val container = findViewById<LinearLayout>(R.id.homeFeedContainer) ?: return
         if (!PrefsManager.isHomeElementOn(this, "evenements")) { container.visibility = View.GONE; return }
-        val items = MediaNotificationListener.getSnapshot()
+        loadUnreadSmsAsync()
+        val notifs = MediaNotificationListener.getSnapshot()
             .filter { it.title.isNotBlank() || it.text.isNotBlank() }
+        // Anti-doublon SMS : si la notification du même SMS est déjà là
+        // (même texte, ou même contact à quelques minutes près depuis
+        // l'appli SMS), on ne garde que la notification, cliquable aussi.
+        fun norm(t: String) = t.lowercase(Locale.FRANCE).filter { it.isLetterOrDigit() }
+        val smsItems = unreadSmsCache.filter { sms ->
+            val body = norm(sms.text)
+            notifs.none { n ->
+                val nText = norm(n.text)
+                val sameText = body.length >= 4 && nText.isNotEmpty() &&
+                    (nText.contains(body) || body.contains(nText))
+                val sameContactNear = n.packageName == sms.packageName &&
+                    kotlin.math.abs(n.postTime - sms.postTime) < 10 * 60_000L &&
+                    ((norm(n.title).isNotEmpty() && norm(sms.title).isNotEmpty() &&
+                        (norm(n.title).contains(norm(sms.title)) ||
+                            norm(sms.title).contains(norm(n.title)))) ||
+                        (sms.smsAddress.isNotBlank() &&
+                            n.title.filter { it.isDigit() }.takeLast(9) ==
+                            sms.smsAddress.filter { it.isDigit() }.takeLast(9) &&
+                            sms.smsAddress.filter { it.isDigit() }.length >= 9))
+                sameText || sameContactNear
+            }
+        }
+        val items = (notifs + smsItems)
             .filter {
                 when (homeFeedFilter) {
                     "Messages" -> it.isMessaging
@@ -2555,8 +2706,10 @@ class MainActivity : AppCompatActivity() {
             }
             .sortedByDescending { it.postTime }
             .take(12)
+        val needSmsPerm = !hasPerm(Manifest.permission.READ_SMS) && homeFeedFilter != "En cours"
+        val needNotifAccess = !hasMediaNotificationAccess() && homeFeedFilter != "En cours"
         container.removeAllViews()
-        if (items.isEmpty()) {
+        if (items.isEmpty() && !needSmsPerm && !needNotifAccess) {
             container.visibility = View.GONE
             return
         }
@@ -2590,6 +2743,36 @@ class MainActivity : AppCompatActivity() {
         container.addView(chips, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = px(6); bottomMargin = px(4) })
+        // Autorisations manquantes, demandées proprement au toucher.
+        fun permRow(label: String, action: () -> Unit) {
+            container.addView(TextView(this).apply {
+                text = label
+                setTextColor(palette.accent)
+                typeface = palette.typefaceBold
+                textSize = TypeScale.META * palette.fontScale
+                setPadding(px(4), px(10), px(4), px(10))
+                setOnClickListener { action() }
+            })
+            container.addView(View(this).apply { setBackgroundColor(palette.border) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+        }
+        if (needSmsPerm) permRow("SMS non lus : autoriser l'accès aux SMS ›") {
+            val prefs = getSharedPreferences("home_feed_perms", Context.MODE_PRIVATE)
+            val asked = prefs.getBoolean("sms_asked", false)
+            if (asked && !shouldShowRequestPermissionRationale(Manifest.permission.READ_SMS)) {
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")))
+                } catch (_: Exception) {}
+            } else {
+                prefs.edit().putBoolean("sms_asked", true).apply()
+                ActivityCompat.requestPermissions(
+                    this, arrayOf(Manifest.permission.READ_SMS), REQ_SMS)
+            }
+        }
+        if (needNotifAccess) permRow(
+            "Telegram, WhatsApp et autres messages : autoriser l'accès aux notifications ›"
+        ) { openNotificationListenerSettings() }
         var lastDay = ""
         for (n in items) {
             val day = run {
@@ -2622,40 +2805,62 @@ class MainActivity : AppCompatActivity() {
                 textSize = TypeScale.META * palette.fontScale
                 setPadding(px(4), px(6), 0, 0)
             })
+            val isSms = n.key.startsWith("sms:")
+            val unread = isSms || !MediaNotificationListener.isRead(this, n)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(px(4), px(8), px(4), px(8))
                 setOnClickListener {
-                    MediaNotificationListener.markRead(this@MainActivity, n)
-                    // Ouvre l'application associée à l'événement.
-                    var opened = false
-                    try {
-                        val pi = n.contentIntent
-                        if (pi != null) {
-                            val opts = android.app.ActivityOptions.makeBasic()
-                            if (android.os.Build.VERSION.SDK_INT >= 34) {
-                                opts.setPendingIntentBackgroundActivityStartMode(
-                                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                    if (isSms) {
+                        openSmsConversation(n)
+                    } else {
+                        MediaNotificationListener.markRead(this@MainActivity, n)
+                        // Ouvre l'application associée (Telegram, WhatsApp…).
+                        var opened = false
+                        try {
+                            val pi = n.contentIntent
+                            if (pi != null) {
+                                val opts = android.app.ActivityOptions.makeBasic()
+                                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                                    opts.setPendingIntentBackgroundActivityStartMode(
+                                        android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                                }
+                                pi.send(this@MainActivity, 0, null, null, null, null, opts.toBundle())
+                                opened = true
                             }
-                            pi.send(this@MainActivity, 0, null, null, null, null, opts.toBundle())
-                            opened = true
+                        } catch (_: Exception) { opened = false }
+                        if (!opened) {
+                            val launch = packageManager.getLaunchIntentForPackage(n.packageName)
+                            if (launch != null) startActivity(launch)
                         }
-                    } catch (_: Exception) { opened = false }
-                    if (!opened) {
-                        val launch = packageManager.getLaunchIntentForPackage(n.packageName)
-                        if (launch != null) startActivity(launch)
                     }
                 }
                 setOnLongClickListener { homeFeedFilter = "Tout"; renderHomeFeed(); true }
             }
-            row.addView(TextView(this).apply {
-                text = if (n.title.isNotBlank()) n.title else n.appLabel
+            val titleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            titleRow.addView(TextView(this).apply {
+                text = (if (unread) "● " else "") +
+                    (if (n.title.isNotBlank()) n.title else n.appLabel) +
+                    (if (isSms) " · SMS" else "")
                 setTextColor(palette.textPrimary)
                 typeface = palette.typefaceBold
                 textSize = TypeScale.BODY * palette.fontScale
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            titleRow.addView(TextView(this).apply {
+                text = if (day == "Aujourd'hui" || day == "Hier")
+                    java.text.SimpleDateFormat("HH:mm", Locale.FRANCE).format(java.util.Date(n.postTime))
+                else java.text.SimpleDateFormat("d/MM HH:mm", Locale.FRANCE).format(java.util.Date(n.postTime))
+                setTextColor(palette.textSecondary)
+                typeface = palette.typeface
+                textSize = TypeScale.META * palette.fontScale
+                setPadding(px(8), 0, 0, 0)
             })
+            row.addView(titleRow)
             if (n.text.isNotBlank()) row.addView(TextView(this).apply {
                 text = n.text
                 setTextColor(palette.textSecondary)
@@ -4473,9 +4678,7 @@ class MainActivity : AppCompatActivity() {
             vibrateSoft()
             universalSearchOpen = true
             updateDockCenterMode()
-            etUniversalSearch.requestFocus()
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-            imm?.showSoftInput(etUniversalSearch, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            openKeyboardFor(etUniversalSearch)
         }
         etUniversalSearch = findViewById(R.id.etUniversalSearch)
         btnClearUniversalSearch = findViewById(R.id.btnClearUniversalSearch)
@@ -6899,6 +7102,10 @@ class MainActivity : AppCompatActivity() {
         }
         if (requestCode == REQ_LOCATION_SPEED && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             toggleBikeSpeedGps()
+        }
+        if (requestCode == REQ_SMS && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            unreadSmsDirty = true
+            renderHomeFeed()
         }
     }
 

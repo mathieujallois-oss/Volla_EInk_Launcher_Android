@@ -20,7 +20,12 @@ data class LiveNotifItem(
     val contentIntent: PendingIntent?,
     val category: String,
     val isMessaging: Boolean,
-    val isOngoing: Boolean = false
+    val isOngoing: Boolean = false,
+    val isGroupSummary: Boolean = false,
+    val groupKey: String = "",
+    // SMS non lu synthétisé pour l'accueil (pas une notification système).
+    val smsAddress: String = "",
+    val smsThreadId: Long = -1L
 )
 
 /**
@@ -31,6 +36,15 @@ data class LiveNotifItem(
 class MediaNotificationListener : NotificationListenerService() {
 
     companion object {
+        private val KNOWN_MESSAGING_PACKAGES = setOf(
+            "com.whatsapp", "com.whatsapp.w4b",
+            "org.telegram.messenger", "org.telegram.messenger.web",
+            "org.thunderdog.challegram", "org.telegram.plus",
+            "tw.nekomimi.nekogram", "org.forkgram.messenger",
+            "org.thoughtcrime.securesms", "com.facebook.orca",
+            "com.google.android.apps.messaging", "com.samsung.android.messaging",
+            "com.android.mms", "com.android.messaging", "com.tcl.mms", "com.tct.mms"
+        )
         private const val MAX_CACHED = 120
         private const val PREFS_NAME = "hub_read_state"
         private const val KEY_READ_IDS = "read_ids"
@@ -80,8 +94,26 @@ class MediaNotificationListener : NotificationListenerService() {
             mainHandler.post { try { cb() } catch (_: Exception) {} }
         }
 
-        fun getSnapshot(): List<LiveNotifItem> =
-            liveNotifs.sortedByDescending { it.postTime }
+        fun getSnapshot(): List<LiveNotifItem> {
+            val all = liveNotifs.toList()
+            // Anti-doublon : le résumé de groupe (« 7 nouveaux messages » de
+            // WhatsApp/Telegram…) disparaît dès que ses messages détaillés
+            // sont là ; les copies exactes (même appli, titre, texte, minute)
+            // ne sont gardées qu'une fois.
+            val detailed = all.filter { !it.isGroupSummary }
+            val visible = all.filter { item ->
+                !item.isGroupSummary || detailed.none {
+                    it.packageName == item.packageName &&
+                        (item.groupKey.isEmpty() || it.groupKey == item.groupKey)
+                }
+            }
+            return visible
+                .distinctBy {
+                    it.packageName + "|" + it.title.trim().lowercase() + "|" +
+                        it.text.trim().lowercase() + "|" + (it.postTime / 60000L)
+                }
+                .sortedByDescending { it.postTime }
+        }
 
         fun isRead(ctx: Context, item: LiveNotifItem): Boolean {
             ensureReadLoaded(ctx)
@@ -216,7 +248,14 @@ class MediaNotificationListener : NotificationListenerService() {
         } catch (_: Exception) {
             false
         }
-        val isMessaging = cat == Notification.CATEGORY_MESSAGE ||
+        // Telegram et WhatsApp ne posent pas toujours la catégorie message :
+        // leurs paquets (et variantes) sont forcés en « messages » pour
+        // entrer dans Aujourd'hui et le filtre Messages de l'accueil.
+        val knownMessagingPkg = pkg in KNOWN_MESSAGING_PACKAGES ||
+            pkg.contains("telegram", ignoreCase = true) ||
+            pkg.contains("whatsapp", ignoreCase = true)
+        val isMessaging = knownMessagingPkg ||
+            cat == Notification.CATEGORY_MESSAGE ||
             cat == Notification.CATEGORY_EMAIL ||
             cat == Notification.CATEGORY_SOCIAL ||
             cat == Notification.CATEGORY_CALL ||
@@ -240,7 +279,9 @@ class MediaNotificationListener : NotificationListenerService() {
             contentIntent = n.contentIntent,
             category = cat,
             isMessaging = isMessaging,
-            isOngoing = sbn.isOngoing
+            isOngoing = sbn.isOngoing,
+            isGroupSummary = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
+            groupKey = sbn.groupKey.orEmpty()
         )
     }
 }
