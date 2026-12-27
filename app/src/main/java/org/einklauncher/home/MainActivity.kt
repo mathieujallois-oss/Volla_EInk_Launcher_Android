@@ -1850,73 +1850,10 @@ class MainActivity : AppCompatActivity() {
         }
         val tail = mutableListOf<Pair<String, () -> Unit>>()
         if (activeTab != TAB_APPS) tail.add(recherche)
-        if (PrefsManager.isCurrentAppPageEnabled(this)) {
-            tail.add("Application en cours" to { showCurrentAppPage() })
-        }
         tail.add(rapides)
         if (activeTab != TAB_APPS) tail.add(applications)
         return listOf(accueil) + pageActions + tail
     }
-
-    /** Page Application en cours : aperçu plein écran rafraîchi, toucher = basculer. */
-    private fun showCurrentAppPage() {
-        val recent = AppRepository.getRecentlyOpenedApps(this, visibleApps(), 10)
-            .firstOrNull { it.packageName != packageName }
-        if (recent == null) {
-            Toast.makeText(this, "Aucune application récente", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val d = resources.displayMetrics.density
-        fun px(v: Int) = (v * d).toInt()
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(px(16), px(8), px(16), px(8))
-        }
-        col.addView(TextView(this).apply {
-            text = recent.label
-            setTextColor(palette.textPrimary)
-            typeface = palette.typeface
-            textSize = TypeScale.PAGE_TITLE * palette.fontScale
-        })
-        val img = android.widget.ImageView(this).apply {
-            if (palette.isEInkMax) colorFilter = mediaGrayscaleFilter
-            adjustViewBounds = true
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            setOnClickListener {
-                try {
-                    packageManager.getLaunchIntentForPackage(recent.packageName)?.let { startActivity(it) }
-                } catch (_: Exception) {}
-            }
-        }
-        fun refresh() {
-            val bmp = ActiveFrameStore.getBitmap(this, recent.packageName)
-            if (bmp != null) img.setImageBitmap(bmp)
-        }
-        refresh()
-        col.addView(img, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, px(520)))
-        col.addView(TextView(this).apply {
-            text = "Toucher l'aperçu pour ouvrir l'application"
-            setTextColor(palette.textSecondary)
-            typeface = palette.typeface
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, px(10), 0, 0)
-        })
-        val dlg = android.app.AlertDialog.Builder(this)
-            .setView(col)
-            .setNegativeButton("Fermer", null)
-            .showSafely()
-        val refresher = object : Runnable {
-            override fun run() {
-                if (dlg.isShowing) {
-                    refresh()
-                    mainHandler.postDelayed(this, 1500L)
-                }
-            }
-        }
-        mainHandler.postDelayed(refresher, 1500L)
-    }
-
 
     /** Saisie de la clé API Gemini, stockée en local uniquement. */
     private fun showGeminiKeyDialog() {
@@ -9243,12 +9180,6 @@ class MainActivity : AppCompatActivity() {
             if (!next) setChromeHidden(false)
             renderSettingsTexts()
         }
-        findViewById<TextView>(R.id.btnSetCurrentAppPage).setOnClickListener {
-            val next = !PrefsManager.isCurrentAppPageEnabled(this)
-            PrefsManager.setCurrentAppPageEnabled(this, next)
-            renderSettingsTexts()
-            Toast.makeText(this, if (next) "Page Application en cours ajoutée au pulley" else "Page Application en cours retirée", Toast.LENGTH_SHORT).show()
-        }
         btnSetImmersiveFullscreen.setOnClickListener {
             val next = !PrefsManager.isImmersiveFullscreen(this)
             PrefsManager.setImmersiveFullscreen(this, next)
@@ -10302,8 +10233,6 @@ class MainActivity : AppCompatActivity() {
                 "Rétrécissement des bords")[PrefsManager.getScrollEffect(this).coerceIn(0, 3)]
         findViewById<TextView>(R.id.btnSetChromeHideScroll).text =
             "Masquer heure et dock au défilement : ${if (PrefsManager.isChromeHideOnScroll(this)) "Activé" else "Désactivé"}"
-        findViewById<TextView>(R.id.btnSetCurrentAppPage).text =
-            "Page Application en cours : ${if (PrefsManager.isCurrentAppPageEnabled(this)) "Ajoutée" else "Retirée"}"
         btnSetImmersiveFullscreen.text = "Plein écran immersif : ${if (PrefsManager.isImmersiveFullscreen(this)) "Activé (barres masquées)" else "Désactivé (barres affichées)"}"
         if (::btnSetCameraPill.isInitialized) btnSetCameraPill.text = "Pastille caméra (police) : ${if (PrefsManager.isCameraPillVisible(this)) "Affichée" else "Masquée"}"
         findViewById<TextView>(R.id.btnSetCameraHalo).text =
@@ -10694,7 +10623,7 @@ class MainActivity : AppCompatActivity() {
         settingHeaders.forEach { styleText(it, TypeScale.SECTION, true, palette.accent) }
 
         val settingBtns = listOf(
-            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetDockOrder, btnSetHoldPageNav, btnSetImmersiveFullscreen, btnSetCameraPill, findViewById(R.id.btnSetCameraHalo), findViewById(R.id.btnSetScrollEffect), findViewById(R.id.btnSetChromeHideScroll), findViewById(R.id.btnSetCurrentAppPage),
+            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetDockOrder, btnSetHoldPageNav, btnSetImmersiveFullscreen, btnSetCameraPill, findViewById(R.id.btnSetCameraHalo), findViewById(R.id.btnSetScrollEffect), findViewById(R.id.btnSetChromeHideScroll),
             btnSetCustomAccent, btnSetCustomTextColor, btnSetCustomBgColor,
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,

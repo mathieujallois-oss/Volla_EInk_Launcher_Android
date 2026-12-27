@@ -1219,10 +1219,6 @@ object PrefsManager {
         prefs(ctx).getBoolean("chrome_hide_scroll", true)
     fun setChromeHideOnScroll(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("chrome_hide_scroll", v).apply()
-    fun isCurrentAppPageEnabled(ctx: Context): Boolean =
-        prefs(ctx).getBoolean("current_app_page", false)
-    fun setCurrentAppPageEnabled(ctx: Context, v: Boolean) =
-        prefs(ctx).edit().putBoolean("current_app_page", v).apply()
     fun setPulleyOnlyMode(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("pulley_only_mode", v).apply()
     fun isSetupChecklistShown(ctx: Context): Boolean =

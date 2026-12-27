@@ -26,7 +26,7 @@ object SettingsUi {
             R.id.btnSetFontStyle, R.id.btnSetTextSize, R.id.btnSetFlatUi, R.id.btnSetCustomAccent,
             R.id.btnSetCustomTextColor, R.id.btnSetCustomBgColor, R.id.btnSetScrollEffect,
             R.id.btnSetChromeHideScroll)),
-        Category("🧭", "Navigation", "Plein écran et pastilles latérales", listOf(R.id.btnSetCurrentAppPage, R.id.btnSetImmersiveFullscreen,
+        Category("🧭", "Navigation", "Plein écran et pastilles latérales", listOf(R.id.btnSetImmersiveFullscreen,
             R.id.btnSetDotSide, R.id.btnSetSecondDot, R.id.btnSetSecondDotApps)),
         Category("🖼", "Fonds d’écran", "Image, flou, animation, diaporama", listOf(R.id.btnSetWallpaperImage,
             R.id.btnSetWallpaperBlur, R.id.btnSetThemeAnim)),
