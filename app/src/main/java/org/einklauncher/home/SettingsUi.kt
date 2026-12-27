@@ -125,7 +125,7 @@ object SettingsUi {
                 views[index].forEach { body.addView(it) }
                 if (index == 0) add(body, Action({ "Masque des icônes : " + IconMasks.LABELS[PrefsManager.getIconMaskMode(ctx)] }) {
                     val act2 = ctx as? android.app.Activity
-                    android.app.AlertDialog.Builder(ctx)
+                    MenuDialogs.show(ctx, palette, android.app.AlertDialog.Builder(ctx)
                         .setTitle("Masque des icônes")
                         .setSingleChoiceItems(IconMasks.LABELS.toTypedArray(),
                             PrefsManager.getIconMaskMode(ctx)) { d, which ->
@@ -133,8 +133,7 @@ object SettingsUi {
                             d.dismiss()
                             act2?.recreate()
                         }
-                        .setNegativeButton("Annuler", null)
-                        .show()
+                        .setNegativeButton("Annuler", null))
                 })
                 if (index == 0) listOf(
                     Action({ "Sauvegarder mon thème" }, saveTheme),
@@ -171,7 +170,11 @@ object SettingsUi {
             }
         }
 
-        (column.getChildAt(0) as TextView).setTextColor(palette.textPrimary)
+        (column.getChildAt(0) as TextView).apply {
+            setTextColor(palette.textPrimary)
+            typeface = palette.typefaceBold
+            letterSpacing = palette.letterSpacingExtra
+        }
         column.getChildAt(0).visibility =
             if (PrefsManager.isImmersiveFullscreen(ctx)) View.GONE else View.VISIBLE
         // réglages de l'ancienne barre d'onglets, qui n'existe plus
@@ -181,6 +184,8 @@ object SettingsUi {
         (column.findViewWithTag<EditText>("search"))?.apply {
             setTextColor(palette.textPrimary)
             setHintTextColor(palette.textMuted)
+            typeface = palette.typeface
+            letterSpacing = palette.letterSpacingExtra
             background = box(palette.surface, 24)
         }
         for (card in cards) {
@@ -188,6 +193,8 @@ object SettingsUi {
             val chevron = if (card.info.title == open) "▾" else "▸"
             card.head.text = text("$chevron  ${card.info.title}", card.info.hint)
             card.head.textSize = TypeScale.PAGE_TITLE * 0.8f * palette.fontScale
+            card.head.typeface = palette.typefaceBold
+            card.head.letterSpacing = palette.letterSpacingExtra
             card.head.setTextColor(palette.textPrimary)
             card.body.visibility = if (card.info.title == open) View.VISIBLE else View.GONE
             for (i in 0 until card.body.childCount) {
@@ -216,7 +223,8 @@ object SettingsUi {
                     row.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null)
                 }
                 row.textSize = TypeScale.BODY * palette.fontScale
-                row.letterSpacing = 0f
+                row.typeface = palette.typeface
+                row.letterSpacing = palette.letterSpacingExtra
                 row.setTextColor(palette.textPrimary)
                 row.background = null
                 row.setPadding(px(16), px(10), px(16), px(10))

@@ -2891,9 +2891,10 @@ class MainActivity : AppCompatActivity() {
         for ((label, _) in pulleyItems) {
             box.addView(TextView(this).apply {
                 text = label
-                // Même échelle typographique que les pages.
-                textSize = TypeScale.TITLE * palette.fontScale
+                // Même échelle typographique que les menus déroulants.
+                textSize = TypeScale.MENU_ITEM * palette.fontScale
                 typeface = palette.typeface
+                letterSpacing = palette.letterSpacingExtra
                 gravity = Gravity.CENTER
                 val padV = (9 * palette.fontScale).toInt().coerceAtLeast(6)
                 setPadding(dp(14), dp(padV), dp(14), dp(padV))
@@ -3332,10 +3333,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun harmonizeFontsRecursive(view: View) {
+        // Le lecteur EPUB garde la police choisie pour les livres.
+        if (::bookReaderContainer.isInitialized && view === bookReaderContainer) return
         if (view is TextView) {
             val isBold = view.typeface?.isBold == true
             view.typeface = if (isBold) palette.typefaceBold else palette.typeface
-        } else if (view is ViewGroup) {
+            view.letterSpacing = palette.letterSpacingExtra
+        }
+        if (view is ViewGroup) {
             for (i in 0 until view.childCount) {
                 harmonizeFontsRecursive(view.getChildAt(i))
             }
@@ -3870,104 +3875,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun AlertDialog.Builder.showSafely(): AlertDialog {
-        val dialog = this.create()
-        dialog.show()
+        // Modèle unique de tous les menus : voir MenuDialogs (grande
+        // fenêtre façon menu Profil, police et tailles homogènes).
+        val dialog = MenuDialogs.show(this, palette, this)
         dialog.window?.decorView?.let { applyEinkGrayscaleLayer(it) }
-        // Modèle grande fenêtre (Réglages rapides) pour tous les sous-menus :
-        // pleine largeur, hauteur adaptée, tout visible sans défilement interne.
-        dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = dp(20).toFloat()
-            setColor(palette.bg)
-            if (palette.strokeWidthPx > 0) setStroke(palette.strokeWidthPx, palette.border)
-        })
-        for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
-            dialog.getButton(which)?.setTextColor(palette.accent)
-        }
-        dialog.findViewById<TextView>(android.R.id.title)?.apply {
-            setTextColor(palette.textPrimary)
-            typeface = palette.typefaceBold
-        }
-        dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(palette.textPrimary)
-        val dm = resources.displayMetrics
-        val dialogW = (dm.widthPixels * 0.96f).toInt()
-        val maxDialogH = (dm.heightPixels * 0.94f).toInt()
-        dialog.window?.let { w ->
-            w.setLayout(dialogW, WindowManager.LayoutParams.WRAP_CONTENT)
-            w.decorView.post {
-                val lv = dialog.listView
-                if (lv != null && lv.adapter != null) {
-                    // Lignes modèle Réglages rapides : libellé à gauche,
-                    // chevron › aligné à droite, coche si choix actif.
-                    val orig = lv.adapter
-                    val labels = (0 until orig.count).map { orig.getItem(it)?.toString() ?: "" }
-                    val checkedPos = (0 until orig.count).filter { lv.isItemChecked(it) }
-                    val choiceMode = lv.choiceMode
-                    lv.adapter = object : android.widget.ArrayAdapter<String>(
-                        this@MainActivity, android.R.layout.simple_list_item_1, labels) {
-                        override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-                            val row = LinearLayout(this@MainActivity).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = android.view.Gravity.CENTER_VERTICAL
-                                setPadding(dp(20), dp(8), dp(20), dp(8))
-                                minimumHeight = dp(52)
-                            }
-                            val isChecked = lv.isItemChecked(position)
-                            if (choiceMode != android.widget.AbsListView.CHOICE_MODE_NONE) {
-                                row.addView(TextView(this@MainActivity).apply {
-                                    text = if (isChecked) "●" else "○"
-                                    setTextColor(if (isChecked) palette.accent else palette.textSecondary)
-                                    textSize = 15f
-                                    setPadding(0, 0, dp(14), 0)
-                                })
-                            }
-                            row.addView(TextView(this@MainActivity).apply {
-                                text = labels[position]
-                                setTextColor(palette.textPrimary)
-                                typeface = if (isChecked) palette.typefaceBold else palette.typeface
-                                textSize = if (labels.size > 12) 15f else 17f
-                            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                            row.addView(TextView(this@MainActivity).apply {
-                                text = "›"
-                                setTextColor(palette.textSecondary)
-                                typeface = palette.typeface
-                                textSize = 20f
-                            })
-                            return row
-                        }
-                    }
-                    checkedPos.forEach { lv.setItemChecked(it, true) }
-                }
-                if (lv != null) {
-                    // Filets accent et lignes compactes selon le nombre d'entrées,
-                    // pour que tout tienne sans scroller dans la fenêtre.
-                    lv.divider = android.graphics.drawable.ColorDrawable(palette.border)
-                    lv.dividerHeight = dp(1)
-                    val count = lv.adapter?.count ?: 0
-                    val avail = (dm.heightPixels * 0.78f).toInt()
-                    val rowH = if (count > 0) minOf(dp(56), maxOf(dp(36), avail / count)) else dp(56)
-                    for (i in 0 until lv.childCount) {
-                        val child = lv.getChildAt(i)
-                        child.minimumHeight = rowH
-                        child.setPadding(dp(20), dp(6), dp(20), dp(6))
-                        if (child is TextView) {
-                            child.setTextColor(palette.textPrimary)
-                            child.typeface = palette.typeface
-                            child.textSize = if (count > 12) 15f else 17f
-                            child.gravity = android.view.Gravity.CENTER_VERTICAL
-                        }
-                    }
-                    val lp = lv.layoutParams
-                    lp.height = if (count > 0) minOf(avail, count * rowH + count * dp(1)) else lp.height
-                    lv.layoutParams = lp
-                    lv.isVerticalScrollBarEnabled = false
-                }
-                w.decorView.post {
-                    if (w.decorView.height > maxDialogH) {
-                        w.setLayout(dialogW, maxDialogH)
-                    }
-                }
-            }
-        }
         return dialog
     }
 
@@ -10379,7 +10290,7 @@ class MainActivity : AppCompatActivity() {
                         applyThemeToUi()
                     }
                 }
-            }.show()
+            }.showSafely()
     }
 
     private fun showThemeMenu() {
@@ -10392,7 +10303,7 @@ class MainActivity : AppCompatActivity() {
                     else -> if (PrefsManager.restoreTheme(this)) recreate()
                         else Toast.makeText(this, "Aucun thème sauvegardé", Toast.LENGTH_SHORT).show()
                 }
-            }.show()
+            }.showSafely()
     }
 
     private fun showTtsEnginePicker() {
@@ -10407,7 +10318,7 @@ class MainActivity : AppCompatActivity() {
                 tts?.shutdown()
                 tts = null
                 ttsReady = false
-            }.show()
+            }.showSafely()
     }
 
     private fun fitDockLabels() {
@@ -10689,6 +10600,9 @@ class MainActivity : AppCompatActivity() {
         if (activeTab == TAB_CONTACTS) renderContactsList()
         renderBooksTab()
         if (activeTab == TAB_COLLECTIONS && activeCollSub == COLL_SPORTS) renderSportsTab()
+        // Police du thème homogène sur toute l'interface (accueil,
+        // applications, paramètres, dock…), lecteur EPUB excepté.
+        if (::rootContainer.isInitialized) harmonizeFontsRecursive(rootContainer)
     }
 
     private fun applyDockGrayscale() {

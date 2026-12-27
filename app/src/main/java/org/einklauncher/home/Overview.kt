@@ -86,6 +86,9 @@ object Overview {
                 text = "Aucune application récente"
                 setTextColor(palette.textPrimary)
                 gravity = Gravity.CENTER
+                typeface = palette.typeface
+                letterSpacing = palette.letterSpacingExtra
+                textSize = TypeScale.BODY * palette.fontScale
             })
         } else if (bubbles) {
             val view = BubblesView(ctx, null)
@@ -127,7 +130,9 @@ object Overview {
                     text = app.label
                     maxLines = 1
                     gravity = Gravity.CENTER
-                    textSize = 16f
+                    textSize = TypeScale.TITLE * palette.fontScale
+                    typeface = palette.typeface
+                    letterSpacing = palette.letterSpacingExtra
                     setTextColor(palette.textPrimary)
                     setPadding(px(6), px(10), px(6), 0)
                 })
@@ -143,7 +148,9 @@ object Overview {
         val bar = LinearLayout(ctx).apply { gravity = Gravity.CENTER }
         fun chip(label: String, action: () -> Unit) = bar.addView(TextView(ctx).apply {
             text = label
-            textSize = 15f
+            textSize = TypeScale.MENU_BUTTON * palette.fontScale
+            typeface = palette.typefaceBold
+            letterSpacing = palette.letterSpacingExtra
             setTextColor(palette.textPrimary)
             setPadding(px(18), px(12), px(18), px(12))
             background = GradientDrawable().apply { setColor(palette.surface); cornerRadius = 16 * d }

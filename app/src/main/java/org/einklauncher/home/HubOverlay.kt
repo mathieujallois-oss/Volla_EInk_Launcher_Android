@@ -694,8 +694,11 @@ object HubOverlay {
                 setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
                 setGravity(Gravity.BOTTOM)
             }
+            MenuDialogs.normalizeTree(sheet, palette)
             dialog.show()
-            dialog.window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+            dialog.window?.setLayout(
+                (ctx.resources.displayMetrics.widthPixels * 0.96f).toInt(),
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
         fun showEmailAppsPicker() {
@@ -704,13 +707,12 @@ object HubOverlay {
                 return
             }
             val labels = installedEmailApps.map { it.label }.toTypedArray()
-            AlertDialog.Builder(ctx)
+            MenuDialogs.show(ctx, palette, AlertDialog.Builder(ctx)
                 .setTitle("Applications E-mail (${installedEmailApps.size})")
                 .setItems(labels) { _, which ->
                     onOpenApp(installedEmailApps[which])
                 }
-                .setNegativeButton("Fermer", null)
-                .show()
+                .setNegativeButton("Fermer", null))
         }
 
         fun refresh() {

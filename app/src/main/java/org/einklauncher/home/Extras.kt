@@ -21,6 +21,7 @@ object RecentCards {
     fun show(ctx: Context, apps: List<AppItem>, open: (AppItem) -> Unit) {
         val d = ctx.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
+        val palette = EInkController.buildPalette(ctx)
         val dialog = Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         val row = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
         for (app in apps) {
@@ -50,7 +51,9 @@ object RecentCards {
                 bar.addView(TextView(ctx).apply {
                     text = app.label
                     setTextColor(Color.rgb(20, 22, 26))
-                    textSize = 14f
+                    typeface = palette.typeface
+                    letterSpacing = palette.letterSpacingExtra
+                    textSize = TypeScale.BODY * palette.fontScale
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -63,7 +66,9 @@ object RecentCards {
                 card.addView(TextView(ctx).apply {
                     text = app.label
                     setTextColor(Color.WHITE)
-                    textSize = 18f
+                    typeface = palette.typefaceBold
+                    letterSpacing = palette.letterSpacingExtra
+                    textSize = TypeScale.MENU_ITEM * palette.fontScale
                     gravity = Gravity.CENTER
                     setPadding(px(8), px(16), px(8), 0)
                 })

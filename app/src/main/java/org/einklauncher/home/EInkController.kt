@@ -17,6 +17,9 @@ object TypeScale {
     const val META = 12f
     const val CONTROL = 13f
     const val GLYPH = 17f
+    const val MENU_ITEM = 17f
+    const val MENU_ITEM_COMPACT = 15f
+    const val MENU_BUTTON = 15f
 }
 
 data class Palette(
