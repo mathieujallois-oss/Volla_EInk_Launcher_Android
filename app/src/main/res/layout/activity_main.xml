@@ -894,14 +894,21 @@
                                     android:textSize="15sp" />
                             </LinearLayout>
                         </FrameLayout>
-
-                        <org.einklauncher.home.FastScrollAlphabetView
-                            android:id="@+id/fastScrollApps"
-                            android:layout_width="24dp"
-                            android:layout_height="match_parent"
-                            android:layout_marginStart="2dp"
-                        android:visibility="gone" />
                     </LinearLayout>
+
+                    <!-- Barre de défilement rapide transparente au bord
+                         droit, en surimpression : les lettres
+                         n'apparaissent que sous le doigt. -->
+                    <org.einklauncher.home.FastScrollAlphabetView
+                        android:id="@+id/fastScrollApps"
+                        android:layout_width="30dp"
+                        android:layout_height="match_parent"
+                        android:layout_gravity="end|center_vertical"
+                        android:layout_marginTop="6dp"
+                        android:layout_marginEnd="2dp"
+                        android:layout_marginBottom="76dp"
+                        android:contentDescription="Barre de défilement alphabétique"
+                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/tvFastScrollPopup"

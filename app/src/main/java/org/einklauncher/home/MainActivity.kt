@@ -1064,7 +1064,6 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("OK") { _, _ ->
                 PrefsManager.setHomeFavDockApps(this, current.toList())
                 renderSpringboard()
-                if (::fastScrollApps.isInitialized) { fastScrollApps.visibility = View.GONE; fastScrollApps.alpha = 0f }
         renderSettingsTexts()
             }
             .setNeutralButton(if (PrefsManager.isShowHomeFavDock(this)) "Masquer" else "Afficher") { _, _ ->
@@ -1253,6 +1252,17 @@ class MainActivity : AppCompatActivity() {
             rawY >= loc[1] && rawY <= loc[1] + bottomDockBar.height
     }
 
+    /** Vrai si le doigt est sur la barre de lettres des applications :
+     *  son geste lui appartient, ni pulley ni swipe du bas. */
+    private fun isOnAppsRail(rawX: Float, rawY: Float): Boolean {
+        if (activeTab != TAB_APPS || !::fastScrollApps.isInitialized) return false
+        if (fastScrollApps.visibility != View.VISIBLE || !fastScrollApps.isShown) return false
+        val loc = IntArray(2)
+        fastScrollApps.getLocationOnScreen(loc)
+        return rawX >= loc[0] && rawX <= loc[0] + fastScrollApps.width &&
+            rawY >= loc[1] && rawY <= loc[1] + fastScrollApps.height
+    }
+
     private fun isEdgeSwipeAllowedNow(): Boolean {
         // Hub swipe always enabled so Settings remains reachable
         if (redDotScrim.visibility == View.VISIBLE) return false
@@ -1329,7 +1339,8 @@ class MainActivity : AppCompatActivity() {
                 bottomSwipeDragging = false
                 bottomSwipeStartMs = SystemClock.uptimeMillis()
                 bottomSwipeY = if (activeTab != TAB_ACTIVE_FRAMES &&
-                    ev.rawY > rootContainer.height - dp(110) && !isAboveDockDot(ev.rawX)
+                    ev.rawY > rootContainer.height - dp(110) && !isAboveDockDot(ev.rawX) &&
+                    !isOnAppsRail(ev.rawX, ev.rawY)
                 ) ev.rawY else -1f
             }
             MotionEvent.ACTION_MOVE -> {
@@ -2997,6 +3008,7 @@ class MainActivity : AppCompatActivity() {
                 // Départ facile : zone haute élargie, ou n'importe où sur la
                 // page quand son contenu est déjà tout en haut (façon Sailfish).
                 pulleyStartY = if (!isInsideBottomDock(ev.rawX, ev.rawY) &&
+                    !isOnAppsRail(ev.rawX, ev.rawY) &&
                     (ev.rawY < dp(230) || isCurrentPageAtTop())
                 ) ev.rawY else -1f
             }
@@ -6412,7 +6424,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderAppsList() {
         updateAppFilterChips()
-        if (::fastScrollApps.isInitialized) { fastScrollApps.visibility = View.GONE; fastScrollApps.alpha = 0f }
         if (::btnSmartSortToggle.isInitialized) {
             val smartOn = PrefsManager.isSmartSort(this)
             btnSmartSortToggle.text = if (smartOn) "✦ Tri" else "Tri"
@@ -6464,6 +6475,7 @@ class MainActivity : AppCompatActivity() {
             val fitRows = (availPx / dp(100)).coerceIn(4, 8)
             val rows = minOf(PrefsManager.getAppGridRows(this), fitRows)
             pagedRowsEffective = rows
+            indexAppsRailPositions(filtered.map { AppListRow.AppEntry(it) })
             appGridPagerAdapter.update(filtered, cols, rows, palette, pinnedRed, pinnedSecond, showIcons)
             val cur = vpAppsPages.currentItem.coerceIn(0, (appGridPagerAdapter.pageCount() - 1).coerceAtLeast(0))
             updateAppsPageIndicator(cur, appGridPagerAdapter.pageCount())
@@ -6492,6 +6504,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             rvApps.layoutManager = glm
+            indexAppsRailPositions(gridRows)
             appListAdapter.update(gridRows, palette, pinnedRed, pinnedSecond, showIcons, true)
         } else {
             rvApps.visibility = View.VISIBLE
@@ -6522,13 +6535,10 @@ class MainActivity : AppCompatActivity() {
                 listRows.addAll(SmartCategories.rows(this, filtered))
                 btnAppAlphaJump.visibility = View.GONE
             }
+            indexAppsRailPositions(listRows)
             appListAdapter.update(listRows, palette, pinnedRed, pinnedSecond, showIcons, false)
         }
-        val availableForRail = if (layoutMode == PrefsManager.APP_LAYOUT_GRID_PAGED) {
-            filtered.map { AlphabetHelper.bucketLetter(it.label) }.toSet()
-        } else {
-            appHeaderPositions.keys
-        }
+        val availableForRail = appHeaderPositions.keys.toSet()
         val rawQuery = etAppFilter.text.toString().trim()
         val hasQuery = rawQuery.isNotEmpty()
         val appsLp = appsContentArea.layoutParams as LinearLayout.LayoutParams
@@ -6541,7 +6551,6 @@ class MainActivity : AppCompatActivity() {
             appsLp.weight = 1f
             appsContentArea.layoutParams = appsLp
             appsSmartSection.visibility = View.GONE
-            fastScrollApps.visibility = View.GONE; fastScrollApps.alpha = 0f
         } else {
             val needFallbackApps = filtered.isEmpty() && activeAppFilterMode != APP_FILTER_ALL && !rawQuery.startsWith("@")
             val smartActions = buildSpringboardActions(rawQuery, includeApps = needFallbackApps)
@@ -6570,8 +6579,35 @@ class MainActivity : AppCompatActivity() {
                 appsSmartSection.layoutParams = smartLp
                 rvSmartLp.height = minOf(smartActions.size * dp(58), dp(176))
                 rvAppSmartActions.layoutParams = rvSmartLp
-                fastScrollApps.visibility = View.GONE
-                fastScrollApps.applyStyle(palette, availableForRail)
+            }
+        }
+        // Barre transparente au bord droit : visible (donc tactile)
+        // dès qu'il y a au moins deux lettres, mais elle ne dessine
+        // ses lettres que lorsque le doigt se pose dessus.
+        fastScrollApps.applyStyle(palette, availableForRail)
+        fastScrollApps.alpha = 1f
+        fastScrollApps.visibility =
+            if (availableForRail.size > 1 && appsContentArea.visibility == View.VISIBLE) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+    }
+
+    // Première position affichée de chaque lettre, pour la barre de
+    // défilement rapide : en-tête de lettre en mode liste, sinon
+    // première application de la lettre, dans l'ordre affiché
+    // (Perso/Pro/Toutes, tri intelligent et recherche compris).
+    private fun indexAppsRailPositions(rows: List<AppListRow>) {
+        appHeaderPositions.clear()
+        rows.forEachIndexed { index, row ->
+            val letter = when (row) {
+                is AppListRow.LetterHeader ->
+                    row.letter.takeIf { it.length == 1 && (it == "#" || it[0] in 'A'..'Z') }
+                is AppListRow.AppEntry -> AlphabetHelper.bucketLetter(row.app.label)
+            }
+            if (letter != null && letter !in appHeaderPositions) {
+                appHeaderPositions[letter] = index
             }
         }
     }
@@ -6715,36 +6751,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun jumpAppsToLetter(letter: String) {
-        val layoutMode = PrefsManager.getAppLayoutMode(this)
-        if (layoutMode == PrefsManager.APP_LAYOUT_GRID_PAGED) {
-            val query = AlphabetHelper.normalizeForSearch(etAppFilter.text.toString())
-            val vis = visibleApps().let { list ->
-                when (activeAppFilterMode) {
-                    APP_FILTER_PERSONAL -> list.filter { !it.isWorkProfile }
-                    APP_FILTER_WORK -> list.filter { it.isWorkProfile }
-                    else -> list
-                }
-            }.let { list ->
-                if (query.isEmpty()) list else list.filter { AlphabetHelper.normalizeForSearch(it.label).contains(query) }
-            }
-            val idx = vis.indexOfFirst { AlphabetHelper.bucketLetter(it.label) >= letter }
-            if (idx >= 0) {
-                val perPage = (PrefsManager.getAppGridCols(this) * pagedRowsEffective).coerceAtLeast(1)
-                vpAppsPages.setCurrentItem(idx / perPage, false)
-            }
+        // Même index que la barre, construit sur l'affichage en
+        // cours : lettre exacte, sinon la suivante présente.
+        val targetPos = appHeaderPositions[letter]
+            ?: appHeaderPositions.keys.filter { it > letter }.minOrNull()
+                ?.let { appHeaderPositions[it] }
+            ?: appHeaderPositions.keys.maxOrNull()?.let { appHeaderPositions[it] }
+            ?: return
+        if (PrefsManager.getAppLayoutMode(this) == PrefsManager.APP_LAYOUT_GRID_PAGED &&
+            etAppFilter.text.isNullOrEmpty()
+        ) {
+            val perPage = (PrefsManager.getAppGridCols(this) * pagedRowsEffective).coerceAtLeast(1)
+            vpAppsPages.setCurrentItem(targetPos / perPage, false)
             return
         }
-
-        val targetPos = appHeaderPositions[letter]
-            ?: appHeaderPositions.entries.firstOrNull { it.key >= letter }?.value
-            ?: appHeaderPositions.values.lastOrNull()
-        if (targetPos != null) {
-            val lm = rvApps.layoutManager
-            if (lm is LinearLayoutManager) {
-                lm.scrollToPositionWithOffset(targetPos, 0)
-            } else {
-                rvApps.scrollToPosition(targetPos)
-            }
+        val lm = rvApps.layoutManager
+        if (lm is LinearLayoutManager) {
+            lm.scrollToPositionWithOffset(targetPos, 0)
+        } else {
+            rvApps.scrollToPosition(targetPos)
         }
     }
 
