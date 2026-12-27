@@ -1875,6 +1875,14 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Clé Gemini enregistrée", Toast.LENGTH_SHORT).show()
                 renderSettingsTexts()
             }
+            .setNeutralButton("Créer une clé sur Google AI Studio") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://aistudio.google.com/apikey")))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Aucun navigateur trouvé", Toast.LENGTH_SHORT).show()
+                }
+            }
             .setNegativeButton("Annuler", null)
             .showSafely()
     }
