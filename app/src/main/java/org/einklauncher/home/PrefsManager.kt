@@ -315,6 +315,24 @@ object PrefsManager {
         }
     }
 
+    // Halo caméra à l'arrivée d'une notification.
+    val HALO_COLOR_LABELS = arrayOf("Cyan", "Vert terminal", "Orange", "Rouge", "Violet", "Blanc")
+    val HALO_COLORS = intArrayOf(
+        0xFF00D5FF.toInt(), 0xFF00FF41.toInt(), 0xFFFF7A00.toInt(),
+        0xFFFF2D55.toInt(), 0xFFBF5AF2.toInt(), 0xFFFFFFFF.toInt())
+    val HALO_DURATION_LABELS = arrayOf("3 secondes", "5 secondes", "10 secondes", "15 secondes")
+    val HALO_DURATIONS = intArrayOf(3, 5, 10, 15)
+    fun isCameraHaloEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean("camera_halo_enabled", true)
+    fun setCameraHaloEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("camera_halo_enabled", v).apply()
+    fun getCameraHaloColorIdx(ctx: Context): Int = prefs(ctx).getInt("camera_halo_color", 0).coerceIn(0, HALO_COLORS.lastIndex)
+    fun setCameraHaloColorIdx(ctx: Context, v: Int) = prefs(ctx).edit().putInt("camera_halo_color", v.coerceIn(0, HALO_COLORS.lastIndex)).apply()
+    fun getCameraHaloColor(ctx: Context): Int = HALO_COLORS[getCameraHaloColorIdx(ctx)]
+    fun getCameraHaloDurationIdx(ctx: Context): Int = prefs(ctx).getInt("camera_halo_duration", 1).coerceIn(0, HALO_DURATIONS.lastIndex)
+    fun setCameraHaloDurationIdx(ctx: Context, v: Int) = prefs(ctx).edit().putInt("camera_halo_duration", v.coerceIn(0, HALO_DURATIONS.lastIndex)).apply()
+    fun getCameraHaloDurationSec(ctx: Context): Int = HALO_DURATIONS[getCameraHaloDurationIdx(ctx)]
+    fun isCameraHaloWake(ctx: Context): Boolean = prefs(ctx).getBoolean("camera_halo_wake", true)
+    fun setCameraHaloWake(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("camera_halo_wake", v).apply()
+
     fun getTtsEngine(ctx: Context): String = prefs(ctx).getString("tts_engine", "") ?: ""
     fun setTtsEngine(ctx: Context, pkg: String) = prefs(ctx).edit().putString("tts_engine", pkg).apply()
 

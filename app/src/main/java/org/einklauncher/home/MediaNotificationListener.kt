@@ -186,6 +186,12 @@ class MediaNotificationListener : NotificationListenerService() {
             liveNotifs.removeAt(liveNotifs.lastIndex)
         }
         notifyChanged()
+        // Halo autour de la caméra pour une vraie nouvelle notification,
+        // pas pour les notifications permanentes ni les résumés de groupe.
+        if (!item.isOngoing && !item.isGroupSummary &&
+            System.currentTimeMillis() - item.postTime < 120_000L) {
+            HaloOverlay.show(applicationContext)
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {

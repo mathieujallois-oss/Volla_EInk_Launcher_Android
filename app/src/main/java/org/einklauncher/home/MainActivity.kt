@@ -3814,6 +3814,59 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== SAFE DIALOG HELPER (NEVER CLIPS BOTTOM BUTTONS) ====================
 
+    private fun showCameraHaloSettings() {
+        val enabled = PrefsManager.isCameraHaloEnabled(this)
+        val overlayOk = HaloOverlay.canShow(this)
+        val items = arrayOf(
+            "Halo caméra : ${if (enabled) "Activé" else "Désactivé"}",
+            "Couleur : ${PrefsManager.HALO_COLOR_LABELS[PrefsManager.getCameraHaloColorIdx(this)]}",
+            "Durée : ${PrefsManager.HALO_DURATION_LABELS[PrefsManager.getCameraHaloDurationIdx(this)]}",
+            "Réveiller l'écran en veille : ${if (PrefsManager.isCameraHaloWake(this)) "Oui" else "Non"}",
+            if (overlayOk) "Superposition : autorisée" else "Autoriser la superposition (nécessaire)",
+            "Tester le halo"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Halo caméra (notifications)")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> { PrefsManager.setCameraHaloEnabled(this, !enabled); renderSettingsTexts(); showCameraHaloSettings() }
+                    1 -> AlertDialog.Builder(this)
+                        .setTitle("Couleur du halo")
+                        .setSingleChoiceItems(PrefsManager.HALO_COLOR_LABELS,
+                            PrefsManager.getCameraHaloColorIdx(this)) { d, i ->
+                            PrefsManager.setCameraHaloColorIdx(this, i)
+                            d.dismiss(); renderSettingsTexts(); HaloOverlay.show(this)
+                        }
+                        .setNegativeButton("Fermer", null)
+                        .showSafely()
+                    2 -> AlertDialog.Builder(this)
+                        .setTitle("Durée du halo")
+                        .setSingleChoiceItems(PrefsManager.HALO_DURATION_LABELS,
+                            PrefsManager.getCameraHaloDurationIdx(this)) { d, i ->
+                            PrefsManager.setCameraHaloDurationIdx(this, i)
+                            d.dismiss(); renderSettingsTexts()
+                        }
+                        .setNegativeButton("Fermer", null)
+                        .showSafely()
+                    3 -> { PrefsManager.setCameraHaloWake(this, !PrefsManager.isCameraHaloWake(this)); showCameraHaloSettings() }
+                    4 -> if (!overlayOk) {
+                        try {
+                            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")))
+                        } catch (_: Exception) {
+                            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) } catch (_: Exception) {}
+                        }
+                    }
+                    5 -> if (overlayOk) HaloOverlay.show(this)
+                        else Toast.makeText(this,
+                            "Autorise d'abord la superposition pour voir le halo",
+                            Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Fermer", null)
+            .showSafely()
+    }
+
     private fun AlertDialog.Builder.showSafely(): AlertDialog {
         val dialog = this.create()
         dialog.show()
@@ -4586,6 +4639,9 @@ class MainActivity : AppCompatActivity() {
             vibrateSoft()
             applyThemeToUi()
             Toast.makeText(this, if (next) "Pastille caméra affichée" else "Pastille caméra masquée", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<TextView>(R.id.btnSetCameraHalo).setOnClickListener {
+            showCameraHaloSettings()
         }
         btnSetCustomAccent = findViewById(R.id.btnSetCustomAccent)
         btnSetCustomTextColor = findViewById(R.id.btnSetCustomTextColor)
@@ -10166,6 +10222,12 @@ class MainActivity : AppCompatActivity() {
             "Page Application en cours : ${if (PrefsManager.isCurrentAppPageEnabled(this)) "Ajoutée" else "Retirée"}"
         btnSetImmersiveFullscreen.text = "Plein écran immersif : ${if (PrefsManager.isImmersiveFullscreen(this)) "Activé (barres masquées)" else "Désactivé (barres affichées)"}"
         if (::btnSetCameraPill.isInitialized) btnSetCameraPill.text = "Pastille caméra (police) : ${if (PrefsManager.isCameraPillVisible(this)) "Affichée" else "Masquée"}"
+        findViewById<TextView>(R.id.btnSetCameraHalo).text =
+            "Halo caméra (notifications) : " +
+            if (!PrefsManager.isCameraHaloEnabled(this)) "Désactivé"
+            else if (!HaloOverlay.canShow(this)) "À autoriser"
+            else PrefsManager.HALO_COLOR_LABELS[PrefsManager.getCameraHaloColorIdx(this)] +
+                " · " + PrefsManager.HALO_DURATION_LABELS[PrefsManager.getCameraHaloDurationIdx(this)]
         btnSetCustomAccent.text = "Couleur d'accentuation : $accentStr"
         btnSetCustomTextColor.text = "Couleur du texte : $textStr"
         btnSetCustomBgColor.text = "Couleur de fond unie : $bgStr"
@@ -10532,7 +10594,7 @@ class MainActivity : AppCompatActivity() {
         settingHeaders.forEach { styleText(it, TypeScale.SECTION, true, palette.accent) }
 
         val settingBtns = listOf(
-            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetDockOrder, btnSetHoldPageNav, btnSetImmersiveFullscreen, btnSetCameraPill,
+            btnSetTheme, btnSetEInkMax, btnSetFontStyle, btnSetTextSize, btnSetFlatUi, btnSetDockStyle, btnSetDockOrder, btnSetHoldPageNav, btnSetImmersiveFullscreen, btnSetCameraPill, findViewById(R.id.btnSetCameraHalo), findViewById(R.id.btnSetScrollEffect), findViewById(R.id.btnSetChromeHideScroll), findViewById(R.id.btnSetCurrentAppPage),
             btnSetCustomAccent, btnSetCustomTextColor, btnSetCustomBgColor,
             btnSetWallpaperImage, btnSetWallpaperBlur, btnSetThemeAnim,
             btnSetAppLayout, btnSetGridSize, btnSetShowIcons, btnSetIconPack,
