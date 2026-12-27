@@ -1181,9 +1181,13 @@ object PrefsManager {
         prefs(ctx).getBoolean("home_elem_" + key, true)
     fun setHomeElementOn(ctx: Context, key: String, on: Boolean) =
         prefs(ctx).edit().putBoolean("home_elem_" + key, on).apply()
-    fun getHomeOrder(ctx: Context): List<String> =
-        (prefs(ctx).getString("home_order", "musique,citation,tarot,evenements") ?: "")
+    fun getHomeOrder(ctx: Context): List<String> {
+        val stored = (prefs(ctx).getString("home_order", "ia,musique,citation,tarot,evenements") ?: "")
             .split(",").filter { it.isNotBlank() }
+        // Installations existantes : le champ IA arrive en tête une fois,
+        // ensuite l'ordre personnalisé (qui le contient) est respecté.
+        return if ("ia" in stored) stored else listOf("ia") + stored
+    }
     fun setHomeOrder(ctx: Context, order: List<String>) =
         prefs(ctx).edit().putString("home_order", order.joinToString(",")).apply()
     fun isPureDefaultApplied(ctx: Context): Boolean =

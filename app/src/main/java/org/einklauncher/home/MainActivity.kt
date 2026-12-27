@@ -381,6 +381,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvWeatherIcon: TextView
     private lateinit var tvWeatherTemp: TextView
     private lateinit var tvWeatherCity: TextView
+    private lateinit var homeAiContainer: View
+    private lateinit var etHomeAiQuestion: EditText
+    private lateinit var btnHomeAiSend: TextView
+    private lateinit var btnHomeAiPinned: TextView
     private lateinit var musicShortcutBar: View
     private lateinit var musicThumbFrame: FrameLayout
     private lateinit var ivMusicThumb: ImageView
@@ -1644,6 +1648,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val homeElements = listOf(
+        "ia" to "IA",
         "musique" to "Lecteur de musique",
         "citation" to "Citation et horoscope",
         "tarot" to "Tirage tarot",
@@ -1651,6 +1656,7 @@ class MainActivity : AppCompatActivity() {
     )
 
     private fun homeElementView(key: String): View? = when (key) {
+        "ia" -> findViewById(R.id.homeAiContainer)
         "musique" -> findViewById(R.id.musicShortcutBar)
         "citation" -> findViewById(R.id.dailyWisdomCard)
         "tarot" -> findViewById(R.id.homeTarotWidget)
@@ -1671,6 +1677,7 @@ class MainActivity : AppCompatActivity() {
         // les cartes 1 CARTE / 3 CARTES tout en bas de l'accueil.
         val parent = findViewById<LinearLayout>(R.id.pageSpringboardContent) ?: return
         val titleIds = mapOf(
+            "ia" to R.id.tvAiTitle,
             "musique" to R.id.tvMusicTitle,
             "citation" to R.id.tvQuoteTitle,
             "tarot" to R.id.tvTarotTitle
@@ -1820,11 +1827,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun pulleyItemsForCurrentPage(): List<Pair<String, () -> Unit>> {
         // Ordre homogène partout : Accueil en premier, puis les actions de
-        // la page, puis Recherche, IA, Réglages rapides (E-Ink y est),
-        // Applications.
+        // la page, puis Recherche, Réglages rapides (E-Ink y est),
+        // Applications. L'IA vit sur l'accueil, plus dans le pulley.
         val accueil: Pair<String, () -> Unit> = "Accueil" to { btnDockHome.performClick(); Unit }
         val recherche: Pair<String, () -> Unit> = "Recherche" to { btnDockSearch.performClick(); Unit }
-        val ia: Pair<String, () -> Unit> = "IA" to { showGeminiWindow() }
         val rapides: Pair<String, () -> Unit> = "Réglages rapides" to { showMeegoQuickSettings() }
         val applications: Pair<String, () -> Unit> = "Applications" to { showTab(TAB_APPS) }
         val notifications: Pair<String, () -> Unit> = "Notifications" to { showTab(TAB_HUB) }
@@ -1847,7 +1853,6 @@ class MainActivity : AppCompatActivity() {
         if (PrefsManager.isCurrentAppPageEnabled(this)) {
             tail.add("Application en cours" to { showCurrentAppPage() })
         }
-        tail.add(ia)
         tail.add(rapides)
         if (activeTab != TAB_APPS) tail.add(applications)
         return listOf(accueil) + pageActions + tail
@@ -1938,10 +1943,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Fenêtre IA : saisie, réponse directe, historique en session, réponses épinglées persistantes. */
-    private fun showGeminiWindow() {
+    private fun showGeminiWindow(initialQuestion: String = "", startPinned: Boolean = false) {
         val d = resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
-        var showingPinned = false
+        var showingPinned = startPinned
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(20), px(4), px(20), px(8))
@@ -2181,18 +2186,20 @@ class MainActivity : AppCompatActivity() {
             renderPinned()
         }
         refreshTabs()
-        renderDiscussion()
+        if (showingPinned) renderPinned() else renderDiscussion()
         val dlg = AlertDialog.Builder(this)
             .setTitle("IA")
             .setView(col)
             .setNegativeButton("Fermer", null)
             .showSafely()
-        input.requestFocus()
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
-            as? android.view.inputmethod.InputMethodManager
-        input.postDelayed({
-            imm?.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-        }, 250L)
+        if (!showingPinned) {
+            input.requestFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
+                as? android.view.inputmethod.InputMethodManager
+            input.postDelayed({
+                imm?.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }, 250L)
+        }
         send.setOnClickListener {
             val question = input.text.toString().trim()
             if (question.isEmpty()) return@setOnClickListener
@@ -2212,6 +2219,12 @@ class MainActivity : AppCompatActivity() {
                     send.isEnabled = true
                 }
             }.start()
+        }
+        // Question saisie sur l'accueil : envoyée aussitôt dans la fenêtre,
+        // réponse et épinglage comme d'habitude.
+        if (initialQuestion.isNotBlank()) {
+            input.setText(initialQuestion)
+            send.performClick()
         }
     }
 
@@ -3247,6 +3260,7 @@ class MainActivity : AppCompatActivity() {
             btnBooksBackHome.setTextColor(palette.accentText)
         }
         for (h in listOf(tvHomeRssHeader, tvHomeSportHeader,
+            findViewById<TextView>(R.id.tvAiTitle),
             findViewById<TextView>(R.id.tvMusicTitle),
             findViewById<TextView>(R.id.tvQuoteTitle),
             findViewById<TextView>(R.id.tvTarotTitle),
@@ -4525,6 +4539,25 @@ class MainActivity : AppCompatActivity() {
         tvWeatherTemp = findViewById(R.id.tvWeatherTemp)
         tvWeatherCity = findViewById(R.id.tvWeatherCity)
 
+        homeAiContainer = findViewById(R.id.homeAiContainer)
+        etHomeAiQuestion = findViewById(R.id.etHomeAiQuestion)
+        btnHomeAiSend = findViewById(R.id.btnHomeAiSend)
+        btnHomeAiPinned = findViewById(R.id.btnHomeAiPinned)
+        fun submitHomeAiQuestion() {
+            val question = etHomeAiQuestion.text.toString().trim()
+            etHomeAiQuestion.setText("")
+            etHomeAiQuestion.clearFocus()
+            showGeminiWindow(question)
+        }
+        btnHomeAiSend.setOnClickListener { vibrateSoft(); submitHomeAiQuestion() }
+        btnHomeAiPinned.setOnClickListener { vibrateSoft(); showGeminiWindow(startPinned = true) }
+        etHomeAiQuestion.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND ||
+                actionId == EditorInfo.IME_ACTION_DONE ||
+                actionId == EditorInfo.IME_ACTION_SEARCH) {
+                submitHomeAiQuestion(); true
+            } else false
+        }
         musicShortcutBar = findViewById(R.id.musicShortcutBar)
         musicThumbFrame = findViewById(R.id.musicThumbFrame)
         ivMusicThumb = findViewById(R.id.ivMusicThumb)
@@ -10520,6 +10553,22 @@ class MainActivity : AppCompatActivity() {
         styleText(tvSaintOfDay, TypeScale.BODY, false, palette.textSecondary)
         styleText(tvNextCalendarEvent, TypeScale.META, false, palette.accent)
         renderNextCalendarEvent()
+
+        // Champ IA de l'accueil
+        if (::homeAiContainer.isInitialized) {
+            if (flat) {
+                homeAiContainer.background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(ColorUtils.setAlphaComponent(palette.surface, if (PrefsManager.isWallpaperEnabled(this@MainActivity)) 115 else 190))
+                }
+            } else {
+                styleBox(homeAiContainer, palette.surface, true, 10f)
+            }
+            etHomeAiQuestion.background = null
+            styleEditText(etHomeAiQuestion)
+            stylePillButton(btnHomeAiSend, true)
+            stylePillButton(btnHomeAiPinned, false)
+        }
 
         // Music bar (clean & uniform)
         if (flat) {
