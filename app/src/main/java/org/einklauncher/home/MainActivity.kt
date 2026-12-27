@@ -1820,13 +1820,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun pulleyItemsForCurrentPage(): List<Pair<String, () -> Unit>> {
         // Ordre homogène partout : Accueil en premier, puis les actions de
-        // la page, puis Recherche, Réglages rapides, E-Ink, Applications,
-        // Notifications en dernier.
+        // la page, puis Recherche, IA, Réglages rapides (E-Ink y est),
+        // Applications.
         val accueil: Pair<String, () -> Unit> = "Accueil" to { btnDockHome.performClick(); Unit }
         val recherche: Pair<String, () -> Unit> = "Recherche" to { btnDockSearch.performClick(); Unit }
         val ia: Pair<String, () -> Unit> = "IA" to { showGeminiWindow() }
         val rapides: Pair<String, () -> Unit> = "Réglages rapides" to { showMeegoQuickSettings() }
-        val eink: Pair<String, () -> Unit> = "E-Ink" to { cycleEInkMode() }
         val applications: Pair<String, () -> Unit> = "Applications" to { showTab(TAB_APPS) }
         val notifications: Pair<String, () -> Unit> = "Notifications" to { showTab(TAB_HUB) }
         val pageActions: List<Pair<String, () -> Unit>> = when (activeTab) {
@@ -1850,7 +1849,6 @@ class MainActivity : AppCompatActivity() {
         }
         tail.add(ia)
         tail.add(rapides)
-        tail.add(eink)
         if (activeTab != TAB_APPS) tail.add(applications)
         return listOf(accueil) + pageActions + tail
     }
@@ -2446,19 +2444,21 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(px(20), px(4), px(20), px(8))
         }
-        fun row(label: String, action: () -> Unit) {
+        var quickDialog: AlertDialog? = null
+        fun row(label: String, action: () -> Unit): TextView {
             val line = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(0, px(9), 0, px(9))
                 setOnClickListener { action() }
             }
-            line.addView(TextView(this).apply {
+            val labelView = TextView(this).apply {
                 text = label
                 setTextColor(palette.textPrimary)
                 typeface = palette.typeface
                 textSize = TypeScale.TITLE * palette.fontScale
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            line.addView(labelView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             line.addView(TextView(this).apply {
                 text = "›"
                 setTextColor(palette.textSecondary)
@@ -2468,13 +2468,28 @@ class MainActivity : AppCompatActivity() {
             col.addView(line)
             col.addView(View(this).apply { setBackgroundColor(palette.border) },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1)))
+            return labelView
         }
-        // Visuel téléphone : batterie + profil sonore, toucher pour changer
+        // Visuel téléphone : batterie + profil sonore en cours
         val audio = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
-        fun profileLabel(): String = when (audio?.ringerMode) {
-            android.media.AudioManager.RINGER_MODE_VIBRATE -> "Vibreur"
-            android.media.AudioManager.RINGER_MODE_SILENT -> "Silencieux"
+        val notifManager = getSystemService(Context.NOTIFICATION_SERVICE)
+            as? android.app.NotificationManager
+        fun dndActive(): Boolean {
+            val filter = notifManager?.currentInterruptionFilter ?: return false
+            return filter != android.app.NotificationManager.INTERRUPTION_FILTER_ALL &&
+                filter != android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        }
+        fun profileLabel(): String = when {
+            dndActive() -> "Ne pas déranger"
+            audio?.ringerMode == android.media.AudioManager.RINGER_MODE_VIBRATE -> "Vibreur"
+            audio?.ringerMode == android.media.AudioManager.RINGER_MODE_SILENT -> "Silencieux"
             else -> "Sonnerie"
+        }
+        fun profileIndex(): Int = when {
+            dndActive() -> 2
+            audio?.ringerMode == android.media.AudioManager.RINGER_MODE_VIBRATE -> 1
+            audio?.ringerMode == android.media.AudioManager.RINGER_MODE_NORMAL -> 0
+            else -> -1
         }
         val battIntent = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battIntent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -2495,36 +2510,93 @@ class MainActivity : AppCompatActivity() {
         fun refreshPhoneCard() {
             // Pictogrammes sobres façon MeeGo : aucun emoji, juste le trait.
             val bars = if (battPct >= 0) "▰".repeat((battPct + 19) / 20).padEnd(5, '▱') else "▱▱▱▱▱"
-            val modeGlyph = when (audio?.ringerMode) {
-                android.media.AudioManager.RINGER_MODE_VIBRATE -> "≋"
-                android.media.AudioManager.RINGER_MODE_SILENT -> "∅"
+            val modeGlyph = when {
+                dndActive() -> "∅"
+                audio?.ringerMode == android.media.AudioManager.RINGER_MODE_VIBRATE -> "≋"
+                audio?.ringerMode == android.media.AudioManager.RINGER_MODE_SILENT -> "∅"
                 else -> "♪"
             }
-            phoneCard.text = "Batterie  $bars  ${if (battPct >= 0) "$battPct %" else "—"}\n$modeGlyph  Profil : ${profileLabel()}  ›"
+            phoneCard.text = "Batterie  $bars  ${if (battPct >= 0) "$battPct %" else "—"}\n$modeGlyph  Profil : ${profileLabel()}"
         }
         refreshPhoneCard()
-        phoneCard.setOnClickListener {
-            try {
-                val next = when (audio?.ringerMode) {
-                    android.media.AudioManager.RINGER_MODE_NORMAL -> android.media.AudioManager.RINGER_MODE_VIBRATE
-                    android.media.AudioManager.RINGER_MODE_VIBRATE -> android.media.AudioManager.RINGER_MODE_SILENT
-                    else -> android.media.AudioManager.RINGER_MODE_NORMAL
-                }
-                audio?.ringerMode = next
-            } catch (_: Exception) {
-                try { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) } catch (_: Exception) {}
-            }
-            refreshPhoneCard()
-        }
         col.addView(phoneCard, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = px(10)
         })
-        row("Wi-Fi") { try { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (_: Exception) {} }
-        row("Bluetooth") { try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) {} }
-        row("Données mobiles") { try { startActivity(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)) } catch (_: Exception) {} }
+        fun einkLabel(): String = when (PrefsManager.getEInkMode(this)) {
+            PrefsManager.EINK_BLACK -> "E-Ink noir"
+            PrefsManager.EINK_WHITE -> "E-Ink blanc"
+            else -> "Couleur"
+        }
+        row("Affichage : ${einkLabel()}") {
+            quickDialog?.dismiss()
+            val modes = arrayOf("E-Ink noir", "E-Ink blanc", "Couleur")
+            val checked = when (PrefsManager.getEInkMode(this)) {
+                PrefsManager.EINK_BLACK -> 0
+                PrefsManager.EINK_WHITE -> 1
+                else -> 2
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Affichage")
+                .setSingleChoiceItems(modes, checked) { d, which ->
+                    d.dismiss()
+                    setEInkMode(when (which) {
+                        0 -> PrefsManager.EINK_BLACK
+                        1 -> PrefsManager.EINK_WHITE
+                        else -> PrefsManager.EINK_OFF
+                    })
+                }
+                .setNegativeButton("Fermer", null)
+                .showSafely()
+            Unit
+        }
+        var profileRowLabel: TextView? = null
+        profileRowLabel = row("Profil : ${profileLabel()}") {
+            val profiles = arrayOf("Sonnerie", "Vibreur", "Ne pas déranger")
+            AlertDialog.Builder(this)
+                .setTitle("Profil")
+                .setSingleChoiceItems(profiles, profileIndex()) { d, which ->
+                    d.dismiss()
+                    try {
+                        when (which) {
+                            0, 1 -> {
+                                if (dndActive() &&
+                                    notifManager?.isNotificationPolicyAccessGranted == true) {
+                                    notifManager.setInterruptionFilter(
+                                        android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
+                                }
+                                audio?.ringerMode = if (which == 0)
+                                    android.media.AudioManager.RINGER_MODE_NORMAL
+                                else
+                                    android.media.AudioManager.RINGER_MODE_VIBRATE
+                            }
+                            else -> {
+                                if (notifManager?.isNotificationPolicyAccessGranted == true) {
+                                    notifManager.setInterruptionFilter(
+                                        android.app.NotificationManager.INTERRUPTION_FILTER_NONE)
+                                } else {
+                                    Toast.makeText(this,
+                                        "Autorise Ne pas déranger pour ce profil",
+                                        Toast.LENGTH_LONG).show()
+                                    try {
+                                        startActivity(Intent(
+                                            Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                                    } catch (_: Exception) {}
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {
+                        try { startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }
+                        catch (_: Exception) {}
+                    }
+                    profileRowLabel?.text = "Profil : ${profileLabel()}"
+                    refreshPhoneCard()
+                }
+                .setNegativeButton("Fermer", null)
+                .showSafely()
+            Unit
+        }
         row("Mode avion") { try { startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)) } catch (_: Exception) {} }
-        row("Ne pas déranger") { try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) {} }
         row("Localisation") { try { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } catch (_: Exception) {} }
         var torchOn = false
         row("Lampe torche") {
@@ -2537,29 +2609,8 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (_: Exception) {}
         }
-        col.addView(TextView(this).apply {
-            text = "Luminosité"
-            setTextColor(palette.textPrimary)
-            typeface = palette.typeface
-            textSize = TypeScale.TITLE * palette.fontScale
-            setPadding(0, px(10), 0, px(2))
-        })
-        col.addView(SeekBar(this).apply {
-            max = 100
-            progress = ((window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.7f) * 100).toInt()
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (!fromUser) return
-                    val attrs = window.attributes
-                    attrs.screenBrightness = (value.coerceIn(5, 100)) / 100f
-                    window.attributes = attrs
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
-            })
-        })
         val scroll = ScrollView(this).apply { addView(col) }
-        AlertDialog.Builder(this)
+        quickDialog = AlertDialog.Builder(this)
             .setTitle("Réglages rapides")
             .setView(scroll)
             .setPositiveButton("Fermer", null)
