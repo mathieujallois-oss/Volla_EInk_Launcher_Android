@@ -37,6 +37,7 @@ object TodayExtras {
     fun init(ctx: Context) {
         if (::app.isInitialized) return
         app = ctx.applicationContext
+        seedOpmlFeeds()
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
@@ -280,7 +281,88 @@ object TodayExtras {
         "https://www.lemonde.fr/rss/une.xml" to "Le Monde — à la une",
         "https://www.francetvinfo.fr/sports.rss" to "franceinfo — sport",
         "https://www.lequipe.fr/rss/actu_rss.xml" to "L'Équipe — actualité",
+        // Les flux du fichier OPML de Mathieu (1.0.11), rangés Actualité / Sport.
+        "https://www.20minutes.fr/feeds/rss-hightech.xml" to "20 Minutes — High-Tech",
+        "https://www.20minutes.fr/feeds/rss-people.xml" to "20 Minutes — People",
+        "https://www.20minutes.fr/feeds/rss-economie.xml" to "20 Minutes — Économie",
+        "https://www.20minutes.fr/feeds/rss-une.xml" to "20 Minutes — À la une",
+        "https://rmcsport.bfmtv.com/rss/fil-sport/" to "RMC Sport — Fil Sport",
+        "https://rmcsport.bfmtv.com/rss/sports-de-combat/boxe/" to "RMC Sport — Boxe",
+        "https://rmcsport.bfmtv.com/rss/football/coupe-du-monde/" to "RMC Sport — Coupe du Monde",
+        "https://rmcsport.bfmtv.com/rss/jeux-olympiques/" to "RMC Sport — Jeux Olympiques",
+        "https://rmcsport.bfmtv.com/rss/football/ligue-1/" to "RMC Sport — Ligue 1",
+        "https://rmcsport.bfmtv.com/rss/football/transferts/" to "RMC Sport — Mercato",
+        "https://rmcsport.bfmtv.com/rss/football/premier-league/" to "RMC Sport — Premier League",
     )
+
+    /** Les flux OPML de Mathieu, ajoutés une fois aux adresses (désactivés, à cocher). */
+    private val OPML_NEWS_URLS = listOf(
+        "https://www.20minutes.fr/feeds/rss-hightech.xml",
+        "https://www.20minutes.fr/feeds/rss-people.xml",
+        "https://www.20minutes.fr/feeds/rss-economie.xml",
+        "https://www.20minutes.fr/feeds/rss-une.xml",
+        "https://www.francetvinfo.fr/titres.rss",
+    )
+    private val OPML_SPORT_URLS = listOf(
+        "https://rmcsport.bfmtv.com/rss/fil-sport/",
+        "https://rmcsport.bfmtv.com/rss/sports-de-combat/boxe/",
+        "https://rmcsport.bfmtv.com/rss/football/coupe-du-monde/",
+        "https://rmcsport.bfmtv.com/rss/jeux-olympiques/",
+        "https://rmcsport.bfmtv.com/rss/football/ligue-1/",
+        "https://rmcsport.bfmtv.com/rss/football/transferts/",
+        "https://rmcsport.bfmtv.com/rss/football/premier-league/",
+    )
+
+    /**
+     * Ajoute une seule fois les flux du fichier OPML de Mathieu aux adresses
+     * Actualité et Sport. Les nouveaux arrivent désactivés (interrupteur éteint)
+     * pour ne pas inonder le feed d'un coup : il active ceux qu'il veut voir.
+     * Un flux déjà présent garde son état.
+     */
+    private fun seedOpmlFeeds() {
+        if (prefs.getBoolean("opml_seeded", false)) return
+        val disabled = disabledKeys().toMutableSet()
+        val e = prefs.edit()
+        for ((kind, opml) in listOf("news" to OPML_NEWS_URLS, "sport" to OPML_SPORT_URLS)) {
+            val current = urlsFor(kind)
+            val added = opml.filter { it !in current }
+            if (added.isNotEmpty()) {
+                e.putString(if (kind == "sport") "sport_urls" else "news_urls",
+                    (current + added).joinToString("\n"))
+                added.forEach { disabled += "$kind|$it" }
+            }
+        }
+        e.putString("disabled_urls", disabled.joinToString("\n"))
+            .putBoolean("opml_seeded", true).apply()
+    }
+
+    // ---- activer / désactiver un flux sans le supprimer ----
+
+    private fun disabledKeys(): Set<String> =
+        prefs.getString("disabled_urls", "").orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    /** Ce flux est-il visible dans le feed ? Désactivé, il reste dans les options. */
+    fun isUrlEnabled(kind: String, url: String): Boolean = "$kind|$url" !in disabledKeys()
+
+    /** Les adresses activées d'un bloc : seules celles-ci sont lues et montrées. */
+    fun enabledUrlsFor(kind: String): List<String> = urlsFor(kind).filter { isUrlEnabled(kind, it) }
+
+    /**
+     * Active ou désactive un flux sans le supprimer. Désactivé : ses titres
+     * quittent le feed aussitôt et il n'est plus lu. Réactivé : relu tout de suite.
+     */
+    fun setUrlEnabled(kind: String, url: String, on: Boolean) {
+        val disabled = disabledKeys().toMutableSet()
+        if (on) disabled -= "$kind|$url" else disabled += "$kind|$url"
+        prefs.edit().putString("disabled_urls", disabled.joinToString("\n"))
+            .putLong("extras_update", 0L).apply()
+        urlsGeneration++
+        if (!on) {
+            if (kind == "sport") sport = sport.filter { it.origin != url }
+            else news = news.filter { it.origin != url }
+            changed()
+        } else refresh(force = true)
+    }
 
     /**
      * Les adresses RSS/podcast d'un bloc ("news" ou "sport"), modifiables dans les
@@ -304,7 +386,11 @@ object TodayExtras {
         val clean = urls.map { it.trim() }
             .filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()
         val key = if (kind == "sport") "sport_urls" else "news_urls"
-        prefs.edit().putString(key, clean.joinToString("\n")).putLong("extras_update", 0L).apply()
+        // Les flux supprimés oublient aussi leur état activé/désactivé.
+        val disabled = disabledKeys().filter { !it.startsWith("$kind|") || it.substringAfter('|') in clean }
+        prefs.edit().putString(key, clean.joinToString("\n"))
+            .putString("disabled_urls", disabled.joinToString("\n"))
+            .putLong("extras_update", 0L).apply()
         urlsGeneration++
         if (kind == "sport") sport = emptyList() else news = emptyList()
         changed()
@@ -315,11 +401,20 @@ object TodayExtras {
 
     fun removeUrl(kind: String, url: String) = setUrls(kind, urlsFor(kind).filter { it != url })
 
-    fun replaceUrl(kind: String, old: String, new: String) =
+    fun replaceUrl(kind: String, old: String, new: String) {
+        val wasDisabled = !isUrlEnabled(kind, old)
         setUrls(kind, urlsFor(kind).map { if (it == old) new else it })
+        if (wasDisabled) prefs.edit()
+            .putString("disabled_urls", (disabledKeys() + "$kind|$new").joinToString("\n")).apply()
+    }
 
-    fun resetUrls(kind: String) =
-        setUrls(kind, if (kind == "sport") DEFAULT_SPORT_URLS else DEFAULT_NEWS_URLS)
+    fun resetUrls(kind: String) {
+        val defaults = if (kind == "sport") DEFAULT_SPORT_URLS else DEFAULT_NEWS_URLS
+        setUrls(kind, defaults)
+        // Les adresses d'origine reviennent activées.
+        prefs.edit().putString("disabled_urls",
+            disabledKeys().filter { it.substringAfter('|') !in defaults }.joinToString("\n")).apply()
+    }
 
     var news: List<EventItem> = emptyList()
         private set
@@ -335,8 +430,8 @@ object TodayExtras {
         if (!showNews && !showSport) return
         refreshing = true
         val generation = urlsGeneration
-        val wantedNews = newsUrls
-        val wantedSport = sportUrls
+        val wantedNews = enabledUrlsFor("news")
+        val wantedSport = enabledUrlsFor("sport")
         io.execute {
             val freshNews = if (showNews) fetchAll(wantedNews) else emptyList()
             val freshSport = if (showSport) fetchAll(wantedSport) else emptyList()
@@ -353,9 +448,14 @@ object TodayExtras {
     }
 
     private fun fetchAll(urls: List<String>): List<EventItem> {
-        val out = ArrayList<EventItem>()
-        for (u in urls) runCatching { out += Rss.fetch(app, u).items.take(5) }
-        return out.sortedByDescending { it.time }.take(5)
+        val perSource = urls.map { u ->
+            runCatching { Rss.fetch(app, u).items.take(5) }.getOrDefault(emptyList())
+        }.filter { it.isNotEmpty() }
+        // Le plus récent de chaque adresse reste visible : un podcast ajouté au Sport
+        // (L'After Foot…) n'est pas écrasé par les titres d'actualité plus fréquents.
+        val guaranteed = perSource.mapNotNull { items -> items.maxByOrNull { it.time } }
+        val rest = perSource.flatten().filter { it !in guaranteed }.sortedByDescending { it.time }
+        return (guaranteed + rest).sortedByDescending { it.time }.take(maxOf(5, guaranteed.size))
     }
 
     // ---- livre EPUB en cours ----

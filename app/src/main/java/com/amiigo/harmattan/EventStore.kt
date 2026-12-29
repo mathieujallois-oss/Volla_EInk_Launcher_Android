@@ -112,7 +112,8 @@ object EventStore {
      * posts remembered their source), and posts from apps no longer chosen for the feed.
      */
     private fun prune() {
-        val urls = rssSources.toSet()
+        // Seules les sources activées gardent leurs articles dans le feed.
+        val urls = enabledRssSources.toSet()
         val apps = feedApps
         val kept = realFeed.filter { i ->
             if (i.key.startsWith("rss:")) i.origin != null && i.origin in urls
@@ -608,6 +609,29 @@ object EventStore {
 
     val rssSources: List<String> get() = prefs.getString("rss", "")!!.lines().map { it.trim() }.filter { it.startsWith("http") }
 
+    // ---- activer / désactiver une source sans la supprimer ----
+
+    private val disabledSources: Set<String>
+        get() = prefs.getString("rss_disabled", "")!!.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    /** Cette source est-elle visible dans le feed ? Désactivée, elle reste dans les options. */
+    fun isSourceEnabled(url: String): Boolean = url !in disabledSources
+
+    /** Les sources activées : seules celles-ci sont lues et montrées. */
+    val enabledRssSources: List<String> get() = rssSources.filter { isSourceEnabled(it) }
+
+    /**
+     * Active ou désactive une source sans la supprimer. Désactivée : ses articles
+     * quittent le feed aussitôt et elle n'est plus lue. Réactivée : relue tout de suite.
+     */
+    fun setSourceEnabled(url: String, on: Boolean) {
+        val disabled = disabledSources.toMutableSet()
+        if (on) disabled -= url else disabled += url
+        prefs.edit().putString("rss_disabled", disabled.joinToString(NL)).apply()
+        prune()
+        if (on) refresh(force = true) else changed()
+    }
+
     /** The name a source goes by in settings: its feed's own title once read. */
     fun sourceName(url: String): String = runCatching { JSONObject(prefs.getString("rss_names", "{}")!!).optString(url) }.getOrNull()
         ?.takeIf { it.isNotEmpty() } ?: runCatching { java.net.URL(url).host.removePrefix("www.") }.getOrDefault(url)
@@ -623,14 +647,33 @@ object EventStore {
     /** Add a source; [items] are its posts as already read when it was checked. */
     fun addSource(url: String, name: String?, items: List<EventItem>) {
         if (url !in rssSources) prefs.edit().putString("rss", (rssSources + url).joinToString(NL)).apply()
+        // Une source (ré)ajoutée est activée.
+        if (!isSourceEnabled(url)) prefs.edit()
+            .putString("rss_disabled", disabledSources.filter { it != url }.joinToString(NL)).apply()
         name?.let { setSourceName(url, it) }
         if (items.isNotEmpty()) mergeFeed(items)
+    }
+
+    /**
+     * Import OPML : ajoute les flux (adresse + nom) pas encore présents, activés,
+     * et les lit aussitôt. Retourne le nombre de flux réellement ajoutés.
+     */
+    fun importSources(feeds: List<Pair<String, String>>): Int {
+        val current = rssSources
+        val fresh = feeds.filter { it.first.startsWith("http") && it.first !in current }
+            .distinctBy { it.first }
+        if (fresh.isEmpty()) return 0
+        prefs.edit().putString("rss", (current + fresh.map { it.first }).joinToString(NL)).apply()
+        fresh.forEach { (url, name) -> if (name.isNotEmpty()) setSourceName(url, name) }
+        refresh(force = true)
+        return fresh.size
     }
 
     private var retryPosted = false
 
     fun removeSource(url: String) {
-        prefs.edit().putString("rss", rssSources.filter { it != url }.joinToString(NL)).apply()
+        prefs.edit().putString("rss", rssSources.filter { it != url }.joinToString(NL))
+            .putString("rss_disabled", disabledSources.filter { it != url }.joinToString(NL)).apply()
         Rss.forgetIcon(app, url)
         prune()
     }
@@ -638,7 +681,8 @@ object EventStore {
     /** Remplace l'adresse d'une source (RSS ou podcast) en gardant sa place dans la liste. */
     fun replaceSource(old: String, new: String, name: String?, items: List<EventItem>) {
         if (old == new) { name?.let { setSourceName(new, it) }; if (items.isNotEmpty()) mergeFeed(items); return }
-        prefs.edit().putString("rss", rssSources.map { if (it == old) new else it }.distinct().joinToString(NL)).apply()
+        prefs.edit().putString("rss", rssSources.map { if (it == old) new else it }.distinct().joinToString(NL))
+            .putString("rss_disabled", disabledSources.map { if (it == old) new else it }.distinct().joinToString(NL)).apply()
         val names = runCatching { JSONObject(prefs.getString("rss_names", "{}")!!) }.getOrDefault(JSONObject())
         names.remove(old)
         if (!name.isNullOrEmpty()) names.put(new, name)
@@ -656,7 +700,7 @@ object EventStore {
         service?.let { s -> runCatching { setActive(s.activeNotifications ?: emptyArray()) } }
         prune()
         if (refreshing && !force) return
-        val sources = rssSources
+        val sources = enabledRssSources
         if (sources.isEmpty()) return
         refreshing = true; changed()
         io.execute {
@@ -675,8 +719,8 @@ object EventStore {
                     retryPosted = true
                     main.postDelayed({ retryPosted = false; refresh() }, RETRY_MS)
                 }
-                // A source removed while this was fetching doesn't come back.
-                val now = rssSources.toSet()
+                // A source removed or disabled while this was fetching doesn't come back.
+                val now = enabledRssSources.toSet()
                 val keep = fresh.filter { it.origin in now }
                 if (keep.isNotEmpty()) mergeFeed(keep) else changed()
             }

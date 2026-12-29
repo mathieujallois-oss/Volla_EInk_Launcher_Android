@@ -6,7 +6,10 @@ import android.graphics.BitmapFactory
 import android.text.Html
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -29,6 +32,9 @@ object Rss {
     }
 
     private const val BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+    // Simplecast et les hébergeurs podcast servent le flux aux lecteurs RSS, pas toujours à un
+    // faux navigateur de bureau : on s'annonce donc comme lecteur de flux pour les adresses directes.
+    private const val FEED_UA = "Meego Update/1.0.11 (Android; RSS podcast reader)"
 
     /** A feed as read: its own title, its home page, its picture, and the newest posts. */
     class Feed(val title: String, val items: List<EventItem>)
@@ -68,8 +74,14 @@ object Rss {
                     // A feed address as it is; otherwise the feed the page itself advertises.
                     Kind.WEBSITE -> {
                         // Adresse RSS/podcast collée telle quelle (http gardé), sinon flux annoncé par la page.
+                        // Une seule lecture complète : relire aussitôt un gros flux podcast (Simplecast,
+                        // 2 000 épisodes) faisait échouer la vérification alors que l'adresse est valide.
                         val direct = if (rawInput.startsWith("http://") || rawInput.startsWith("https://")) rawInput else "https://$v"
-                        if (runCatching { read(direct, 1) }.isSuccess) direct else discover(direct)
+                        val first = runCatching { fetch(ctx, direct) }.getOrNull()
+                        if (first != null && first.items.isNotEmpty()) {
+                            done(Found(direct, first.title.ifEmpty { null }, null, first)); return@Thread
+                        }
+                        discover(direct)
                     }
                 }
             }.getOrNull()
@@ -118,7 +130,7 @@ object Rss {
      * Connect, spacing requests to the same site and, when it says it's busy (429/503), waiting as
      * long as it asks (Retry-After / x-ratelimit-reset, at least 3s) and trying again, a few times.
      */
-    private fun open(url: String, space: Boolean = true): HttpURLConnection {
+    private fun open(url: String, space: Boolean = true, feed: Boolean = false): HttpURLConnection {
         val host = URL(url).host
         var attempt = 0
         while (true) {
@@ -127,7 +139,7 @@ object Rss {
                 if (wait > 0) Thread.sleep(wait)
                 lastAsked[host] = System.currentTimeMillis()
             }
-            val c = connect(url)
+            val c = connect(url, feed)
             val code = runCatching { c.responseCode }.getOrDefault(-1)
             if (code != 429 && code != 503) return c
             val asked = (c.getHeaderField("Retry-After") ?: c.getHeaderField("x-ratelimit-reset"))?.trim()?.toDoubleOrNull()
@@ -137,11 +149,17 @@ object Rss {
         }
     }
 
-    private fun connect(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 10_000; readTimeout = 15_000
-        // A desktop browser's identity: some sites (YouTube) send phones to a different page.
-        setRequestProperty("User-Agent", BROWSER_UA)
-        setRequestProperty("Cookie", "CONSENT=YES+")
+    private fun connect(url: String, feed: Boolean = false): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10_000; readTimeout = 20_000
+        if (feed) {
+            setRequestProperty("User-Agent", FEED_UA)
+            setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.8")
+            setRequestProperty("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.5")
+        } else {
+            // A desktop browser's identity: some sites (YouTube) send phones to a different page.
+            setRequestProperty("User-Agent", BROWSER_UA)
+            setRequestProperty("Cookie", "CONSENT=YES+")
+        }
         instanceFollowRedirects = true
     }
 
@@ -156,17 +174,137 @@ object Rss {
     )
     private class Parsed(val title: String, val link: String, val image: String, val posts: List<Raw>, val authorUri: String = "")
 
+    /**
+     * Lit un flux sans télécharger tout l'historique : un podcast Simplecast comme L'After Foot
+     * compte 2 000 épisodes et plusieurs mégaoctets, alors que le feed n'en montre que [max].
+     * On s'arrête dès que [max] épisodes/articles sont arrivés, puis on parse ce préfixe ; si le
+     * XML contient un caractère ou une entité que le parseur Android refuse, on nettoie et on
+     * réessaie, et en dernier recours on extrait les épisodes par expressions régulières.
+     */
     private fun read(url: String, max: Int = 20): Parsed {
+        val bytes = downloadFeedPrefix(url, max)
+        val parsed = runCatching { parseXml(ByteArrayInputStream(bytes), max) }.getOrNull()
+        if (parsed != null && parsed.posts.isNotEmpty()) return parsed
+        val text = decodeFeed(bytes)
+        val cleaned = runCatching { parseXml(StringReader(sanitizeXml(text)), max) }.getOrNull()
+        if (cleaned != null && cleaned.posts.isNotEmpty()) return cleaned
+        val fallback = parseLoose(text, max)
+        if (fallback.posts.isNotEmpty()) return fallback
+        return parsed ?: cleaned ?: throw IllegalArgumentException("not a feed")
+    }
+
+    /** Télécharge le début du flux, jusqu'à [max] items/entrées fermés (plafond de sécurité). */
+    private fun downloadFeedPrefix(url: String, max: Int): ByteArray {
+        // Certains services (Reddit, YouTube) exigent l'identité navigateur ; les hébergeurs
+        // podcast (Simplecast…) répondent au lecteur RSS. En cas d'échec, on essaie l'autre.
+        val browserFirst = serviceOf(url) != null
+        var lastError: Throwable? = null
+        for (feedIdentity in if (browserFirst) listOf(false, true) else listOf(true, false)) {
+            try {
+                val c = open(url, feed = feedIdentity)
+                val code = runCatching { c.responseCode }.getOrDefault(-1)
+                if (code >= 400) { c.disconnect(); throw java.io.IOException("HTTP $code for $url") }
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(64 * 1024)
+                var tail = ""
+                var closed = 0
+                c.inputStream.use { input ->
+                    while (out.size() < 16 * 1024 * 1024) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        // Compter les items fermés sans décoder tout le flux à chaque bloc.
+                        // Queue de 6 caractères : assez pour une balise coupée entre deux blocs,
+                        // trop courte pour contenir une balise déjà comptée.
+                        val chunk = tail + String(buffer, 0, n, Charsets.ISO_8859_1)
+                        closed += Regex("</(item|entry)>", RegexOption.IGNORE_CASE).findAll(chunk).count()
+                        if (closed >= max) break
+                        tail = chunk.takeLast(6)
+                    }
+                }
+                val bytes = out.toByteArray()
+                if (bytes.isNotEmpty()) return bytes
+                throw java.io.IOException("empty feed: $url")
+            } catch (e: Busy) {
+                throw e
+            } catch (e: Throwable) {
+                lastError = e
+            }
+        }
+        throw lastError ?: java.io.IOException("couldn't read $url")
+    }
+
+    private fun decodeFeed(bytes: ByteArray): String {
+        val head = String(bytes, 0, minOf(bytes.size, 512), Charsets.ISO_8859_1)
+        val charset = Regex("encoding=[\"']([^\"']+)", RegexOption.IGNORE_CASE)
+            .find(head)?.groupValues?.get(1)
+            ?.let { runCatching { charset(it) }.getOrNull() } ?: Charsets.UTF_8
+        return String(bytes, charset)
+    }
+
+    /** Retire ce qui fait échouer le parseur Android dans certains gros flux podcast. */
+    private fun sanitizeXml(text: String): String = text
+        .replace(Regex("<!DOCTYPE[^>]*>", RegexOption.IGNORE_CASE), "")
+        .filter { it == '\t' || it == '\n' || it == '\r' || it >= ' ' }
+        .replace(Regex("&(?!(amp|lt|gt|quot|apos|#\\d+|#x[0-9a-fA-F]+);)"), "&amp;")
+
+    /** Dernier recours : épisodes/articles extraits même si le XML du flux est abîmé. */
+    private fun parseLoose(text: String, max: Int): Parsed {
+        fun field(block: String, tag: String): String {
+            val m = Regex("<$tag(?:\\s[^>]*)?>(.*?)</$tag>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                .find(block) ?: return ""
+            return m.groupValues[1].trim()
+                .removePrefix("<![CDATA[").removeSuffix("]]>").trim()
+        }
+        fun attr(block: String, tag: String, name: String): String =
+            Regex("<$tag\\b[^>]*\\b$name=[\"']([^\"']*)", RegexOption.IGNORE_CASE)
+                .find(block)?.groupValues?.get(1)?.let {
+                    Html.fromHtml(it, Html.FROM_HTML_MODE_COMPACT).toString()
+                } ?: ""
+        val channelBlock = text.substringBefore("<item", text.substringBefore("<entry", text))
+        val blocks = Regex("<(item|entry)(?:\\s[^>]*)?>(.*?)</\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .findAll(text).take(max).map { it.groupValues[2] }.toList()
+        val posts = blocks.map { block ->
+            val enclosureUrl = attr(block, "enclosure", "url")
+            val enclosureType = attr(block, "enclosure", "type")
+            Raw().apply {
+                title = field(block, "title")
+                link = field(block, "link").ifEmpty { attr(block, "link", "href") }
+                body = listOf(field(block, "description"), field(block, "content:encoded"), field(block, "summary"))
+                    .maxByOrNull { it.length } ?: ""
+                date = listOf(field(block, "pubDate"), field(block, "published"), field(block, "updated"))
+                    .firstOrNull { it.isNotEmpty() } ?: ""
+                image = attr(block, "itunes:image", "href")
+                duration = field(block, "itunes:duration")
+                if (enclosureType.startsWith("audio") || enclosureUrl.substringBefore('?').lowercase()
+                        .let { it.endsWith(".mp3") || it.endsWith(".m4a") || it.endsWith(".ogg") || it.endsWith(".opus") })
+                    audio = enclosureUrl
+                else if (enclosureType.startsWith("image")) image = enclosureUrl
+            }
+        }.filter { it.title.isNotEmpty() || it.audio.isNotEmpty() || it.link.isNotEmpty() }
+        return Parsed(
+            field(channelBlock, "title"), field(channelBlock, "link"),
+            attr(channelBlock, "itunes:image", "href"), posts,
+        )
+    }
+
+    private fun parseXml(input: java.io.InputStream, max: Int): Parsed =
+        parseXml(max) { it.setInput(input, null) }
+
+    private fun parseXml(reader: StringReader, max: Int): Parsed =
+        parseXml(max) { it.setInput(reader) }
+
+    private fun parseXml(max: Int, setup: (XmlPullParser) -> Unit): Parsed {
         val items = ArrayList<Raw>()
         var channel = ""
         var channelLink = ""
         var channelImage = ""
         var authorUri = ""
         var any = false
-        open(url).inputStream.use { input ->
+        run {
             val p = Xml.newPullParser()
             p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            p.setInput(input, null)
+            setup(p)
             var cur: Raw? = null
             var titleSet = false
             var inImage = false
@@ -245,6 +383,7 @@ object Rss {
         // Subreddit feeds like r/popular mix communities: each post shows its own subreddit.
         val ownSub = Regex("reddit\\.com/r/([^/]+)").find(url)?.groupValues?.get(1)?.lowercase()
         val perSub = HashMap<String, Bitmap>()
+        val imageCache = HashMap<String, Bitmap?>()
         val items = f.posts.map { r ->
             val icon = if (service == Service.REDDIT && ownSub != null && r.category.isNotEmpty() && r.category.lowercase() != ownSub)
                 perSub.getOrPut(r.category.lowercase()) { compose(ctx, redditIcon(ctx, "r", r.category) ?: monogram("r/" + r.category), badge) }
@@ -263,7 +402,10 @@ object Rss {
             EventItem(
                 key = "rss:" + (r.audio.ifEmpty { r.link }.ifEmpty { r.title }), pkg = "", title = Html.fromHtml(r.title, Html.FROM_HTML_MODE_COMPACT).toString().ifEmpty { source },
                 body = podcastBody.ifEmpty { null }, subtitle = null, time = parseDate(r.date), icon = icon,
-                image = r.image.takeIf { it.startsWith("http") }?.let { download(it) }, intent = null,
+                // Pochette podcast répétée sur chaque épisode : téléchargée une seule fois.
+                image = r.image.takeIf { it.startsWith("http") }?.let { u ->
+                    if (u in imageCache) imageCache[u] else download(u).also { imageCache[u] = it }
+                }, intent = null,
                 // Podcast : toucher l'épisode lance l'audio, pas la page web.
                 link = r.audio.ifEmpty { r.link }.ifEmpty { null }, source = source, clearable = true, origin = url,
             )

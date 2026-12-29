@@ -779,6 +779,9 @@ class SettingsActivity : Activity() {
         group(title, labelled = true)
         val urls = TodayExtras.urlsFor(kind)
         if (urls.isEmpty()) note("Aucune adresse : ce bloc ne montrera aucun titre.")
+        else note("Interrupteur : flux visible ou masqué dans le feed, sans le supprimer " +
+            "(${TodayExtras.enabledUrlsFor(kind).size} activé(s) sur ${urls.size}). " +
+            "Toucher le nom pour modifier ou supprimer l'adresse.")
         for (url in urls) feedUrlRow(kind, url)
         item("Ajouter une adresse RSS ou podcast", null) { editFeedUrl(kind, null) }
         val defaults = if (kind == "sport") TodayExtras.DEFAULT_SPORT_URLS else TodayExtras.DEFAULT_NEWS_URLS
@@ -787,10 +790,15 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** Une adresse du feed : nom lisible et adresse entière ; toucher pour modifier/supprimer. */
+    /**
+     * Une adresse du feed : nom lisible et adresse entière, interrupteur pour
+     * l'activer ou la masquer sans la supprimer ; toucher le nom pour la
+     * modifier ou la supprimer. Masquée, la ligne est estompée.
+     */
     private fun feedUrlRow(kind: String, url: String) {
         val name = TodayExtras.URL_NAMES[url]
             ?: runCatching { java.net.URL(url).host.removePrefix("www.") }.getOrDefault(url)
+        val on = TodayExtras.isUrlEnabled(kind, url)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -801,8 +809,12 @@ class SettingsActivity : Activity() {
         }
         row.addView(android.widget.ImageView(this).apply {
             setImageBitmap(EventStore.masked(N9.bitmap(this@SettingsActivity, R.drawable.n9_app_rss)))
+            alpha = if (on) 1f else 0.4f
         }, LinearLayout.LayoutParams(N9.ipx(48), N9.ipx(48)).apply { marginEnd = N9.ipx(16) })
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            alpha = if (on) 1f else 0.45f
+        }
         texts.addView(text(name, N9.FONT_DEFAULT, Color.WHITE).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         })
@@ -810,9 +822,8 @@ class SettingsActivity : Activity() {
             maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         })
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(android.widget.ImageView(this).apply {
-            setImageBitmap(N9.bitmap(this@SettingsActivity, R.drawable.n9_drilldown))
-        }, LinearLayout.LayoutParams(N9.ipx(32), N9.ipx(32)).apply { marginStart = N9.ipx(8) })
+        row.addView(N9Switch(this, on) { v -> TodayExtras.setUrlEnabled(kind, url, v); build() },
+            LinearLayout.LayoutParams(N9.ipx(66), N9.ipx(42)).apply { marginStart = N9.ipx(12) })
         list.addView(row, fullWidth())
         lastRow = null
     }
@@ -913,12 +924,16 @@ class SettingsActivity : Activity() {
             "and Threads don't publish public feeds, so this is how their updates reach it.")
         val sources = EventStore.rssSources
         if (sources.isNotEmpty()) group("Sources")
+        if (sources.isNotEmpty()) note("Interrupteur : source visible ou masquée dans le feed, sans la supprimer " +
+            "(${EventStore.enabledRssSources.size} activée(s) sur ${sources.size}). " +
+            "Toucher le nom pour modifier ou supprimer l'adresse.")
         for (url in sources) sourceRow(url)
         if (EventStore.rssSources.any { it.contains("reddit.com") }) {
             item("Reddit icons", if (EventStore.redditClientId != null) "On — subreddit and user icons come from Reddit"
                 else "Letters for now — tap to add a Reddit app ID for the real icons") { redditIcons() }
         }
         item("Add a source", "Flux RSS, podcast ou compte") { addAccount() }
+        item("Importer un fichier OPML", "Ajoute tous les flux du fichier aux sources, activables un par un") { pickOpml() }
     }
 
     // ---- dialogs ----
@@ -932,9 +947,14 @@ class SettingsActivity : Activity() {
             EventStore.feedApps, keyOf = { it.pkg }, dim = false) { EventStore.setFeedApps(it); build() }
     }
 
-    /** A feed source: its icon, name and address; tap to edit its address or remove it. */
+    /**
+     * A feed source: its icon, name and address, and a switch to show or hide it
+     * without removing it; tap the name to edit its address or remove it.
+     * Hidden, the row is dimmed.
+     */
     private fun sourceRow(url: String) {
         val name = EventStore.sourceName(url)
+        val on = EventStore.isSourceEnabled(url)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -943,26 +963,79 @@ class SettingsActivity : Activity() {
             background = pressedBg()
             setOnClickListener {
                 dialog().setTitle(name)
-                    .setItems(arrayOf("Modifier l'adresse RSS ou podcast", "Supprimer")) { _, i ->
-                        if (i == 0) editSource(url) else dialog().setTitle("Supprimer $name ?")
-                            .setMessage("Ses articles ou épisodes sont aussi retirés du feed.")
-                            .setPositiveButton("Supprimer") { _, _ -> EventStore.removeSource(url); build() }
-                            .setNegativeButton(android.R.string.cancel, null).show()
+                    .setItems(arrayOf(
+                        if (on) "Masquer dans le feed (sans supprimer)" else "Afficher dans le feed",
+                        "Modifier l'adresse RSS ou podcast", "Supprimer")) { _, i ->
+                        when (i) {
+                            0 -> { EventStore.setSourceEnabled(url, !on); build() }
+                            1 -> editSource(url)
+                            else -> dialog().setTitle("Supprimer $name ?")
+                                .setMessage("Ses articles ou épisodes sont aussi retirés du feed.")
+                                .setPositiveButton("Supprimer") { _, _ -> EventStore.removeSource(url); build() }
+                                .setNegativeButton(android.R.string.cancel, null).show()
+                        }
                     }
                     .setNegativeButton(android.R.string.cancel, null).show()
             }
         }
         val icon = android.widget.ImageView(this).apply {
             setImageBitmap(Rss.savedIcon(this@SettingsActivity, url) ?: EventStore.masked(N9.bitmap(this@SettingsActivity, R.drawable.n9_app_rss)))
+            alpha = if (on) 1f else 0.4f
         }
         row.addView(icon, LinearLayout.LayoutParams(N9.ipx(48), N9.ipx(48)).apply { marginEnd = N9.ipx(16) })
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            alpha = if (on) 1f else 0.45f
+        }
         texts.addView(text(name, N9.FONT_DEFAULT, Color.WHITE).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         texts.addView(text(url.removePrefix("https://").removePrefix("www."), N9.FONT_XSMALL, N9.COLOR_INVERTED_SECONDARY_FOREGROUND).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         })
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(N9Switch(this, on) { v -> EventStore.setSourceEnabled(url, v); build() },
+            LinearLayout.LayoutParams(N9.ipx(66), N9.ipx(42)).apply { marginStart = N9.ipx(12) })
         list.addView(row, fullWidth())
+        lastRow = null
+    }
+
+    /** Choisit un fichier OPML à importer dans les sources du feed. */
+    private fun pickOpml() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        @Suppress("DEPRECATION")
+        runCatching { startActivityForResult(i, REQ_OPML) }
+    }
+
+    /**
+     * Importe les flux d'un fichier OPML dans les sources générales, activés et
+     * activables un par un ensuite. Les flux déjà présents — y compris dans
+     * Actualité et Sport — ne sont pas ajoutés en double.
+     */
+    private fun importOpml(uri: Uri) {
+        Thread {
+            val text = runCatching {
+                contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+            }.getOrNull().orEmpty()
+            fun attr(tag: String, name: String): String =
+                Regex("\\b$name\\s*=\\s*\"([^\"]*)\"", RegexOption.IGNORE_CASE)
+                    .find(tag)?.groupValues?.get(1)
+                    ?.let { android.text.Html.fromHtml(it, android.text.Html.FROM_HTML_MODE_COMPACT).toString() }
+                    .orEmpty()
+            val known = (EventStore.rssSources + TodayExtras.urlsFor("news") + TodayExtras.urlsFor("sport")).toSet()
+            val feeds = Regex("<outline\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(text)
+                .map { m -> attr(m.value, "xmlUrl") to attr(m.value, "text").ifEmpty { attr(m.value, "title") } }
+                .filter { it.first.startsWith("http") && it.first !in known }
+                .distinctBy { it.first }.toList()
+            val added = EventStore.importSources(feeds)
+            runOnUiThread {
+                Toast.makeText(this, when {
+                    feeds.isEmpty() && text.isEmpty() -> "Fichier OPML illisible"
+                    added == 0 -> "Aucun nouveau flux : ils sont déjà dans le feed"
+                    else -> "$added flux OPML ajouté(s) aux sources"
+                }, Toast.LENGTH_LONG).show()
+                build()
+            }
+        }.start()
     }
 
     /** Modifie l'adresse d'une source RSS/podcast du feed, vérifiée avant d'être gardée. */
@@ -1074,6 +1147,10 @@ class SettingsActivity : Activity() {
             }.start()
             return
         }
+        if (resultCode == RESULT_OK && uri != null && requestCode == REQ_OPML) {
+            importOpml(uri)
+            return
+        }
         if (resultCode == RESULT_OK && uri != null && requestCode == REQ_EPUB) {
             TodayExtras.setEpub(this, uri) { ok ->
                 Toast.makeText(this, if (ok) "Livre ajouté au feed : " + (TodayExtras.epubTitle ?: "") else "Ce fichier n'est pas un EPUB lisible", Toast.LENGTH_SHORT).show()
@@ -1131,6 +1208,7 @@ class SettingsActivity : Activity() {
         private const val REQ_BACKUP = 0x80
         private const val REQ_RESTORE = 0x81
         private const val REQ_EPUB = 0x82
+        private const val REQ_OPML = 0x83
         const val EXTRA_PANEL = "panel"
     }
 

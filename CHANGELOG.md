@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.11-beta — 29 December 2026
+
+- **Every feed can be switched on or off without deleting it**: News addresses, Sport addresses and general sources each get a switch in the feed options. Off, its headlines leave the feed and it is no longer fetched, but it stays listed (dimmed) ready to switch back on; on again, it is re-read straight away. A counter shows how many are on.
+- **Mathieu's OPML feeds are seeded once**: 20 Minutes High-Tech, People, Économie and À la une plus franceinfo headlines under News; RMC Sport Fil Sport, Boxe, Coupe du Monde, Jeux Olympiques, Ligue 1, Mercato and Premier League under Sport. New ones start switched off so the feed is not flooded; he turns on the ones he wants to see.
+- **Import an OPML file** from the feed options: all its feeds join the general sources (no duplicates with News/Sport), each switchable afterwards.
+
+## 1.0.10-beta — 29 December 2026
+
+- **Large podcast feeds (Simplecast, e.g. L'After Foot) now load**: a pasted RSS/podcast address is read once instead of twice, the app announces itself as an RSS reader with a browser fallback, only the newest episodes are downloaded instead of the whole 2,000-episode history, and the XML parser tolerates stray characters/entities with a loose-extraction fallback. The repeated podcast cover is downloaded once, and the newest item of each News/Sport address stays visible in the feed.
+
 ## 1.0.9-beta — 29 December 2026
 
 - **News and sport feed addresses are editable**: the current addresses (franceinfo headlines, Le Monde front page, franceinfo sport, L'Équipe) are listed in full in the feed options; tap one to edit or delete it, add another RSS or podcast address to News or Sport, or restore the original addresses. Addresses are checked before being kept and headlines reload straight away.

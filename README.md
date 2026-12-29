@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.9-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.11-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,17 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.11-beta — flux activables sans suppression, OPML de Mathieu
+
+- Chaque flux RSS/podcast a un **interrupteur** dans les options du feed (Adresses Actualité, Adresses Sport et Sources générales) : activé, il est lu et visible ; désactivé, ses titres quittent le feed et il n'est plus lu, **sans être supprimé**. La ligne est estompée quand le flux est masqué, et le compteur « x activé(s) sur y » aide à ajuster ce que l'on veut voir.
+- Les **12 flux du fichier OPML de Mathieu** sont ajoutés une fois : 20 Minutes High-Tech, People, Économie et À la une + franceinfo titres dans Actualité ; RMC Sport Fil Sport, Boxe, Coupe du Monde, Jeux Olympiques, Ligue 1, Mercato et Premier League dans Sport. Les nouveaux arrivent **désactivés** pour ne pas inonder le feed : à activer un par un selon l'envie. Un flux déjà présent garde son état.
+- **Importer un fichier OPML** (options du feed, sous Add a source) : ajoute tous les flux du fichier aux sources générales, sans doublon avec Actualité/Sport, chacun activable ensuite par son interrupteur.
+
+## 1.0.10-beta — gros flux podcast Simplecast corrigés
+
+- Adresse podcast Simplecast (ex. L'After Foot, 2 000 épisodes) acceptée et lue : vérification en une seule lecture, identité de lecteur RSS avec repli navigateur, téléchargement limité aux épisodes récents au lieu de tout l'historique, parseur XML tolérant (caractères/entités abîmés nettoyés, extraction de secours), pochette répétée téléchargée une seule fois.
+- Le plus récent titre ou épisode de chaque adresse Actualité/Sport reste visible dans le feed, sans être écrasé par les autres adresses.
 
 ## 1.0.9-beta — adresses RSS et podcast modifiables
 
