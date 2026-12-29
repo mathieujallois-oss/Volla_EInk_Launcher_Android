@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.23-beta — 30 December 2026
+
+- **Feed menu reorganised into clear sub-menus**: the one long mixed page is gone. The Feed menu now opens on a short main menu — **Flux RSS et podcasts**, **Notifications des applications**, **Contenu du feed**, **Sport en direct (ESPN)** and **Ordre du feed** — each opening its own sub-menu (Back returns to the main menu). RSS/podcast feeds and app notifications are no longer mixed in the same list: the RSS sub-menu holds the feed list and the single add/search/OPML entries, the app-notifications sub-menu holds access, chosen apps and the diagnostic. A feed added from search opens straight into the RSS sub-menu, highlighted as before. In the feed itself they are now two separate blocks in the feed order too ("Flux RSS et podcasts" and "Notifications des applications", the latter inserted just after the former, keeping the chosen order).
+- **MeeGo logo**: "Mee" in black and "Go" in magenta on a white plaque, at the top of the Feed menu and on the About page, and as the app icon.
+
 ## 1.0.22-beta — 30 December 2026
 
 - **Live Clock icon**: with the N9 icons, the Clock icon's hands show the real time, orange second hand included, updated while home is on screen.

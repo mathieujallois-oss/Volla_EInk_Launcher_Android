@@ -109,6 +109,59 @@ class SettingsActivity : Activity() {
     /** Flux que le menu doit montrer après un ajout depuis la recherche. */
     private var highlightedFeedUrl: String? = null
 
+    /**
+     * Sous-menu ouvert dans le menu Feed : null = menu principal, sinon
+     * "rss", "apps", "content", "sport" ou "order". Les flux RSS et les
+     * notifications des applications ne sont jamais mélangés dans une même
+     * liste : chacun a son sous-menu.
+     */
+    private var feedPage: String? = null
+
+    private fun feedMenuTitle(): String = when (feedPage) {
+        "rss" -> "Flux RSS et podcasts"
+        "apps" -> "Notifications des applications"
+        "content" -> "Contenu du feed"
+        "sport" -> "Sport en direct (ESPN)"
+        "order" -> "Ordre du feed"
+        else -> getString(R.string.feeds)
+    }
+
+    private fun openFeedPage(to: String?) {
+        feedPage = to
+        build()
+        scroll.post { scroll.scrollTo(0, 0) }
+    }
+
+    /**
+     * Le logo MeeGo de la capture : « Mee » en noir, « Go » en magenta, sur
+     * une plaque blanche (le noir resterait invisible sur le fond noir).
+     */
+    private fun meegoLogo(textSize: Float = 54f): View {
+        val label = TextView(this).apply {
+            val word = android.text.SpannableString("MeeGo")
+            word.setSpan(android.text.style.ForegroundColorSpan(Color.BLACK), 0, 3,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            word.setSpan(android.text.style.ForegroundColorSpan(0xFFE6007E.toInt()), 3, 5,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text = word
+            gravity = Gravity.CENTER
+            typeface = N9.bold
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(textSize))
+            includeFontPadding = false
+            contentDescription = "MeeGo"
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(N9.ipx(18), N9.ipx(10), N9.ipx(18), N9.ipx(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = N9.px(14f)
+            }
+            addView(label)
+        }
+    }
+
     private fun feedRowBackground(url: String): android.graphics.drawable.Drawable =
         if (url == highlightedFeedUrl)
             android.graphics.drawable.StateListDrawable().apply {
@@ -131,6 +184,7 @@ class SettingsActivity : Activity() {
     /** Ouvre le menu Feed et y montre le flux ajouté ou déjà présent. */
     private fun showFeedInMenu(url: String) {
         highlightedFeedUrl = url
+        feedPage = "rss"
         if (panel != null) intent?.putExtra(EXTRA_PANEL, "feed")
         else page = "Feed"
         build()
@@ -415,7 +469,7 @@ class SettingsActivity : Activity() {
         Section("Today", R.drawable.n9_settings_time_date, {
             when (Weather.mode) { Weather.MODE_OFF -> "Notifications, weather off"; else -> "Notifications, weather" } }) { today() },
         Section("Feed", R.drawable.n9_settings_notification, {
-            val n = EventStore.rssSources.size; if (n == 0) "Social apps" else "Social apps, $n sources" }) { feed() },
+            "${EventStore.enabledRssSources.size} flux RSS · ${EventStore.feedApps.size} applications" }) { feed() },
         Section("About", R.drawable.n9_settings_description, { "Version $version" }) { about() },
     ) }
 
@@ -439,7 +493,7 @@ class SettingsActivity : Activity() {
             pinned?.removeAllViews()
             if (sheet == "feed") {
                 // Feeds: its own page, a title and no preview.
-                sheetHeader(getString(R.string.feeds))
+                sheetHeader(feedMenuTitle())
                 list.setPadding(indent, N9.ipx(12), indent, N9.ipx(160))
                 panelContent(sheet)
                 list.addView(View(this), LinearLayout.LayoutParams(1, N9.ipx(40)))
@@ -467,7 +521,7 @@ class SettingsActivity : Activity() {
             list.addView(View(this), LinearLayout.LayoutParams(1, N9.ipx(8)))
             for (sec in sections) item(sec.name, sec.summary(), sec.icon) { goTo(sec.name) }
         } else {
-            header(p.name)
+            header(if (p.name == "Feed") feedMenuTitle() else p.name)
             p.content()
         }
         list.addView(View(this), LinearLayout.LayoutParams(1, N9.ipx(40)))
@@ -482,6 +536,7 @@ class SettingsActivity : Activity() {
     private var paging = false
     private fun goTo(to: String?) {
         if (paging) return
+        if (to == "Feed") feedPage = null
         paging = true
         val forward = to != null
         val shift = scroll.width * 0.3f * (if (forward) 1f else -1f)
@@ -494,7 +549,8 @@ class SettingsActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        if (panel != null) closeSheet()
+        if (feedPage != null && (panel == "feed" || page == "Feed")) openFeedPage(null)
+        else if (panel != null) closeSheet()
         else if (page != null) goTo(null)
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -580,9 +636,8 @@ class SettingsActivity : Activity() {
     private fun about() {
         // The app's icon and name, as the N9 showed the system's.
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, N9.ipx(16), 0, N9.ipx(12)) }
-        head.addView(android.widget.ImageView(this).apply { setImageBitmap(N9.bitmap(this@SettingsActivity, R.drawable.n9_app_theme)) },
-            LinearLayout.LayoutParams(N9.ipx(80), N9.ipx(80)).apply { marginEnd = N9.ipx(20) })
-        head.addView(text(getString(R.string.app_name), 32f, Color.WHITE))
+        head.addView(meegoLogo(46f), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = N9.ipx(16) })
+        head.addView(text("Update", 32f, Color.WHITE))
         list.addView(head)
         list.addView(text("Version: $version", 26f, Color.WHITE).apply { setPadding(0, N9.ipx(4), 0, N9.ipx(20)) })
         // Buttons, as the N9's Create backup / Update device software.
@@ -787,9 +842,16 @@ class SettingsActivity : Activity() {
     }
 
 
-    /** Les blocs personnels du feed, en option et dans l'ordre choisi dans cette vue. */
+    /** Tous les blocs personnels du feed (vue Today) : contenu, sport, ordre. */
     private fun feedExtrasOptions() {
-        group("Feed", labelled = true)
+        feedContentOptions()
+        feedEspnOptions()
+        feedOrderOptions()
+    }
+
+    /** Citation, livre EPUB, horoscope et jeux : le contenu personnel du feed. */
+    private fun feedContentOptions() {
+        group("Contenu du feed", labelled = true)
         switchItem("Citation", "La citation inspirante du jour dans le feed ; toucher la citation en montre une autre", TodayExtras.showQuote) { TodayExtras.showQuote = it }
         switchItem("Livre EPUB", "Ton livre en cours dans le feed, avec sa jaquette ; toucher l'ouvre dans le lecteur int\u00E9gr\u00E9 plein \u00E9cran, voix française de France", TodayExtras.showEpub) { TodayExtras.showEpub = it }
         if (TodayExtras.showEpub) item("Choisir le livre EPUB", TodayExtras.epubTitle ?: "Aucun livre choisi") { pickEpub() }
@@ -798,10 +860,19 @@ class SettingsActivity : Activity() {
             dialog().setTitle("Signe").setItems(TodayExtras.SIGNS) { _, i -> TodayExtras.sign = i; build() }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
-        switchItem("Sport en direct (ESPN)", "Scores ESPN en direct dans le feed, pour les seules compétitions cochées ci-dessous", TodayExtras.showEspnLive) { TodayExtras.showEspnLive = it }
-        espnFollowOptions()
         switchItem("Jeux", "Bibliothèque Game Boy et Game Boy Color dans le feed, image du jeu en cours, console noir OLED", TodayExtras.showGames) { TodayExtras.showGames = it }
         if (TodayExtras.showGames) item("Ouvrir les jeux", TodayExtras.lastGameTitle(this) ?: "Ajouter une ROM .gb ou .gbc") { TodayExtras.openGames(this) }
+    }
+
+    /** Sport en direct ESPN : l'interrupteur, puis les compétitions à suivre. */
+    private fun feedEspnOptions() {
+        group("Sport en direct (ESPN)", labelled = true)
+        switchItem("Sport en direct (ESPN)", "Scores ESPN en direct dans le feed, pour les seules compétitions cochées ci-dessous", TodayExtras.showEspnLive) { TodayExtras.showEspnLive = it }
+        espnFollowOptions()
+    }
+
+    /** L'ordre des blocs dans le feed, monter / descendre, effet immédiat. */
+    private fun feedOrderOptions() {
         group("Ordre du feed", labelled = true)
         val order = TodayExtras.feedOrder
         for ((i, id) in order.withIndex()) feedOrderRow(id, i, order.size)
@@ -863,42 +934,76 @@ class SettingsActivity : Activity() {
         runCatching { startActivityForResult(i, REQ_EPUB) }
     }
 
+    /**
+     * Le menu Feed, réorganisé en rubriques claires : un menu principal court,
+     * puis un sous-menu par sujet. Les flux RSS/podcasts et les notifications
+     * des applications sont séparés, jamais mélangés dans la même liste.
+     */
     private fun feed() {
-        // Sans accès aux notifications, les applications cochées ne peuvent rien
-        // poster dans le feed : le dire ici, pas seulement dans Today.
-        if (!notificationsAllowed()) {
-            item("Allow notification access", "Needed for the chosen apps to post in the feed") {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }
-        } else if (EventStore.service == null) {
-            item("Reconnect notifications", "Access is allowed but Android has not reconnected the listener yet") {
-                EventStore.ensureNotificationListener(); EventStore.refresh()
-            }
+        when (feedPage) {
+            "rss" -> { feedBackRow(); feedRssOptions() }
+            "apps" -> { feedBackRow(); feedAppNotificationOptions() }
+            "content" -> { feedBackRow(); feedContentOptions() }
+            "sport" -> { feedBackRow(); feedEspnOptions() }
+            "order" -> { feedBackRow(); feedOrderOptions() }
+            else -> feedMainMenu()
         }
-        feedExtrasOptions()
-        val feedApps = EventStore.feedApps
-        val feedNames = Apps.installed.filter { it.pkg in feedApps }.map { it.label }.distinct()
-        item("Apps in the feed", if (feedNames.isEmpty()) "None" else feedNames.joinToString(", ")) { pickFeedApps() }
-        note("Their notifications (new posts, comments, mentions) are kept in the feed. Facebook, Instagram, X " +
-            "and Threads don't publish public feeds, so this is how their updates reach it.")
-        // Diagnostic visible : accès, écouteur relié, notifications actives et
-        // dernier post reçu — pour vérifier d'un coup d'œil que ça fonctionne.
-        val counts = EventStore.activeNotificationCounts()
-        val last = EventStore.lastFeedNotification
-        val lastText = if (last == null) "aucun post d'application reçu pour l'instant"
-            else "dernier post reçu : " + (last.second ?: "application") + ", " +
-                android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(last.first))
-        note(when {
-            !notificationsAllowed() -> "Notifications du feed : accès non accordé — les applications cochées ne peuvent rien poster."
-            !EventStore.listenerConnected -> "Notifications du feed : accès accordé mais écouteur non relié par Android — touche Reconnect notifications ci-dessus."
-            counts == null -> "Notifications du feed : écouteur relié, $lastText."
-            else -> "Notifications du feed : écouteur relié, ${counts.first} notification(s) active(s) " +
-                "dont ${counts.second} des applications cochées, $lastText."
-        })
-        // Une seule liste de flux RSS (actualité, info sport, podcasts…) et
-        // un seul endroit pour en ajouter : recherche par nom, adresse, OPML.
+    }
+
+    private fun feedBackRow() {
+        item("‹  Retour au menu Feed", null, drill = false) { openFeedPage(null) }
+        lastRow = null
+    }
+
+    private fun feedMainMenu() {
+        val logoRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, N9.ipx(10), 0, N9.ipx(4))
+        }
+        logoRow.addView(meegoLogo(), LinearLayout.LayoutParams(-2, -2))
+        list.addView(logoRow)
+        list.addView(text("Choisis une rubrique : chaque sujet a son sous-menu.",
+            20f, 0xFF8C8C8C.toInt(), light = true).apply { setPadding(0, N9.ipx(4), 0, N9.ipx(10)) })
+        lastRow = null
+
         val sources = EventStore.rssSources
-        group("Flux RSS", labelled = true)
+        item("Flux RSS et podcasts",
+            "${EventStore.enabledRssSources.size} activé(s) sur ${sources.size}",
+            R.drawable.n9_app_rss) { openFeedPage("rss") }
+
+        val feedApps = EventStore.feedApps
+        item("Notifications des applications",
+            when {
+                !notificationsAllowed() -> "Accès aux notifications à autoriser"
+                feedApps.isEmpty() -> "Aucune application choisie"
+                else -> "${feedApps.size} application(s) choisie(s)"
+            },
+            R.drawable.n9_settings_notification) { openFeedPage("apps") }
+
+        val content = listOfNotNull(
+            "Citation".takeIf { TodayExtras.showQuote },
+            "Livre EPUB".takeIf { TodayExtras.showEpub },
+            "Horoscope".takeIf { TodayExtras.showHoroscope },
+            "Jeux".takeIf { TodayExtras.showGames })
+        item("Contenu du feed",
+            if (content.isEmpty()) "Aucun bloc activé" else content.joinToString(", "),
+            R.drawable.n9_settings_personalize) { openFeedPage("content") }
+
+        item("Sport en direct (ESPN)",
+            if (TodayExtras.showEspnLive) "${TodayExtras.espnFollows().size} compétition(s) suivie(s)" else "Désactivé",
+            R.drawable.n9_settings_overview) { openFeedPage("sport") }
+
+        val order = TodayExtras.feedOrder.mapNotNull { TodayExtras.BLOCK_LABELS[it] }
+        item("Ordre du feed",
+            order.take(3).joinToString(", ") + if (order.size > 3) "…" else "",
+            R.drawable.n9_settings_time_date) { openFeedPage("order") }
+    }
+
+    /** Sous-menu flux RSS et podcasts : la liste, et le seul endroit pour en ajouter. */
+    private fun feedRssOptions() {
+        val sources = EventStore.rssSources
+        group("Flux RSS et podcasts", labelled = true)
         note("Interrupteur : flux visible ou masqué dans le feed, sans le supprimer " +
             "(${EventStore.enabledRssSources.size} activé(s) sur ${sources.size}). " +
             "Toucher le nom pour modifier ou supprimer l'adresse.")
@@ -907,9 +1012,53 @@ class SettingsActivity : Activity() {
             item("Reddit icons", if (EventStore.redditClientId != null) "On — subreddit and user icons come from Reddit"
                 else "Letters for now — tap to add a Reddit app ID for the real icons") { redditIcons() }
         }
+        group("Ajouter un flux", labelled = true)
         item("Rechercher un podcast ou un flux RSS", "Par nom, sans adresse à connaître") { searchFeed() }
         item("Ajouter un flux RSS ou podcast", "Par adresse, ou compte (Reddit, YouTube…)") { addAccount() }
         item("Importer un fichier OPML", "Ajoute tous les flux du fichier, activables un par un") { pickOpml() }
+    }
+
+    /**
+     * Sous-menu notifications des applications : accès, applications choisies
+     * et diagnostic, séparés des flux RSS.
+     */
+    private fun feedAppNotificationOptions() {
+        group("Notifications des applications", labelled = true)
+        // Sans accès aux notifications, les applications choisies ne peuvent
+        // rien poster dans le feed : le dire ici, pas seulement dans Today.
+        if (!notificationsAllowed()) {
+            item("Autoriser l'accès aux notifications", "Nécessaire pour que les applications choisies postent dans le feed") {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+        } else if (EventStore.service == null) {
+            item("Reconnecter les notifications", "Accès autorisé, mais Android n'a pas encore relié l'écouteur") {
+                EventStore.ensureNotificationListener(); EventStore.refresh()
+            }
+        }
+        val feedApps = EventStore.feedApps
+        val feedNames = Apps.installed.filter { it.pkg in feedApps }.map { it.label }.distinct()
+        item("Applications choisies", when {
+            feedNames.isEmpty() -> "Aucune"
+            feedNames.joinToString(", ").length <= 42 -> feedNames.joinToString(", ")
+            else -> "${feedNames.size} applications : ${feedNames.first()}…"
+        }) { pickFeedApps() }
+        note("Leurs notifications (nouveaux posts, commentaires, mentions) sont gardées dans le feed. " +
+            "Facebook, Instagram, X et Threads ne publient pas de flux public : c'est ainsi que leurs " +
+            "nouveautés y arrivent.")
+        // Diagnostic visible : accès, écouteur relié, notifications actives et
+        // dernier post reçu — pour vérifier d'un coup d'œil que ça fonctionne.
+        val counts = EventStore.activeNotificationCounts()
+        val last = EventStore.lastFeedNotification
+        val lastText = if (last == null) "aucun post d'application reçu pour l'instant"
+            else "dernier post reçu : " + (last.second ?: "application") + ", " +
+                android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(last.first))
+        note(when {
+            !notificationsAllowed() -> "Notifications du feed : accès non accordé — les applications choisies ne peuvent rien poster."
+            !EventStore.listenerConnected -> "Notifications du feed : accès accordé mais écouteur non relié par Android — touche Reconnecter les notifications ci-dessus."
+            counts == null -> "Notifications du feed : écouteur relié, $lastText."
+            else -> "Notifications du feed : écouteur relié, ${counts.first} notification(s) active(s) " +
+                "dont ${counts.second} des applications choisies, $lastText."
+        })
     }
 
     // ---- dialogs ----
@@ -919,7 +1068,7 @@ class SettingsActivity : Activity() {
         val byPkg = Apps.installed.filter { it.pkg != packageName }.associateBy { it.pkg }.values
         val social = byPkg.filter { it.pkg in EventStore.SOCIAL }.sortedBy { it.label.lowercase() }
         val others = byPkg.filter { it.pkg !in EventStore.SOCIAL }.sortedBy { it.label.lowercase() }
-        pickApps(this, "Apps in the feed", "their notifications become feed posts", social + others,
+        pickApps(this, "Notifications des applications", "leurs notifications deviennent des posts du feed", social + others,
             EventStore.feedApps, keyOf = { it.pkg }, dim = false) { EventStore.setFeedApps(it); build() }
     }
 

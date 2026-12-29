@@ -45,7 +45,7 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/n9_app_theme"
+        android:icon="@drawable/meego_logo_icon"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Harmattan">

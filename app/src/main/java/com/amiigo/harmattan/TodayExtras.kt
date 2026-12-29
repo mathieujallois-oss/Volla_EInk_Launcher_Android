@@ -77,11 +77,11 @@ object TodayExtras {
 
     // ---- ordre des éléments du feed (modifiable dans les options de la vue) ----
 
-    val BLOCKS = listOf("quote", "epub", "horoscope", "espn", "games", "rss")
+    val BLOCKS = listOf("quote", "epub", "horoscope", "espn", "games", "rss", "apps")
     val BLOCK_LABELS = mapOf(
         "quote" to "Citation", "epub" to "Livre EPUB", "horoscope" to "Horoscope",
         "espn" to "Sport en direct (ESPN)", "games" to "Jeux",
-        "rss" to "Flux RSS et applications",
+        "rss" to "Flux RSS et podcasts", "apps" to "Notifications des applications",
     )
 
     /** L'ordre choisi ; les blocs inconnus ou absents sont réconciliés sans perdre le choix. */
@@ -99,7 +99,15 @@ object TodayExtras {
                     }
                 }
                 .filter { it in BLOCKS }.distinct()
-            return saved + BLOCKS.filter { it !in saved }
+            val reconciled = (saved + BLOCKS.filter { it !in saved }).toMutableList()
+            // Séparation 1.0.23 : les notifications des applications ont leur
+            // propre bloc, juste après les flux RSS, à la place qu'occupait
+            // l'ancien bloc mélangé — sans perdre l'ordre déjà choisi.
+            if ("apps" !in saved && "rss" in saved) {
+                reconciled.remove("apps")
+                reconciled.add(reconciled.indexOf("rss") + 1, "apps")
+            }
+            return reconciled
         }
 
     fun moveBlock(id: String, delta: Int) {

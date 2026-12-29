@@ -287,8 +287,13 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
                         "Jeux \u00B7 toucher pour jouer", cover = TodayExtras.lastGameCover(context)) { TodayExtras.openGames(context) }
                 }
             }
-            // Flux RSS ajoutés à la main et posts des applications du feed.
-            "rss" -> for ((i, f) in feed.withIndex()) {
+            // Flux RSS et podcasts, séparés des notifications des applications :
+            // deux blocs distincts, chacun à sa place dans l'ordre du feed.
+            "rss" -> for ((i, f) in feed.filter { it.key.startsWith("rss:") }.withIndex()) {
+                if (i > 0) rows += ("fs:" + f.key) to { SeparatorRow(context) }
+                rows += ("f:" + f.key) to { FeedRow(context, f) }
+            }
+            "apps" -> for ((i, f) in feed.filter { !it.key.startsWith("rss:") }.withIndex()) {
                 if (i > 0) rows += ("fs:" + f.key) to { SeparatorRow(context) }
                 rows += ("f:" + f.key) to { FeedRow(context, f) }
             }

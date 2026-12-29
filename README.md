@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.22-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.23-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,11 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.23-beta — menu Feed réorganisé, logo MeeGo
+
+- Menu Feed en rubriques claires : **Flux RSS et podcasts**, **Notifications des applications**, **Contenu du feed**, **Sport en direct (ESPN)**, **Ordre du feed**, chacun dans son sous-menu ; flux RSS et notifications d'applications ne sont plus mélangés, ni dans le menu ni dans les blocs du feed (deux blocs distincts dans l'ordre du feed).
+- Logo MeeGo « Mee » noir et « Go » magenta sur plaque blanche, en tête du menu Feed, dans À propos et en icône de l'application.
 
 ## 1.0.22-beta — icônes vivantes Horloge et Maps, réveil dans la barre
 
