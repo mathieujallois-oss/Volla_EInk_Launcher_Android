@@ -261,6 +261,7 @@ class HomeActivity : Activity() {
         MediaWatcher.init(this)
         Weather.init(this)
         TodayExtras.init(this)
+        Wallpaper.applyRecentsBlackOnce(this)
 
         root = FrameLayout(this).apply { setBackgroundColor(N9.COLOR_INVERTED_BACKGROUND) }
         home = SwipeHome(this)

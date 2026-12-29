@@ -742,6 +742,14 @@ class SettingsActivity : Activity() {
         }
         feedExtrasOptions()
         group("Wallpaper")
+        switchItem("Multitâche noir", "Le fond du multitâche Android suit le fond d'écran du téléphone : noir, ou ton fond très assombri", Wallpaper.recentsBlack(this)) { on ->
+            Wallpaper.setRecentsBlack(this, on)
+            if (on) Thread {
+                val ok = Wallpaper.applyRecentsBlack(this)
+                runOnUiThread { Toast.makeText(this, if (ok) "Multitâche noir appliqué" else "Android n'a pas accepté le fond noir", Toast.LENGTH_SHORT).show() }
+            }.start()
+        }
+        note("L'écran multitâche est dessiné par le système du téléphone, pas par Meego Update : son fond clair est le fond d'écran Android flouté. Ce réglage met un fond d'écran Android noir (ton fond très assombri si tu en as choisi un) pour qu'il devienne noir. L'écran de verrouillage garde le sien ; couper le réglage ne remet pas l'ancien fond du téléphone.")
         val hasWall = Wallpaper.exists(this)
         item(if (hasWall) "Change wallpaper" else "Wallpaper", null) { pickWallpaper() }
         switchItem("Now Playing", null, NowPlayingWall.enabled(this)) { NowPlayingWall.init(this); NowPlayingWall.setEnabled(this, it) }
@@ -769,7 +777,11 @@ class SettingsActivity : Activity() {
             }
             if (hasWall) {
                 note("Also sets the picture as Android's home wallpaper, so Recents shows the same one. The lock screen keeps its own.")
-                item("Remove wallpaper", null, drill = false) { Wallpaper.remove(this); build() }
+                item("Remove wallpaper", null, drill = false) {
+                    Wallpaper.remove(this)
+                    if (Wallpaper.recentsBlack(this)) Thread { Wallpaper.applyRecentsBlack(this) }.start()
+                    build()
+                }
             }
         }
     }
@@ -1126,6 +1138,7 @@ class SettingsActivity : Activity() {
         Thread {
             val ok = Wallpaper.save(this, uri)
             if (ok && Wallpaper.shareWithSystem(this)) Wallpaper.applyToSystem(this)
+            else if (ok && Wallpaper.recentsBlack(this)) Wallpaper.applyRecentsBlack(this)
             runOnUiThread { if (!ok) Toast.makeText(this, "Couldn't use that picture", Toast.LENGTH_SHORT).show(); build() }
         }.start()
     }

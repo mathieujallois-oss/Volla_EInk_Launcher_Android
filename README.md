@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.20-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.21-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,10 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.21-beta — multitâche noir
+
+- L'écran multitâche Android est dessiné par le système du téléphone : son fond clair vient du fond d'écran Android flouté. Fond d'écran Android noir appliqué une fois à la mise à jour (fond choisi très assombri s'il existe), interrupteur « Multitâche noir » dans Customize Today → Wallpaper.
 
 ## 1.0.20-beta — icône batterie rentrée, heure vers l'horloge
 

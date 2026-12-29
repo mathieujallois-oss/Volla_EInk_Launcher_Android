@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.21-beta — 30 December 2026
+
+- Black Android Recents: the system multitasking backdrop follows the phone wallpaper, so a black system wallpaper is applied once (chosen picture heavily darkened), with a "Multitâche noir" switch in Customize Today.
+
 ## 1.0.20-beta — 30 December 2026
 
 - **The battery icon is no longer slightly clipped** at the top left: the status bar row starts further in from the rounded corner (the clock gets the same inset on the right), including on phones that don't report their corner radius.

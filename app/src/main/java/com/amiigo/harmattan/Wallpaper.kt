@@ -82,6 +82,42 @@ object Wallpaper {
 
     fun load(ctx: Context): Bitmap? = file(ctx).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
 
+    /**
+     * Android's Recents (multitasking) screen is drawn by the phone's system, not by this
+     * launcher: its light grey backdrop is the blurred system wallpaper under a light scrim.
+     * A black system wallpaper makes that backdrop black. On by default since 1.0.21-beta;
+     * the switch in Customize Today turns it off (the previous phone wallpaper is not kept).
+     */
+    fun recentsBlack(ctx: Context) = prefs(ctx).getBoolean("recents_black", true)
+    fun setRecentsBlack(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("recents_black", on).apply()
+
+    /**
+     * Hand Android a black home wallpaper (the chosen picture heavily darkened when there is
+     * one, so Recents still echoes it), so the system multitasking backdrop turns black.
+     * Blocking. The lock screen keeps its own wallpaper.
+     */
+    fun applyRecentsBlack(ctx: Context): Boolean = runCatching {
+        val src = load(ctx)
+        val b = if (src == null) {
+            Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF000000.toInt()) }
+        } else {
+            Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888).also { out ->
+                val c = Canvas(out)
+                c.drawBitmap(src, 0f, 0f, null)
+                c.drawColor(0xE6000000.toInt()) // 90% black over the picture
+            }
+        }
+        android.app.WallpaperManager.getInstance(ctx).setBitmap(b, null, true, android.app.WallpaperManager.FLAG_SYSTEM)
+        true
+    }.getOrDefault(false)
+
+    /** Apply the black Recents wallpaper once after the update that introduced it. */
+    fun applyRecentsBlackOnce(ctx: Context) {
+        if (!recentsBlack(ctx) || prefs(ctx).getBoolean("recents_black_applied", false)) return
+        prefs(ctx).edit().putBoolean("recents_black_applied", true).apply()
+        Thread { applyRecentsBlack(ctx) }.start()
+    }
+
     /** [b] drawn to cover [dst], centred. */
     fun drawCover(c: Canvas, b: Bitmap, dst: Rect, p: Paint) {
         val k = max(dst.width() / b.width.toFloat(), dst.height() / b.height.toFloat())
