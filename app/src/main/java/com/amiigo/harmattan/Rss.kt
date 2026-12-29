@@ -42,7 +42,8 @@ object Rss {
      */
     fun resolve(ctx: Context, kind: Kind, input: String, done: (Found) -> Unit) {
         Thread {
-            val v = input.trim().removePrefix("https://").removePrefix("http://")
+            val rawInput = input.trim()
+            val v = rawInput.removePrefix("https://").removePrefix("http://")
             val url: String? = runCatching {
                 when (kind) {
                     Kind.BLUESKY -> "https://bsky.app/profile/" + v.removePrefix("bsky.app/profile/").removePrefix("@").substringBefore('/') + "/rss"
@@ -65,7 +66,11 @@ object Rss {
                             ?: discover(if (v.contains("youtube.com")) "https://$v" else "https://www.youtube.com/@" + v.removePrefix("@"))
                     }
                     // A feed address as it is; otherwise the feed the page itself advertises.
-                    Kind.WEBSITE -> "https://$v".let { if (runCatching { read(it, 1) }.isSuccess) it else discover(it) }
+                    Kind.WEBSITE -> {
+                        // Adresse RSS/podcast collée telle quelle (http gardé), sinon flux annoncé par la page.
+                        val direct = if (rawInput.startsWith("http://") || rawInput.startsWith("https://")) rawInput else "https://$v"
+                        if (runCatching { read(direct, 1) }.isSuccess) direct else discover(direct)
+                    }
                 }
             }.getOrNull()
             if (url == null) { done(Found(null, null, "Couldn't find a feed for $input")); return@Thread }
@@ -145,6 +150,7 @@ object Rss {
 
     private class Raw(
         var title: String = "", var link: String = "", var body: String = "", var date: String = "", var image: String = "",
+        var audio: String = "", var duration: String = "",
         /** Reddit: the subreddit a post is in (`<category term>`). */
         var category: String = "",
     )
@@ -179,6 +185,7 @@ object Rss {
                         "image" -> inImage = true
                         "url" -> if (inImage && channelImage.isEmpty()) channelImage = text(p)
                         "icon", "logo" -> if (channelImage.isEmpty()) channelImage = text(p)
+                        "itunes:image" -> if (channelImage.isEmpty()) channelImage = p.getAttributeValue(null, "href") ?: ""
                         "uri" -> if (authorUri.isEmpty()) authorUri = text(p)
                         "title" -> if (!titleSet && !inImage) { channel = text(p); titleSet = true }
                         "link" -> if (channelLink.isEmpty() && !inImage) {
@@ -196,13 +203,23 @@ object Rss {
                         }
                         "description", "summary", "content", "content:encoded", "media:description" -> { val t = text(p); if (t.length > cur.body.length) cur.body = t }
                         "pubDate", "published", "updated", "dc:date" -> if (cur.date.isEmpty()) cur.date = text(p)
-                        "media:thumbnail", "media:content" -> if (cur.image.isEmpty()) p.getAttributeValue(null, "url")?.let {
+                        "media:thumbnail", "media:content" -> p.getAttributeValue(null, "url")?.let {
                             val medium = p.getAttributeValue(null, "medium")
-                            if (name == "media:thumbnail" || medium == null || medium == "image") cur.image = it
+                            val type = p.getAttributeValue(null, "type").orEmpty()
+                            if (cur.audio.isEmpty() && (medium == "audio" || type.startsWith("audio"))) cur.audio = it
+                            else if (cur.image.isEmpty() && (name == "media:thumbnail" || medium == null || medium == "image")) cur.image = it
                         }
                         "category" -> if (cur.category.isEmpty()) cur.category = p.getAttributeValue(null, "term") ?: ""
-                        "enclosure" -> if (cur.image.isEmpty() && p.getAttributeValue(null, "type")?.startsWith("image") == true)
-                            cur.image = p.getAttributeValue(null, "url") ?: ""
+                        "enclosure" -> {
+                            val type = p.getAttributeValue(null, "type").orEmpty()
+                            val url = p.getAttributeValue(null, "url") ?: ""
+                            if (cur.image.isEmpty() && type.startsWith("image")) cur.image = url
+                            // Podcast : l'épisode audio, ouvert directement en lecture au toucher.
+                            if (cur.audio.isEmpty() && (type.startsWith("audio") || url.substringBefore('?')
+                                    .lowercase().let { it.endsWith(".mp3") || it.endsWith(".m4a") || it.endsWith(".ogg") || it.endsWith(".opus") })) cur.audio = url
+                        }
+                        "itunes:image" -> if (cur.image.isEmpty()) cur.image = p.getAttributeValue(null, "href") ?: ""
+                        "itunes:duration" -> if (cur.duration.isEmpty()) cur.duration = text(p)
                     }
                 }
             }
@@ -220,6 +237,8 @@ object Rss {
         // The service's own icon goes on top as a small badge; for a plain website its icon is the picture.
         val badge = if (service != null) badgeFor(ctx, service, url) else null
         val sourcePic = runCatching { sourceAvatar(ctx, service, url, f) }.getOrNull()
+            // Pochette du podcast / image du flux quand il en déclare une.
+            ?: f.image.takeIf { it.startsWith("http") }?.let { runCatching { decode(get(it), N9.ipx(64)) }.getOrNull() }
             ?: if (service == null) runCatching { siteIconCached(ctx, home.takeIf { it.startsWith("http") } ?: url) }.getOrNull() else null
         val sourceIcon = compose(ctx, sourcePic, badge)
         runCatching { iconFile(ctx, url).outputStream().use { sourceIcon.compress(Bitmap.CompressFormat.PNG, 100, it) } }
@@ -235,11 +254,18 @@ object Rss {
                 // Reddit's boilerplate under every post.
                 .replace(Regex("\\[link\\]\\s*\\[comments\\]"), "").replace(Regex("submitted by\\s+/u/"), "u/")
                 .trim().take(400)
+            val podcastBody = when {
+                r.audio.isEmpty() -> body
+                r.duration.isEmpty() -> if (body.isEmpty()) "🎧 Épisode de podcast — toucher pour écouter" else "🎧 $body"
+                body.isEmpty() -> "🎧 Épisode de podcast · ${r.duration} — toucher pour écouter"
+                else -> "🎧 ${r.duration} · $body"
+            }
             EventItem(
-                key = "rss:" + (r.link.ifEmpty { r.title }), pkg = "", title = Html.fromHtml(r.title, Html.FROM_HTML_MODE_COMPACT).toString().ifEmpty { source },
-                body = body.ifEmpty { null }, subtitle = null, time = parseDate(r.date), icon = icon,
+                key = "rss:" + (r.audio.ifEmpty { r.link }.ifEmpty { r.title }), pkg = "", title = Html.fromHtml(r.title, Html.FROM_HTML_MODE_COMPACT).toString().ifEmpty { source },
+                body = podcastBody.ifEmpty { null }, subtitle = null, time = parseDate(r.date), icon = icon,
                 image = r.image.takeIf { it.startsWith("http") }?.let { download(it) }, intent = null,
-                link = r.link.ifEmpty { null }, source = source, clearable = true, origin = url,
+                // Podcast : toucher l'épisode lance l'audio, pas la page web.
+                link = r.audio.ifEmpty { r.link }.ifEmpty { null }, source = source, clearable = true, origin = url,
             )
         }
         return Feed(source, items)

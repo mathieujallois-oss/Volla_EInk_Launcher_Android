@@ -4,6 +4,13 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -15,10 +22,10 @@ import kotlin.math.abs
 
 /**
  * Les blocs personnels du feed de Today (repris des autres lanceurs de Mathieu) :
- * citation inspirante, livre EPUB en cours, horoscope, actualité, sport et jeux.
+ * citation inspirante, livre EPUB en cours, horoscope, rubrique Actualités & Sport et jeux.
  * Chacun s'active ou se coupe dans les options de cette vue (Customize Today
- * et l'écran Feed) ; l'actualité et le sport lisent leurs flux RSS, comme le
- * reste du feed, et s'ouvrent au toucher.
+ * et l'écran Feed), dans l'ordre choisi. Actualité et sport vivent dans leur
+ * rubrique, pas en titres dans le feed.
  */
 object TodayExtras {
     private lateinit var app: Context
@@ -33,6 +40,7 @@ object TodayExtras {
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
+    fun removeListener(l: () -> Unit) { listeners -= l }
     private fun changed() = main.post { listeners.forEach { it() } }
 
     // ---- options (dans la vue Today et dans l'écran Feed) ----
@@ -46,17 +54,51 @@ object TodayExtras {
     var showHoroscope: Boolean
         get() = prefs.getBoolean("horoscope", true)
         set(v) { prefs.edit().putBoolean("horoscope", v).apply(); changed() }
-    var showNews: Boolean
-        get() = prefs.getBoolean("news", true)
-        set(v) { prefs.edit().putBoolean("news", v).apply(); changed(); if (v) refresh() }
-    var showSport: Boolean
-        get() = prefs.getBoolean("sport", true)
-        set(v) { prefs.edit().putBoolean("sport", v).apply(); changed(); if (v) refresh() }
+    /** Actualité et sport ne sont plus des titres dans le feed : une seule rubrique à ouvrir. */
+    var showRubrique: Boolean
+        get() = if (prefs.contains("rubrique")) prefs.getBoolean("rubrique", true)
+            else prefs.getBoolean("news", true) || prefs.getBoolean("sport", true)
+        set(v) { prefs.edit().putBoolean("rubrique", v).apply(); changed(); if (v) refresh() }
     var showGames: Boolean
         get() = prefs.getBoolean("games", true)
         set(v) { prefs.edit().putBoolean("games", v).apply(); changed() }
 
-    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showNews || showSport || showGames
+    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showRubrique || showGames
+
+    // ---- ordre des éléments du feed (modifiable dans les options de la vue) ----
+
+    val BLOCKS = listOf("quote", "epub", "horoscope", "rubrique", "games", "rss")
+    val BLOCK_LABELS = mapOf(
+        "quote" to "Citation", "epub" to "Livre EPUB", "horoscope" to "Horoscope",
+        "rubrique" to "Rubrique Actualités & Sport", "games" to "Jeux",
+        "rss" to "Flux RSS, podcasts et applications",
+    )
+
+    /** L'ordre choisi ; les blocs inconnus ou absents sont réconciliés sans perdre le choix. */
+    val feedOrder: List<String>
+        get() {
+            val saved = prefs.getString("feed_order", "").orEmpty().split(",").map { it.trim() }
+                .filter { it in BLOCKS }.distinct()
+            return saved + BLOCKS.filter { it !in saved }
+        }
+
+    fun moveBlock(id: String, delta: Int) {
+        val order = feedOrder.toMutableList()
+        val from = order.indexOf(id)
+        val to = from + delta
+        if (from < 0 || to !in order.indices) return
+        order.removeAt(from); order.add(to, id)
+        prefs.edit().putString("feed_order", order.joinToString(",")).apply()
+        changed()
+    }
+
+    /** Ouvre la rubrique Actualités & Sport (les titres ne sont plus dans le feed). */
+    fun openRubrique(ctx: Context) {
+        runCatching {
+            ctx.startActivity(Intent(ctx, NewsSportActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
 
     /** Ouvre le sport intégré (12 sports, scores et actualités). */
     fun openSport(ctx: Context) {
@@ -83,6 +125,83 @@ object TodayExtras {
         val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
         return if (bytes.size >= 0x150) GameBoyCore.parseHeaderTitle(bytes, file.nameWithoutExtension)
         else file.nameWithoutExtension
+    }
+
+    private var coverCacheKey: String? = null
+    private var coverCache: Bitmap? = null
+
+    /**
+     * L'image du jeu en cours, à la place du carré vert : la capture de la partie
+     * (enregistrée par la console), sinon une jaquette dessinée au nom du jeu.
+     */
+    fun lastGameCover(ctx: Context): Bitmap? {
+        val name = ctx.getSharedPreferences("games", Context.MODE_PRIVATE)
+            .getString("last_rom", null) ?: return null
+        val rom = File(File(ctx.filesDir, "games"), name)
+        if (!rom.isFile) return null
+        val shot = File(File(ctx.filesDir, "games"), name + ".png")
+        val key = name + "|" + shot.lastModified()
+        if (key == coverCacheKey) return coverCache
+        val bmp = shot.takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path) }
+            ?: generatedGameCover(lastGameTitle(ctx) ?: rom.nameWithoutExtension)
+        coverCacheKey = key; coverCache = bmp
+        return bmp
+    }
+
+    /** Clé de l'image du jeu en cours : change quand la capture change, pour rafraîchir la ligne du feed. */
+    fun lastGameCoverKey(ctx: Context): String {
+        val name = ctx.getSharedPreferences("games", Context.MODE_PRIVATE)
+            .getString("last_rom", null) ?: return "none"
+        val shot = File(File(ctx.filesDir, "games"), name + ".png")
+        return name + "|" + shot.lastModified()
+    }
+
+    /** Jaquette de secours, propre à chaque jeu (couleurs et titre), jamais un carré uni. */
+    /** Jaquette dessinée d'un jeu sans capture encore (bibliothèque et feed). */
+    fun generatedCoverFor(title: String): Bitmap = generatedGameCover(title)
+
+    private fun generatedGameCover(title: String): Bitmap {
+        val w = 320; val h = 288
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val palettes = arrayOf(
+            intArrayOf(0xFF123B7A.toInt(), 0xFF2E9CCA.toInt()), intArrayOf(0xFF4A145A.toInt(), 0xFFC2185B.toInt()),
+            intArrayOf(0xFF7A2E0E.toInt(), 0xFFF2A541.toInt()), intArrayOf(0xFF0E4D3C.toInt(), 0xFF2FBF71.toInt()),
+            intArrayOf(0xFF263238.toInt(), 0xFF78909C.toInt()), intArrayOf(0xFF5D4037.toInt(), 0xFFD7A86E.toInt()),
+        )
+        val colors = palettes[abs(title.lowercase().hashCode()) % palettes.size]
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), colors[0], colors[1], Shader.TileMode.CLAMP)
+        }
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bg)
+        val deco = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; alpha = 46 }
+        c.drawCircle(w * 0.82f, h * 0.20f, 74f, deco)
+        c.drawCircle(w * 0.12f, h * 0.88f, 58f, deco)
+        val strip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC000000.toInt() }
+        c.drawRect(0f, h - 48f, w.toFloat(), h.toFloat(), strip)
+        val small = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = 25f; typeface = Typeface.DEFAULT_BOLD; letterSpacing = 0.18f
+        }
+        c.drawText("GAME BOY", 22f, h - 16f, small)
+        // Titre en grandes lettres, retour à la ligne par mots.
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = 42f; typeface = Typeface.DEFAULT_BOLD
+            setShadowLayer(5f, 0f, 3f, 0x99000000.toInt())
+        }
+        val lines = ArrayList<String>()
+        var line = ""
+        for (word in title.uppercase().split(Regex("\\s+"))) {
+            val candidate = if (line.isEmpty()) word else "$line $word"
+            if (titlePaint.measureText(candidate) <= w - 44f || line.isEmpty()) line = candidate
+            else { lines += line; line = word }
+            if (lines.size == 3) break
+        }
+        if (line.isNotEmpty() && lines.size < 4) lines += line
+        var y = 66f
+        for (l in lines.take(4)) { c.drawText(l, 22f, y, titlePaint); y += 48f }
+        val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; alpha = 150; style = Paint.Style.STROKE; strokeWidth = 4f }
+        c.drawRoundRect(RectF(7f, 7f, w - 7f, h - 7f), 18f, 18f, frame)
+        return bmp
     }
 
     // ---- citation ----
@@ -170,11 +289,11 @@ object TodayExtras {
         if (refreshing) return
         val stale = System.currentTimeMillis() - prefs.getLong("extras_update", 0L) >= 60 * 60_000L
         if (!force && !stale && (news.isNotEmpty() || sport.isNotEmpty())) return
-        if (!showNews && !showSport) return
+        if (!showRubrique) return
         refreshing = true
         io.execute {
-            val freshNews = if (showNews) fetchAll(NEWS_URLS) else news
-            val freshSport = if (showSport) fetchAll(SPORT_URLS) else sport
+            val freshNews = fetchAll(NEWS_URLS)
+            val freshSport = fetchAll(SPORT_URLS)
             main.post {
                 refreshing = false
                 if (freshNews.isNotEmpty()) news = freshNews

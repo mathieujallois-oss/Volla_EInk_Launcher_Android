@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.7-beta — 29 December 2026
+
+- **Current-game picture** in the feed and the games library: a screenshot of the game being played, or a drawn cover with the game's name — no more green square.
+- **Feed order is editable** in the view options (Quote, EPUB book, Horoscope, News & Sport section, Games, RSS/podcast/app posts), move up/down with immediate effect.
+- **News and sport leave the feed headlines** for a single News & Sport section to open, with headlines, links and the full sport module.
+- **RSS, Atom or podcast addresses can be pasted directly** into the feed; podcast cover, episode duration and audio playback on tap.
+
 ## 1.0.6-beta — 29 December 2026
 
 - **EPUB reader ported exactly from BookOS**: true full screen, title/chapter/page/progress header, bottom dock SOMM / Aa / LIRE / speed / PAGES-SCROLL / FERMER, left and bottom-right tap zones, long-press previous/next paragraph, centre tap toggles the controls, real StaticLayout pagination and Pages/Scroll modes.

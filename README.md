@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.6-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.7-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -122,6 +122,13 @@ The N9 firmware image itself is **not** included and isn't needed to build the a
 - **Sport** : module complet depuis le feed, 12 sports, ligues et compétitions, scores et actualités.
 - **Lecteur EPUB intégré** : plein écran, boutons en bas, menu Aa (taille, interligne, marges, thème Papier/Sépia/Nuit OLED, police, alignement), sommaire, reprise de lecture, voix Google en priorité avec choix de la voix et de la vitesse, paragraphe lu surligné, boutons de volume pour tourner les pages et régler le son pendant la lecture.
 - **Jeux** : bibliothèque Game Boy / Game Boy Color dans le feed (ajout manuel de ROM .gb/.gbc, appui long pour retirer), console réaliste sur noir OLED, croix à gauche, B/A en diagonale, Select/Start en pastilles inclinées, palettes, son, sauvegarde de partie et état.
+
+## 1.0.7-beta — feed réordonné, rubrique, RSS/podcasts directs, image du jeu
+
+- Image du jeu en cours dans le feed et la bibliothèque : capture de la partie, sinon jaquette dessinée au nom du jeu — plus de carré vert.
+- Ordre des éléments du feed modifiable dans les options de la vue (Citation, Livre EPUB, Horoscope, Rubrique, Jeux, Flux), monter/descendre, effet immédiat.
+- Actualité et sport retirés des titres du feed et rangés dans une rubrique Actualités & Sport à ouvrir (titres, liens, module sport complet).
+- Adresse RSS, Atom ou podcast ajoutable directement dans le feed ; pochette du podcast, durée des épisodes et lecture audio au toucher.
 
 ## 1.0.6-beta — lecteur EPUB repris de BookOS
 

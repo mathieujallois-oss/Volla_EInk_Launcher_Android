@@ -97,6 +97,13 @@
             android:label="Sport"
             android:screenOrientation="portrait" />
         <activity
+            android:name=".NewsSportActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Actualités &amp; Sport"
+            android:screenOrientation="portrait" />
+        <activity
             android:name=".GamesActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize"
             android:excludeFromRecents="true"

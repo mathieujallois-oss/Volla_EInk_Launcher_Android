@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -18,6 +19,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -58,6 +60,7 @@ class GamesActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        saveScreenshot()
         persistSram()
     }
 
@@ -140,8 +143,9 @@ class GamesActivity : Activity() {
         val lastName = prefs.getString("last_rom", null)
         for (rom in all) {
             val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(12), dp(16), dp(12))
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(10), dp(16), dp(10))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(14).toFloat()
                     setColor(Color.parseColor("#151515"))
@@ -157,6 +161,7 @@ class GamesActivity : Activity() {
                         .setMessage("Retirer ce jeu de la bibliothèque ? Sa sauvegarde sera aussi supprimée.")
                         .setPositiveButton("Retirer") { _, _ ->
                             rom.file.delete()
+                            File(gamesDir(), rom.file.name + ".png").delete()
                             File(gamesDir(), rom.file.name + ".sav").delete()
                             File(gamesDir(), rom.file.name + ".state").delete()
                             showLibrary()
@@ -166,18 +171,33 @@ class GamesActivity : Activity() {
                     true
                 }
             }
-            row.addView(TextView(this).apply {
+            // Image du jeu : capture de la partie si elle existe, sinon jaquette au nom du jeu.
+            val coverFile = File(gamesDir(), rom.file.name + ".png")
+            val cover = coverFile.takeIf { it.isFile }?.let { android.graphics.BitmapFactory.decodeFile(it.path) }
+            row.addView(ImageView(this).apply {
+                if (cover != null) setImageBitmap(cover)
+                else setImageBitmap(TodayExtras.generatedCoverFor(rom.title))
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(Color.parseColor("#222222"))
+                }
+                clipToOutline = true
+            }, LinearLayout.LayoutParams(dp(72), dp(65)).apply { marginEnd = dp(14) })
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(TextView(this).apply {
                 text = rom.title
                 textSize = 19f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
             })
-            row.addView(TextView(this).apply {
+            texts.addView(TextView(this).apply {
                 text = (if (rom.isCgb) "Game Boy Color" else "Game Boy") +
                     if (rom.file.name == lastName) "  ·  dernier jeu joué" else ""
                 textSize = 13f
                 setTextColor(Color.parseColor("#9A9A9A"))
             })
+            row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
             list.addView(row)
         }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -484,7 +504,7 @@ class GamesActivity : Activity() {
                 emulator.runFrame()
                 screen.postFrame(emulator.framebuffer.copyOf())
                 frames++
-                if (frames % 300 == 0) persistSram()
+                if (frames % 300 == 0) { persistSram(); saveScreenshot() }
                 nextFrame += frameNs
                 val sleepNs = nextFrame - System.nanoTime()
                 if (sleepNs > 0) {
@@ -499,6 +519,23 @@ class GamesActivity : Activity() {
         }
     }
 
+    /** Capture de la partie en cours : c'est l'image du jeu dans le feed et la bibliothèque. */
+    private fun saveScreenshot() {
+        val emulator = core ?: return
+        val rom = currentRom ?: return
+        val frame = runCatching { emulator.framebuffer.copyOf() }.getOrNull() ?: return
+        if (frame.size < 160 * 144) return
+        Thread {
+            runCatching {
+                val bmp = Bitmap.createBitmap(frame, 160, 144, Bitmap.Config.ARGB_8888)
+                val scaled = Bitmap.createScaledBitmap(bmp, 320, 288, false)
+                File(gamesDir(), rom.file.name + ".png").outputStream().use {
+                    scaled.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+        }.start()
+    }
+
     private fun persistSram() {
         val emulator = core ?: return
         val rom = currentRom ?: return
@@ -509,6 +546,7 @@ class GamesActivity : Activity() {
     }
 
     private fun stopCore() {
+        saveScreenshot()
         persistSram()
         running = false
         thread = null

@@ -237,7 +237,7 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
             for (n in notes) rows += ("n:" + n.key) to { BannerRow(context, n) }
         }
         // The Feed heading (and Refresh) once there's a feed: sources, posts from social
-        // apps, or one of the personal blocks (citation, EPUB, horoscope, news, sport).
+        // apps, or one of the personal blocks.
         val hasFeed = feed.isNotEmpty() || EventStore.rssSources.isNotEmpty() || TodayExtras.anyOn
         if (hasFeed) rows += "div2" to { DividerRow(context) }
         if (hasFeed) rows += "fh" to {
@@ -246,57 +246,53 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
                 TodayExtras.refresh(force = true)
             }
         }
-        // Les blocs personnels d'abord, dans l'ordre demandé, chacun en option.
-        if (TodayExtras.showQuote) {
-            val (text, author) = TodayExtras.quote()
-            rows += "x:quote" to { ExtraRow(context, R.drawable.n9_app_notes, "Citation", "\u00AB $text \u00BB", author) { TodayExtras.nextQuote() } }
-        }
-        if (TodayExtras.showEpub) {
-            val title = TodayExtras.epubTitle
-            if (title != null) rows += "x:epub" to {
-                ExtraRow(context, R.drawable.n9_app_documents, title, TodayExtras.epubAuthor ?: "Livre en cours",
-                    "EPUB \u00B7 toucher pour lire et \u00E9couter", cover = TodayExtras.epubCover()) { TodayExtras.openEpub(context) }
-            } else rows += "x:epub" to {
-                ExtraRow(context, R.drawable.n9_app_documents, "Livre en cours",
-                    "Choisis ton livre EPUB dans les options de cette vue (appui long \u2192 Feed).", "EPUB") {
+        // Les éléments du feed dans l'ordre choisi dans les options de cette vue.
+        for (block in TodayExtras.feedOrder) when (block) {
+            "quote" -> if (TodayExtras.showQuote) {
+                val (text, author) = TodayExtras.quote()
+                rows += ("x:quote:" + (text + author).hashCode()) to { ExtraRow(context, R.drawable.n9_app_notes, "Citation", "\u00AB $text \u00BB", author) { TodayExtras.nextQuote() } }
+            }
+            "epub" -> if (TodayExtras.showEpub) {
+                val title = TodayExtras.epubTitle
+                if (title != null) rows += ("x:epub:" + (title + TodayExtras.epubAuthor).hashCode()) to {
+                    ExtraRow(context, R.drawable.n9_app_documents, title, TodayExtras.epubAuthor ?: "Livre en cours",
+                        "EPUB \u00B7 toucher pour lire et \u00E9couter", cover = TodayExtras.epubCover()) { TodayExtras.openEpub(context) }
+                } else rows += "x:epub" to {
+                    ExtraRow(context, R.drawable.n9_app_documents, "Livre en cours",
+                        "Choisis ton livre EPUB dans les options de cette vue (appui long \u2192 Feed).", "EPUB") {
+                        (context as? HomeActivity)?.openFeedSheet()
+                    }
+                }
+            }
+            "horoscope" -> if (TodayExtras.showHoroscope) rows += ("x:horo:" + TodayExtras.sign + ":" + TodayExtras.horoscope().hashCode()) to {
+                ExtraRow(context, R.drawable.n9_app_calendar, "Horoscope " + TodayExtras.SIGNS[TodayExtras.sign],
+                    TodayExtras.horoscope(), "Horoscope du jour") {
                     (context as? HomeActivity)?.openFeedSheet()
                 }
             }
-        }
-        if (TodayExtras.showHoroscope) rows += "x:horo" to {
-            ExtraRow(context, R.drawable.n9_app_calendar, "Horoscope " + TodayExtras.SIGNS[TodayExtras.sign],
-                TodayExtras.horoscope(), "Horoscope du jour") {
-                (context as? HomeActivity)?.openFeedSheet()
+            // Actualité et sport : plus de titres dans le feed, une rubrique à ouvrir.
+            "rubrique" -> if (TodayExtras.showRubrique) rows += ("x:rubrique:" + (TodayExtras.news.firstOrNull()?.title.orEmpty() + TodayExtras.sport.firstOrNull()?.title.orEmpty()).hashCode()) to {
+                val latest = listOfNotNull(TodayExtras.news.firstOrNull()?.title, TodayExtras.sport.firstOrNull()?.title)
+                    .joinToString("\n")
+                ExtraRow(context, R.drawable.n9_app_rss, "Actualités & Sport",
+                    latest.ifEmpty { "Les titres d'actualité et de sport, scores et module sport complet." },
+                    "Rubrique \u00B7 toucher pour ouvrir") { TodayExtras.openRubrique(context) }
             }
-        }
-        if (TodayExtras.showNews) for ((i, f) in TodayExtras.news.withIndex()) {
-            rows += ("x:news:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, "Actualit\u00E9 \u00B7 " + (f.source ?: ""), item = f) }
-            if (i == 0 && TodayExtras.news.size > 1) rows += "xs:news" to { SeparatorRow(context) }
-        }
-        if (TodayExtras.showSport) {
-            rows += "x:sporthead" to {
-                ExtraRow(context, R.drawable.n9_app_rss, "Sport",
-                    "Football, rugby, F1, tennis et les autres sports : scores et actualit\u00E9s.",
-                    "Sport \u00B7 toucher pour ouvrir") { TodayExtras.openSport(context) }
+            "games" -> if (TodayExtras.showGames) {
+                val lastGame = TodayExtras.lastGameTitle(context)
+                rows += ("x:games:" + TodayExtras.lastGameCoverKey(context)) to {
+                    ExtraRow(context, R.drawable.n9_app_default_application,
+                        lastGame ?: "Jeux",
+                        if (lastGame != null) "Reprendre ta partie Game Boy, ou choisir un autre jeu."
+                        else "Ajoute une ROM Game Boy ou Game Boy Color et joue directement ici.",
+                        "Jeux \u00B7 toucher pour jouer", cover = TodayExtras.lastGameCover(context)) { TodayExtras.openGames(context) }
+                }
             }
-            for ((i, f) in TodayExtras.sport.withIndex()) {
-                rows += ("x:sport:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, "Sport \u00B7 " + (f.source ?: ""), item = f) }
-                if (i == 0 && TodayExtras.sport.size > 1) rows += "xs:sport" to { SeparatorRow(context) }
+            // Flux RSS et podcasts ajoutés directement, et posts des applications du feed.
+            "rss" -> for ((i, f) in feed.withIndex()) {
+                if (i > 0) rows += ("fs:" + f.key) to { SeparatorRow(context) }
+                rows += ("f:" + f.key) to { FeedRow(context, f) }
             }
-        }
-        if (TodayExtras.showGames) {
-            val lastGame = TodayExtras.lastGameTitle(context)
-            rows += "x:games" to {
-                ExtraRow(context, R.drawable.n9_app_default_application,
-                    lastGame ?: "Jeux",
-                    if (lastGame != null) "Reprendre ta partie Game Boy, ou choisir un autre jeu."
-                    else "Ajoute une ROM Game Boy ou Game Boy Color et joue directement ici.",
-                    "Jeux \u00B7 toucher pour jouer") { TodayExtras.openGames(context) }
-            }
-        }
-        for ((i, f) in feed.withIndex()) {
-            if (i > 0) rows += ("fs:" + f.key) to { SeparatorRow(context) }
-            rows += ("f:" + f.key) to { FeedRow(context, f) }
         }
         column.setRows(rows, notes, feed)
         (column.rowFor("fh") as? SectionRow)?.buttonEnabled = !EventStore.refreshing
