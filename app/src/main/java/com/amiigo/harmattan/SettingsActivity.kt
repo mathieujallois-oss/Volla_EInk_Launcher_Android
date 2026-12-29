@@ -760,8 +760,8 @@ class SettingsActivity : Activity() {
             dialog().setTitle("Signe").setItems(TodayExtras.SIGNS) { _, i -> TodayExtras.sign = i; build() }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
-        switchItem("Rubrique Actualités & Sport", "Actualité et sport dans une rubrique à ouvrir, plus en titres dans le feed ; le module sport complet y est aussi", TodayExtras.showRubrique) { TodayExtras.showRubrique = it }
-        if (TodayExtras.showRubrique) item("Ouvrir la rubrique", "Actualités, sport et scores") { TodayExtras.openRubrique(this) }
+        switchItem("Actualité", "Les titres franceinfo et Le Monde dans le feed, ouverts au toucher", TodayExtras.showNews) { TodayExtras.showNews = it }
+        switchItem("Sport", "Scores et actualités des 12 sports dans le feed ; toucher Sport ouvre le module complet", TodayExtras.showSport) { TodayExtras.showSport = it }
         switchItem("Jeux", "Bibliothèque Game Boy et Game Boy Color dans le feed, image du jeu en cours, console noir OLED", TodayExtras.showGames) { TodayExtras.showGames = it }
         if (TodayExtras.showGames) item("Ouvrir les jeux", TodayExtras.lastGameTitle(this) ?: "Ajouter une ROM .gb ou .gbc") { TodayExtras.openGames(this) }
         group("Ordre du feed", labelled = true)
@@ -823,8 +823,7 @@ class SettingsActivity : Activity() {
             item("Reddit icons", if (EventStore.redditClientId != null) "On — subreddit and user icons come from Reddit"
                 else "Letters for now — tap to add a Reddit app ID for the real icons") { redditIcons() }
         }
-        item("Ajouter une adresse RSS ou podcast", "Colle directement l'adresse du flux ; les épisodes de podcast s'ouvrent en lecture audio") { addDirectFeed() }
-        item("Add a source", "Bluesky, Mastodon, YouTube, Reddit, Tumblr, site") { addAccount() }
+        item("Add a source", null) { addAccount() }
     }
 
     // ---- dialogs ----
@@ -1002,36 +1001,6 @@ class SettingsActivity : Activity() {
         private const val REQ_RESTORE = 0x81
         private const val REQ_EPUB = 0x82
         const val EXTRA_PANEL = "panel"
-    }
-
-    /** Adresse RSS ou podcast collée directement dans le feed, sans passer par un compte. */
-    private fun addDirectFeed() {
-        val input = EditText(this).apply {
-            hint = "https://…/flux.xml ou adresse du podcast"
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        }
-        val box = LinearLayout(this).apply { setPadding(N9.ipx(24), N9.ipx(8), N9.ipx(24), 0); addView(input) }
-        dialog().setTitle("Adresse RSS ou podcast").setView(box)
-            .setMessage("Colle l'adresse du flux RSS, Atom ou podcast. Elle est vérifiée tout de suite et ses derniers épisodes ou articles arrivent dans le feed.")
-            .setPositiveButton("Ajouter") { _, _ ->
-                val v = input.text.toString().trim()
-                if (v.isEmpty()) return@setPositiveButton
-                Toast.makeText(this, "Lecture du flux…", Toast.LENGTH_SHORT).show()
-                Rss.resolve(this, Rss.Kind.WEBSITE, v) { found ->
-                    runOnUiThread {
-                        val url = found.url
-                        if (url == null) Toast.makeText(this, found.error, Toast.LENGTH_LONG).show()
-                        else {
-                            EventStore.addSource(url, found.title, found.feed?.items.orEmpty())
-                            Toast.makeText(this, "Ajouté au feed : " + (found.title ?: v), Toast.LENGTH_SHORT).show()
-                            build()
-                        }
-                    }
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null).show()
-            .also { input.requestFocus(); it.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE) }
     }
 
     private fun addAccount() {

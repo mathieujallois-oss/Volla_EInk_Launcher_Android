@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.8-beta — 29 December 2026
+
+- **News and sport return to the original feed**: headlines directly in the feed again, with separate News and Sport switches; the 1.0.7 News & Sport section is removed.
+- **Manual RSS adding is back to the original menu only** (**Add a source**); the direct RSS/podcast address entry from 1.0.7 is removed.
+- Current-game picture and editable feed order from 1.0.7 are kept, with News and Sport as separate orderable blocks.
+
 ## 1.0.7-beta — 29 December 2026
 
 - **Current-game picture** in the feed and the games library: a screenshot of the game being played, or a drawn cover with the game's name — no more green square.

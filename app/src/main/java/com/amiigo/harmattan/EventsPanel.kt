@@ -270,13 +270,21 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
                     (context as? HomeActivity)?.openFeedSheet()
                 }
             }
-            // Actualité et sport : plus de titres dans le feed, une rubrique à ouvrir.
-            "rubrique" -> if (TodayExtras.showRubrique) rows += ("x:rubrique:" + (TodayExtras.news.firstOrNull()?.title.orEmpty() + TodayExtras.sport.firstOrNull()?.title.orEmpty()).hashCode()) to {
-                val latest = listOfNotNull(TodayExtras.news.firstOrNull()?.title, TodayExtras.sport.firstOrNull()?.title)
-                    .joinToString("\n")
-                ExtraRow(context, R.drawable.n9_app_rss, "Actualités & Sport",
-                    latest.ifEmpty { "Les titres d'actualité et de sport, scores et module sport complet." },
-                    "Rubrique \u00B7 toucher pour ouvrir") { TodayExtras.openRubrique(context) }
+            // Actualité et sport : retour aux titres directement dans le feed, comme à l'origine.
+            "news" -> if (TodayExtras.showNews) for ((i, f) in TodayExtras.news.withIndex()) {
+                rows += ("x:news:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, "Actualit\u00E9 \u00B7 " + (f.source ?: ""), item = f) }
+                if (i == 0 && TodayExtras.news.size > 1) rows += "xs:news" to { SeparatorRow(context) }
+            }
+            "sport" -> if (TodayExtras.showSport) {
+                rows += "x:sporthead" to {
+                    ExtraRow(context, R.drawable.n9_app_rss, "Sport",
+                        "Football, rugby, F1, tennis et les autres sports : scores et actualit\u00E9s.",
+                        "Sport \u00B7 toucher pour ouvrir") { TodayExtras.openSport(context) }
+                }
+                for ((i, f) in TodayExtras.sport.withIndex()) {
+                    rows += ("x:sport:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, "Sport \u00B7 " + (f.source ?: ""), item = f) }
+                    if (i == 0 && TodayExtras.sport.size > 1) rows += "xs:sport" to { SeparatorRow(context) }
+                }
             }
             "games" -> if (TodayExtras.showGames) {
                 val lastGame = TodayExtras.lastGameTitle(context)
@@ -288,7 +296,7 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
                         "Jeux \u00B7 toucher pour jouer", cover = TodayExtras.lastGameCover(context)) { TodayExtras.openGames(context) }
                 }
             }
-            // Flux RSS et podcasts ajoutés directement, et posts des applications du feed.
+            // Flux RSS ajoutés à la main et posts des applications du feed.
             "rss" -> for ((i, f) in feed.withIndex()) {
                 if (i > 0) rows += ("fs:" + f.key) to { SeparatorRow(context) }
                 rows += ("f:" + f.key) to { FeedRow(context, f) }

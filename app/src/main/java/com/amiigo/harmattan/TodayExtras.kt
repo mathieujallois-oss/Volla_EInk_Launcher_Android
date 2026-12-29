@@ -22,10 +22,10 @@ import kotlin.math.abs
 
 /**
  * Les blocs personnels du feed de Today (repris des autres lanceurs de Mathieu) :
- * citation inspirante, livre EPUB en cours, horoscope, rubrique Actualités & Sport et jeux.
+ * citation inspirante, livre EPUB en cours, horoscope, actualité, sport et jeux.
  * Chacun s'active ou se coupe dans les options de cette vue (Customize Today
- * et l'écran Feed), dans l'ordre choisi. Actualité et sport vivent dans leur
- * rubrique, pas en titres dans le feed.
+ * et l'écran Feed), dans l'ordre choisi ; l'actualité et le sport reviennent
+ * en titres directement dans le feed, comme à l'origine.
  */
 object TodayExtras {
     private lateinit var app: Context
@@ -54,30 +54,33 @@ object TodayExtras {
     var showHoroscope: Boolean
         get() = prefs.getBoolean("horoscope", true)
         set(v) { prefs.edit().putBoolean("horoscope", v).apply(); changed() }
-    /** Actualité et sport ne sont plus des titres dans le feed : une seule rubrique à ouvrir. */
-    var showRubrique: Boolean
-        get() = if (prefs.contains("rubrique")) prefs.getBoolean("rubrique", true)
-            else prefs.getBoolean("news", true) || prefs.getBoolean("sport", true)
-        set(v) { prefs.edit().putBoolean("rubrique", v).apply(); changed(); if (v) refresh() }
+    var showNews: Boolean
+        get() = prefs.getBoolean("news", true)
+        set(v) { prefs.edit().putBoolean("news", v).apply(); changed(); if (v) refresh() }
+    var showSport: Boolean
+        get() = prefs.getBoolean("sport", true)
+        set(v) { prefs.edit().putBoolean("sport", v).apply(); changed(); if (v) refresh() }
     var showGames: Boolean
         get() = prefs.getBoolean("games", true)
         set(v) { prefs.edit().putBoolean("games", v).apply(); changed() }
 
-    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showRubrique || showGames
+    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showNews || showSport || showGames
 
     // ---- ordre des éléments du feed (modifiable dans les options de la vue) ----
 
-    val BLOCKS = listOf("quote", "epub", "horoscope", "rubrique", "games", "rss")
+    val BLOCKS = listOf("quote", "epub", "horoscope", "news", "sport", "games", "rss")
     val BLOCK_LABELS = mapOf(
         "quote" to "Citation", "epub" to "Livre EPUB", "horoscope" to "Horoscope",
-        "rubrique" to "Rubrique Actualités & Sport", "games" to "Jeux",
-        "rss" to "Flux RSS, podcasts et applications",
+        "news" to "Actualité", "sport" to "Sport", "games" to "Jeux",
+        "rss" to "Flux RSS et applications",
     )
 
     /** L'ordre choisi ; les blocs inconnus ou absents sont réconciliés sans perdre le choix. */
     val feedOrder: List<String>
         get() {
+            // Migration 1.0.7 : l'ancien bloc rubrique redevient Actualité puis Sport, à sa place.
             val saved = prefs.getString("feed_order", "").orEmpty().split(",").map { it.trim() }
+                .flatMap { if (it == "rubrique") listOf("news", "sport") else listOf(it) }
                 .filter { it in BLOCKS }.distinct()
             return saved + BLOCKS.filter { it !in saved }
         }
@@ -90,14 +93,6 @@ object TodayExtras {
         order.removeAt(from); order.add(to, id)
         prefs.edit().putString("feed_order", order.joinToString(",")).apply()
         changed()
-    }
-
-    /** Ouvre la rubrique Actualités & Sport (les titres ne sont plus dans le feed). */
-    fun openRubrique(ctx: Context) {
-        runCatching {
-            ctx.startActivity(Intent(ctx, NewsSportActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
     }
 
     /** Ouvre le sport intégré (12 sports, scores et actualités). */
@@ -289,11 +284,11 @@ object TodayExtras {
         if (refreshing) return
         val stale = System.currentTimeMillis() - prefs.getLong("extras_update", 0L) >= 60 * 60_000L
         if (!force && !stale && (news.isNotEmpty() || sport.isNotEmpty())) return
-        if (!showRubrique) return
+        if (!showNews && !showSport) return
         refreshing = true
         io.execute {
-            val freshNews = fetchAll(NEWS_URLS)
-            val freshSport = fetchAll(SPORT_URLS)
+            val freshNews = if (showNews) fetchAll(NEWS_URLS) else news
+            val freshSport = if (showSport) fetchAll(SPORT_URLS) else sport
             main.post {
                 refreshing = false
                 if (freshNews.isNotEmpty()) news = freshNews
