@@ -1,0 +1,254 @@
+package com.amiigo.harmattan
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import java.io.File
+import java.util.Calendar
+import java.util.concurrent.Executors
+import java.util.zip.ZipInputStream
+import kotlin.math.abs
+
+/**
+ * Les blocs personnels du feed de Today (repris des autres lanceurs de Mathieu) :
+ * citation inspirante, livre EPUB en cours, horoscope, actualité et sport.
+ * Chacun s'active ou se coupe dans les options de cette vue (Customize Today
+ * et l'écran Feed) ; l'actualité et le sport lisent leurs flux RSS, comme le
+ * reste du feed, et s'ouvrent au toucher.
+ */
+object TodayExtras {
+    private lateinit var app: Context
+    private val prefs get() = app.getSharedPreferences("today_extras", Context.MODE_PRIVATE)
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private val listeners = mutableListOf<() -> Unit>()
+
+    fun init(ctx: Context) {
+        if (::app.isInitialized) return
+        app = ctx.applicationContext
+    }
+
+    fun addListener(l: () -> Unit) { listeners += l }
+    private fun changed() = main.post { listeners.forEach { it() } }
+
+    // ---- options (dans la vue Today et dans l'écran Feed) ----
+
+    var showQuote: Boolean
+        get() = prefs.getBoolean("quote", true)
+        set(v) { prefs.edit().putBoolean("quote", v).apply(); changed() }
+    var showEpub: Boolean
+        get() = prefs.getBoolean("epub", true)
+        set(v) { prefs.edit().putBoolean("epub", v).apply(); changed() }
+    var showHoroscope: Boolean
+        get() = prefs.getBoolean("horoscope", true)
+        set(v) { prefs.edit().putBoolean("horoscope", v).apply(); changed() }
+    var showNews: Boolean
+        get() = prefs.getBoolean("news", true)
+        set(v) { prefs.edit().putBoolean("news", v).apply(); changed(); if (v) refresh() }
+    var showSport: Boolean
+        get() = prefs.getBoolean("sport", true)
+        set(v) { prefs.edit().putBoolean("sport", v).apply(); changed(); if (v) refresh() }
+
+    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showNews || showSport
+
+    // ---- citation ----
+
+    private var quoteShift = 0
+
+    /** La citation du jour (parmi les 538 des autres lanceurs) ; un toucher en montre une autre. */
+    fun quote(): Pair<String, String> {
+        val cal = Calendar.getInstance()
+        val seed = cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
+        return feedQuotes[abs(seed + quoteShift * 137) % feedQuotes.size]
+    }
+
+    fun nextQuote() { quoteShift++; changed() }
+
+    // ---- horoscope ----
+
+    val SIGNS = arrayOf(
+        "♈ Bélier", "♉ Taureau", "♊ Gémeaux", "♋ Cancer",
+        "♌ Lion", "♍ Vierge", "♎ Balance", "♏ Scorpion",
+        "♐ Sagittaire", "♑ Capricorne", "♒ Verseau", "♓ Poissons",
+    )
+
+    var sign: Int
+        get() = prefs.getInt("sign", 0).coerceIn(0, SIGNS.lastIndex)
+        set(v) { prefs.edit().putInt("sign", v.coerceIn(0, SIGNS.lastIndex)).apply(); changed() }
+
+    private val GENERAL = arrayOf(
+        "Une clarté nouvelle vous aide à trancher sans hésitation sur un sujet laissé en suspens.",
+        "Votre calme fait toute la différence aujourd'hui : avancez pas à pas sans vous laisser presser.",
+        "Osez simplifier : en allant droit à l'essentiel, vous gagnez un temps précieux aujourd'hui.",
+        "Un contretemps mineur se transforme vite en occasion d'améliorer votre organisation.",
+        "Une belle énergie de fond vous permet d'avancer avec méthode et sérénité.",
+        "Votre intuition est particulièrement juste pour repérer ce qui compte vraiment.",
+    )
+    private val WORK = arrayOf(
+        "Priorisez une seule tâche clé à la fois : votre concentration est votre meilleur atout.",
+        "Un détail observé sur le terrain vous donne une longueur d'avance appréciable.",
+        "Restez méthodique face aux demandes urgentes : tout ne mérite pas la même priorité.",
+        "Une idée pratique mérite d'être partagée ; votre franc-parler constructif sera bien reçu.",
+        "Un pas concret vaut mieux que dix scénarios dans la tête.",
+    )
+    private val LOVE = arrayOf(
+        "Une belle dynamique d'échange facilite les accords et dissipe les petits malentendus.",
+        "Écoutez entre les lignes : un proche apprécie particulièrement votre présence attentive.",
+        "Prenez le temps d'un vrai moment hors écran avec ceux qui comptent pour vous.",
+        "Une conversation anodine pourrait vous souffler une piste très utile pour la suite de la semaine.",
+    )
+    private val ADVICE = arrayOf(
+        "Protégez votre attention : dites non à une distraction inutile.",
+        "Gardez votre énergie pour ce qui dépend réellement de vous.",
+        "Accordez-vous une vraie pause respiratoire loin du bruit.",
+        "Prenez quelques minutes de recul en milieu de journée pour garder l'esprit net et disponible.",
+    )
+
+    /** L'horoscope du jour du signe choisi, comme dans MeeGo. */
+    fun horoscope(): String {
+        val cal = Calendar.getInstance()
+        val seed = abs((cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)) * 31 + sign * 17)
+        return GENERAL[seed % GENERAL.size] + "\n" +
+            WORK[(seed / 3 + sign) % WORK.size] + "\n" +
+            LOVE[(seed / 5 + sign) % LOVE.size] + "\n" +
+            ADVICE[(seed / 7 + sign) % ADVICE.size]
+    }
+
+    // ---- actualité et sport (flux RSS, comme le reste du feed) ----
+
+    private val NEWS_URLS = listOf(
+        "https://www.francetvinfo.fr/titres.rss",
+        "https://www.lemonde.fr/rss/une.xml",
+    )
+    private val SPORT_URLS = listOf(
+        "https://www.francetvinfo.fr/sports.rss",
+        "https://www.lequipe.fr/rss/actu_rss.xml",
+    )
+
+    var news: List<EventItem> = emptyList()
+        private set
+    var sport: List<EventItem> = emptyList()
+        private set
+    private var refreshing = false
+
+    /** Relit actualité et sport si activés et périmés (1 h), ou tout de suite si [force]. */
+    fun refresh(force: Boolean = false) {
+        if (refreshing) return
+        val stale = System.currentTimeMillis() - prefs.getLong("extras_update", 0L) >= 60 * 60_000L
+        if (!force && !stale && (news.isNotEmpty() || sport.isNotEmpty())) return
+        if (!showNews && !showSport) return
+        refreshing = true
+        io.execute {
+            val freshNews = if (showNews) fetchAll(NEWS_URLS) else news
+            val freshSport = if (showSport) fetchAll(SPORT_URLS) else sport
+            main.post {
+                refreshing = false
+                if (freshNews.isNotEmpty()) news = freshNews
+                if (freshSport.isNotEmpty()) sport = freshSport
+                prefs.edit().putLong("extras_update", System.currentTimeMillis()).apply()
+                changed()
+            }
+        }
+    }
+
+    private fun fetchAll(urls: List<String>): List<EventItem> {
+        val out = ArrayList<EventItem>()
+        for (u in urls) runCatching { out += Rss.fetch(app, u).items.take(5) }
+        return out.sortedByDescending { it.time }.take(5)
+    }
+
+    // ---- livre EPUB en cours ----
+
+    val epubUri: String? get() = prefs.getString("epub_uri", null)
+    val epubTitle: String? get() = prefs.getString("epub_title", null)
+    val epubAuthor: String? get() = prefs.getString("epub_author", null)
+
+    fun epubCover(): Bitmap? =
+        File(app.filesDir, "epub_cover.png").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+
+    /** Ouvre le livre choisi dans le lecteur EPUB du téléphone. */
+    fun openEpub(ctx: Context) {
+        val uri = epubUri?.let { Uri.parse(it) } ?: return
+        val i = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/epub+zip")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { ctx.startActivity(i) }
+    }
+
+    /**
+     * Retient le livre choisi (accès durable) et lit son titre, son auteur et sa
+     * jaquette dans le fichier EPUB lui-même. Réseau disque : hors fil principal.
+     */
+    fun setEpub(ctx: Context, uri: Uri, done: (Boolean) -> Unit) {
+        runCatching {
+            ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        io.execute {
+            val meta = runCatching { readEpub(ctx, uri) }.getOrNull()
+            main.post {
+                if (meta == null) { done(false); return@post }
+                prefs.edit()
+                    .putString("epub_uri", uri.toString())
+                    .putString("epub_title", meta.first)
+                    .putString("epub_author", meta.second)
+                    .apply()
+                changed()
+                done(true)
+            }
+        }
+    }
+
+    /** Titre et auteur depuis l'OPF de l'EPUB ; la jaquette est gardée en fichier. */
+    private fun readEpub(ctx: Context, uri: Uri): Pair<String, String?>? {
+        val entries = HashMap<String, ByteArray>()
+        ctx.contentResolver.openInputStream(uri)?.use { input ->
+            ZipInputStream(input).use { zip ->
+                var e = zip.nextEntry
+                while (e != null) {
+                    val name = e.name
+                    // Ne garder que les petits fichiers de description et les images possibles.
+                    if (!e.isDirectory && (name.endsWith(".opf") || name.endsWith("container.xml") ||
+                            name.lowercase().let { it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".png") })
+                    ) {
+                        val bytes = zip.readBytes()
+                        if (bytes.size in 1..4_000_000) entries[name] = bytes
+                    }
+                    e = zip.nextEntry
+                }
+            }
+        } ?: return null
+        val container = entries.entries.firstOrNull { it.key.endsWith("container.xml") }
+            ?.value?.decodeToString().orEmpty()
+        val opfPath = Regex("full-path=\"([^\"]+\\.opf)\"").find(container)?.groupValues?.get(1)
+        val opfEntry = entries.entries.firstOrNull { it.key == opfPath }
+            ?: entries.entries.firstOrNull { it.key.endsWith(".opf") } ?: return null
+        val opf = opfEntry.value.decodeToString()
+        fun tag(name: String): String? =
+            Regex("<(?:dc:)?$name[^>]*>([^<]+)</(?:dc:)?$name>", RegexOption.IGNORE_CASE)
+                .find(opf)?.groupValues?.get(1)?.trim()?.ifEmpty { null }
+        val title = tag("title") ?: return null
+        val author = tag("creator")
+        // Jaquette : l'image déclarée cover dans l'OPF, sinon la première image du livre.
+        val opfDir = opfEntry.key.substringBeforeLast('/', "")
+        val coverHref = Regex("<meta[^>]*name=\"cover\"[^>]*content=\"([^\"]+)\"").find(opf)?.groupValues?.get(1)
+            ?.let { id -> Regex("<item[^>]*id=\"$id\"[^>]*href=\"([^\"]+)\"").find(opf)?.groupValues?.get(1) }
+            ?: Regex("<item[^>]*properties=\"[^\"]*cover-image[^\"]*\"[^>]*href=\"([^\"]+)\"").find(opf)?.groupValues?.get(1)
+        val coverBytes = coverHref?.let { href ->
+            entries[href] ?: entries[if (opfDir.isEmpty()) href else "$opfDir/$href"]
+                ?: entries.entries.firstOrNull { it.key.endsWith("/" + href.substringAfterLast('/')) }?.value
+        } ?: entries.entries.firstOrNull {
+            it.key.lowercase().let { k -> k.endsWith(".jpg") || k.endsWith(".jpeg") || k.endsWith(".png") }
+        }?.value
+        val cover = coverBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val file = File(app.filesDir, "epub_cover.png")
+        if (cover != null) {
+            val scaled = EventStore.scaleDown(cover, N9.ipx(168))
+            runCatching { file.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        } else file.delete()
+        return title to author
+    }
+}

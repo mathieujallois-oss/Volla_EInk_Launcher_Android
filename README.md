@@ -1,73 +1,117 @@
 # Meego Update
 
-Lanceur Android inspiré de MeeGo (Nokia N9) et de Sailfish OS, pensé pour
-les écrans E-Ink comme pour les écrans classiques : gestes, cartes de
-fenêtres ouvertes, thèmes et interface épurée.
+**Meego Update** — base Project AmiiGo 1.0.4-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
-## Gestes
+---
 
-- **Swipe vers le haut** depuis le bas : la fenêtre en cours rétrécit en
-  carte en suivant le doigt (façon MeeGo) ; redescendre le doigt annule et
-  l'on reste sur la fenêtre en cours.
-- **Swipe vers le haut maintenu depuis une application** : ouvre les
-  fenêtres E-Ink (cartes verticales) au lieu du multitâche système.
-  Réglable dans Paramètres > Navigation.
-- **Menu pulley Sailfish** : glisser vers le bas depuis n'importe où quand
-  le contenu de la page est en haut ; l'option surlignée suit la distance
-  parcourue et ne s'active qu'au relâchement du doigt.
-- **Mode « Gestes Sailfish (pulley) »** (Paramètres > Navigation) : masque
-  presque tous les boutons pour un écran épuré ; désactiver les réaffiche.
+# Project AmiiGo: Welcome home, friend.
 
-## Thèmes et interface
+**Harmattan Home** — Nokia N9's MeeGo 1.2 Harmattan home screen, rebuilt for Android.
 
-- Thèmes **MeeGo (Nokia N9)** et **Sailfish OS** : couleurs de leur univers
-  et masque d'icônes assorti (squircle brillant / carré arrondi) appliqués
-  automatiquement, en plus des thèmes Blanc, Noir, Matrix, Cyberpunk et
-  ReThing.
-- Masque des icônes réglable dans Paramètres > Apparence.
-- Couleurs de l'interface adaptées automatiquement au fond d'écran actif,
-  y compris à chaque image du diaporama de fonds d'écran personnel.
-- Taille du menu pulley alignée sur la taille de police des pages.
+>[!NOTE]
+>**BETA:** Usable, bugs are expected.
 
-## Configuration
+<img width="100%" alt="views" src="https://github.com/user-attachments/assets/50fafef3-c533-4f6e-b96e-04970ee49eba" />
 
-Au premier lancement, un menu de configuration liste tout ce qu'il faut
-activer (lanceur par défaut, accessibilité « Active Frames », notifications,
-accès d'utilisation, contacts, calendrier, localisation, activité physique)
-avec l'état de chaque autorisation. Il se rouvre dans
-Paramètres > Système > « Configuration et autorisations ».
+## Why it's the most authentic Harmattan launcher
 
-## Applications et fenêtres
+Most "N9-style" launchers are redrawn from screenshots. Harmattan Home isn't. It was built by unpacking the N9's PR1.3 firmware (`DFL61_HARMATTAN_40.2012.21-3`) and taking the real thing apart.
 
-- Liste des applications sans boutons ⋮ : l'appui long ouvre le menu.
-- Rédiger : autocomplétion des destinataires depuis les contacts
-  (numéros et e-mails) dès la saisie.
-- Fenêtres ouvertes : aperçus réels des applications capturés par le
-  service d'accessibilité pendant leur utilisation, cartes ou bulles.
+- **Layouts, sizes and timings** come straight from the N9 home screen's stylesheets (`meegotouchhome.css`): tile sizes, spacing, animation durations and easing curves, down to the 20 ms stagger when you close all apps.
+- **Colors, fonts and type sizes** come from the Blanco theme's constants. The text is Nokia Pure, from the firmware.
+- **The motion is the N9's.** The `overshotbezier` curve was read out of `libmeegotouchcore` as a 100-point table, and the kinetic scrolling physics (`MPhysics2DPanning`: friction, edge spring, bounce) were decoded from the ARM machine code and re-implemented exactly.
+- **The weather widget** is laid out from the N9's AccuWeather home widget, decompressed from inside its extension library, with the N9's own 20 weather icons.
 
-## Compilation
+### Upscaled for today's screens
 
-Le projet se compile avec GitHub Actions (JDK 17, Gradle 8.7) :
-`gradle assembleDebug`. L'APK est publié en artefact du workflow.
+The firmware only ships its artwork at the N9's 480 × 854 resolution. Instead of stretching it, every image is rebuilt at 3× with an edge-aware upscaler ([`tools/hd_assets.py`](tools/hd_assets.py)). It keeps outlines crisp and transparent areas clean, and avoids halos. Buttons are drawn in code at your screen's resolution, matched to the shape and shading of the originals. The untouched 1× originals are kept in `app/art/n9-1x/`.
 
-## Historique récent
+### Modernised for Android
 
-- v10.18.0 : pulley simplifié (sans Actualiser, Fenêtres ouvertes ni
-  Paramètres ; Accueil, Recherche et E-Ink dans le menu), option
-  « Dock à la place de la barre du bas » dans Paramètres > Navigation.
-- v10.17.0 : bulles du multitâche plus grandes avec l'aperçu Active Frame
-  dans la bulle en plus du logo ; jeu du trou : déposer la bulle dans le
-  trou « Lancer » pour ouvrir l'application, sinon elle repart sans lancer.
-- v10.16.0 : bas de la vue applications épuré (filtres, recherche et
-  affichage dans le pulley), « Actualiser » dans le pulley, « Hub » renommé
-  centre de notifications dans l'interface.
-- v10.15.0 : nettoyage du projet, harmonisation de l'interface et des
-  libellés, retrait définitif du diaporama K-Pop de l'interface.
-- v10.14.0 : menu de configuration au lancement, mode Gestes Sailfish.
-- v10.13.x : swipe MeeGo réversible, pulley activé uniquement au
-  relâchement du doigt.
-- v10.12.0 : thèmes MeeGo et Sailfish OS, pulley plus facile à déclencher.
-- v10.11.0 : animations fluides, masques d'icônes, menu pulley.
-- v10.10.x : autocomplétion contacts, aperçus fiabilisés, couleurs
-  adaptées au fond d'écran, redirection du multitâche système.
-- v10.9.10 : correctifs de chevauchements et bouton Bulles/Cartes visible.
+- **High refresh rate:** home runs at your screen's fastest rate (120 Hz on most flagships). The N9's 60 Hz physics are kept and drawn smoothly in between frames.
+- **Fits your phone:** the status bar sits in the camera cutout, clears rounded corners, and works with the gesture pill. You can use the N9 status bar or Android's own.
+- **Per-panel sizes:** Applications, Recents, Today and the status bar can each be made bigger or smaller, along with text and icon size.
+- **Your icons, your way:** keep the N9's original icons for Phone, Messages, Web, Camera and friends; cut every other app to the N9 squircle (or circle, rounded, square…); or use any Nova / ADW icon pack.
+- **Wallpaper** behind Today, with an optional dark top so the date and weather stay readable, a soft blur behind the other views, and an optional parallax that scrolls it endlessly as you swipe between them.
+
+### The full experience with Shizuku
+
+Android doesn't let a home app see or control the system's recent apps. With [Shizuku](https://shizuku.rikka.app/) installed and allowed, Harmattan Home does what the N9 did:
+
+- **Recents matches Android's recent apps exactly,** in the same order. Closing an app in one closes it in the other.
+- **Live previews:** each Recents tile shows the app as you left it, using Android's own task snapshots, the closest thing to the N9's live windows. Leaving an app, its window shrinks back into its tile.
+- **Close all,** as on the N9.
+
+Without Shizuku, everything still works: Recents follows the apps you open, and tiles show app-colored window cards.
+
+## Requirements
+
+- **Android 8.0 or newer.** Wallpaper blur needs Android 12 or newer.
+- **Recommended:** gesture navigation.
+- **Optional:** [Shizuku](https://shizuku.rikka.app/), for system Recents sync and live previews.
+- Tested on a Samsung Galaxy Z Flip7.
+
+## Install
+
+1. Download the latest APK from [Releases](../../releases) and install it.
+2. Open **Home settings** from Android's app info for Harmattan Home, or set it as your home app and hold an empty part of Today and tap **Home editor**.
+3. Under **Permissions**, allow these. Each is optional, but the views they feed stay empty without them:
+   - **Default home app**
+   - **Notifications**: for Today and the feed.
+   - **Usage access**: so Recents follows apps you open from elsewhere.
+4. *(Optional)* Install and start Shizuku, then turn on **Match system Recents** (Home editor → Recents → Customize).
+
+## Build
+
+```bash
+./gradlew assembleDebug
+```
+
+The APK lands in `app/build/outputs/apk/debug/`. To regenerate the high-resolution artwork from the 1× originals:
+
+```bash
+python tools/hd_assets.py
+```
+
+(Needs Python 3 with Pillow.) [`tools/mockups.py`](tools/mockups.py) takes screenshots and clips from a connected phone and frames them for this page. For clean shots, a debug build has a demo mode that swaps in made-up notifications, feed posts, weather and Recents, and fills Applications with the N9's own apps:
+
+```bash
+adb shell am start -n com.amiigo.harmattan/.HomeActivity --ez demo true
+```
+
+(`--ez demo false` turns it off.)
+
+## How it was made
+
+The N9's firmware image is a FIASCO container. Its `rootfs` is a chunked LZO1X stream (20-byte chunk headers `10 b4 c3 b8`), whose payload is a sparse map (`a1 a9 ae ad`) followed by a 4 GiB ext4 filesystem. Once unpacked:
+
+| Taken | From the firmware |
+|---|---|
+| Layout, sizes, timings, curves | `/usr/share/themes/base/meegotouch/meegotouchhome/style/meegotouchhome.css` |
+| Colors, fonts, sizes | `/usr/share/themes/blanco/meegotouch/constants.ini` |
+| Settings look | `libmeegotouchviews` common styles, `duicontrolpanel` |
+| Fonts | Nokia Pure Text (and the tabular cut), `/usr/share/fonts/nokia` |
+| Artwork | Blanco theme images: icons, status icons, buttons, sliders, switches, masks |
+| Default app order | `/etc/xdg/meegotouchhome-nokia/launcherbuttons.data` |
+| Words | `home_en.qm`, `notification_en.qm` |
+| `overshotbezier` curve | 100-float table at `0x4404beb0` in `libmeegotouchcore.so.0.25.9` |
+| Kinetic scrolling | `MPhysics2DPanning::integrateAxis`, decoded from ARM, plus `mpannablewidgetstyle.css` |
+| Weather widget | `widget.qml`, compressed inside `libevents-weather.so` |
+
+MeeGo stylesheets measure in millimetres at 10 px per mm on the 480 px-wide N9. Harmattan Home lays everything out in N9 pixels and scales it to your screen.
+
+### Where it differs from the N9, and why
+
+- **Recents tiles** can't show live windows: Android doesn't let home apps see other apps' screens. With Shizuku they show Android's last snapshot of each app; without it, app-coloured cards.
+- **The swipe from the bottom** belongs to Android. Harmattan Home takes over the moment it ends, so leaving an app shrinks its window into Recents, as on the N9.
+- **The feed** can't sign in to Facebook or X the way the N9's services did. It collects those apps' notifications instead, plus public feeds.
+- **Wallpaper and per-panel sizes** are additions; leave them at their defaults for the stock N9 look.
+- **Why?** Curiosity and nostalgia kickstarted this project in an attempt to re-experience the UI that never had a chance, and preserve that experience as a home launcher for Android.
+
+## Notices
+
+Project AmiiGo is a fan project. It isn't affiliated with or endorsed by Nokia, HMD Global or Microsoft.
+
+The Nokia Pure fonts, the Blanco theme artwork and the other firmware material in this repository belong to Nokia; see [`app/NOKIA_PURE_NOTICE.txt`](app/NOKIA_PURE_NOTICE.txt). They're included for personal, non-commercial use and preservation. Nokia, N9 and MeeGo are trademarks of their respective owners.
+
+The N9 firmware image itself is **not** included and isn't needed to build the app.

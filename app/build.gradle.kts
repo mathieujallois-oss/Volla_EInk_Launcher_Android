@@ -4,60 +4,59 @@ plugins {
 }
 
 android {
-    namespace = "org.einklauncher.home"
+    namespace = "com.amiigo.harmattan"
     compileSdk = 34
 
     defaultConfig {
         applicationId = "org.einklauncher.home"
         minSdk = 26
         targetSdk = 34
-        versionCode = 248
-        versionName = "10.45.24"
+        versionCode = 249
+        versionName = "1.0.4-beta"
     }
 
-    // Signature stable : sans elle, GitHub Actions genere une nouvelle
-    // cle debug a chaque build et Android refuse la mise a jour.
     signingConfigs {
+        // MeeGo stable key: this AmiiGo-based build installs over Meego Update without uninstalling.
         create("stable") {
             storeFile = file("eink-release.p12")
             storePassword = "einklauncher"
             keyAlias = "eink"
             keyPassword = "einklauncher"
-            storeType = "PKCS12"
         }
     }
-
     buildTypes {
-        release {
-            signingConfig = signingConfigs.getByName("stable")
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
-        }
+        // The N9 theme PNGs are used as-is from the firmware; don't let aapt re-encode them.
         debug {
+            isCrunchPngs = false
             signingConfig = signingConfigs.getByName("stable")
+        }
+        release {
             isMinifyEnabled = false
+            isCrunchPngs = false
+            signingConfig = signingConfigs.getByName("stable")
         }
     }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
     kotlinOptions {
         jvmTarget = "17"
     }
+    // CHANGELOG.md from the repo root, for the About page's release notes.
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/changelog"))
 }
 
+val copyChangelog by tasks.registering(Copy::class) {
+    from(rootProject.file("CHANGELOG.md"))
+    into(layout.buildDirectory.dir("generated/changelog"))
+}
+tasks.named("preBuild") { dependsOn(copyChangelog) }
+
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("androidx.recyclerview:recyclerview:1.3.2")
-    implementation("androidx.viewpager2:viewpager2:1.1.0")
-    implementation("androidx.activity:activity-ktx:1.9.2")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // UI is plain framework views (full control over drawing and timing). These two are only for the
+    // optional Shizuku mode that mirrors the system's recent apps list.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
 }
