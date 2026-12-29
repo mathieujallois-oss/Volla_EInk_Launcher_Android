@@ -781,7 +781,10 @@ class FeedRow(ctx: Context, item: EventItem) : Row(ctx), ItemRow {
         }
     }
 
-    override fun onTap() = EventStore.open(item)
+    override fun onTap() {
+        // Article ou podcast du feed : mode lecture en fenêtre, sans la page du site.
+        if (FeedReader.canRead(item)) FeedReader.show(context, item) else EventStore.open(item)
+    }
 }
 
 /**
@@ -969,7 +972,9 @@ class ExtraRow(
 
     override fun onTap() {
         val it = item
-        if (it != null) EventStore.open(it) else action?.invoke()
+        if (it != null && FeedReader.canRead(it)) FeedReader.show(context, it)
+        else if (it != null) EventStore.open(it)
+        else action?.invoke()
     }
 }
 

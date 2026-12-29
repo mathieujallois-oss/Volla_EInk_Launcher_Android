@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.11-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.13-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,19 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.13-beta — mode lecture du feed et recherche podcast/RSS
+
+- **Mode lecture en fenêtre** : toucher un article d'actualité, de sport ou un flux RSS ouvre une popup avec le texte de l'article seul, sans charger la page du site. Aucun script n'est exécuté : pas de publicité, pas de bandeau cookies et pas d'avertissement par-dessus le texte. Image, source, date, texte défilant et sélectionnable ; boutons **Fermer** et **Original** pour ouvrir quand même la page complète. Si le site ne fournit qu'un aperçu, la fenêtre le dit et garde le bouton Original.
+- **Podcasts** : toucher un épisode ouvre sa description en mode lecture, avec bouton **▶ Écouter** pour lancer l'audio.
+- **L'After Foot (RMC) ajouté directement** dans Sport, activé, sans adresse à coller ; il est aussi proposé en suggestion directe dans la recherche.
+- **Moteur de recherche podcast / RSS** dans les options du feed (Actualité, Sport, Sources et Add a source) : taper un nom suffit, les résultats podcasts (catalogue Apple Podcasts France) et flux RSS (annuaire Feedly) s'ajoutent en un toucher, sans compte, sans clé et sans adresse à connaître. Chaque flux est vérifié avant d'être gardé, et un résultat déjà présent est marqué ✓.
+
+## 1.0.12-beta — L'After Foot accepté
+
+- Collage tolérant des adresses RSS/podcast : un libellé avant l'adresse, des accents graves Markdown ou une ponctuation finale n'empêchent plus l'acceptation (cas « Adresse podcast L'After Foot RMC : https://… »).
+- Second essai pour les hébergeurs podcast (Simplecast) avant abandon.
+- L'After Foot de RMC (`https://feeds.simplecast.com/VVMraBM_`) est ajouté une fois aux adresses Sport, activé, désactivable par son interrupteur sans suppression.
 
 ## 1.0.11-beta — flux activables sans suppression, OPML de Mathieu
 

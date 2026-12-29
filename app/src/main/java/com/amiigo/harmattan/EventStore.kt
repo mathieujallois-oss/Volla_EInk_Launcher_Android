@@ -44,6 +44,12 @@ class EventItem(
     val clearable: Boolean,
     /** The feed address an RSS post was read from (so removing that source removes its posts). */
     val origin: String? = null,
+    /** Page de l'article, gardée même quand [link] pointe vers l'audio d'un podcast. */
+    val articleLink: String? = null,
+    /** Fichier audio d'un épisode de podcast, quand le flux en fournit un. */
+    val audioLink: String? = null,
+    /** Texte long fourni par le flux (content:encoded), pour le mode lecture. */
+    val fullBody: String? = null,
 )
 
 /**
@@ -236,7 +242,7 @@ object EventStore {
      * A post's link in its own app when that's installed (Reddit, YouTube, Bluesky…), else in any
      * other app that handles it, else on the website in the browser.
      */
-    private fun openLink(link: String, pkg: String) {
+    fun openLink(link: String, pkg: String = "") {
         val uri = Uri.parse(link)
         val pm = app.packageManager
         fun start(i: Intent) = runCatching { app.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
@@ -538,7 +544,7 @@ object EventStore {
         // Older posts from the same source take its latest picture (a new icon, or the letter tile's new colour).
         val fresh = items.filter { it.origin != null && it.icon != null }.associate { (it.origin + "|" + it.source) to it.icon }
         for (i in realFeed) byKey[i.key] = fresh[i.origin + "|" + i.source]?.takeIf { i.origin != null && it !== i.icon }?.let { icon ->
-            EventItem(i.key, i.pkg, i.title, i.body, i.subtitle, i.time, icon, i.image, i.intent, i.link, i.source, i.clearable, i.origin)
+            EventItem(i.key, i.pkg, i.title, i.body, i.subtitle, i.time, icon, i.image, i.intent, i.link, i.source, i.clearable, i.origin, i.articleLink, i.audioLink, i.fullBody)
         } ?: i
         for (i in items) byKey[i.key] = i
         realFeed = byKey.values.sortedByDescending { it.time }.take(MAX_FEED)
@@ -563,6 +569,9 @@ object EventStore {
             o.put("key", i.key); o.put("pkg", i.pkg); o.put("title", i.title); o.put("time", i.time)
             i.body?.let { o.put("body", it) }; i.link?.let { o.put("link", it) }; i.source?.let { o.put("source", it) }
             i.origin?.let { o.put("origin", it) }
+            i.articleLink?.let { o.put("articleLink", it) }
+            i.audioLink?.let { o.put("audioLink", it) }
+            i.fullBody?.let { o.put("fullBody", it) }
             val h = Integer.toHexString(i.key.hashCode())
             i.icon?.let { val f = "a_$h.png"; writePng(f, it); o.put("icon", f); keepFiles += f }
             i.image?.let { val f = "i_$h.png"; writePng(f, it); o.put("image", f); keepFiles += f }
@@ -592,6 +601,9 @@ object EventStore {
                 icon = bmp("icon"), image = bmp("image"), intent = null,
                 link = o.optString("link").takeIf { it.isNotEmpty() }, source = o.optString("source").takeIf { it.isNotEmpty() },
                 clearable = true, origin = o.optString("origin").takeIf { it.isNotEmpty() },
+                articleLink = o.optString("articleLink").takeIf { it.isNotEmpty() },
+                audioLink = o.optString("audioLink").takeIf { it.isNotEmpty() },
+                fullBody = o.optString("fullBody").takeIf { it.isNotEmpty() },
             )
         }
     }.getOrDefault(emptyList())

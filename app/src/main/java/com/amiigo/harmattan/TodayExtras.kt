@@ -38,6 +38,8 @@ object TodayExtras {
         if (::app.isInitialized) return
         app = ctx.applicationContext
         seedOpmlFeeds()
+        seedAfterFoot()
+        seedAfterFootV13()
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
@@ -273,6 +275,8 @@ object TodayExtras {
     val DEFAULT_SPORT_URLS = listOf(
         "https://www.francetvinfo.fr/sports.rss",
         "https://www.lequipe.fr/rss/actu_rss.xml",
+        // Ajouté directement à la demande de Mathieu, sans adresse à coller.
+        Rss.AFTER_FOOT_URL,
     )
 
     /** Nom lisible des adresses d'origine, pour les reconnaître dans les options. */
@@ -281,6 +285,7 @@ object TodayExtras {
         "https://www.lemonde.fr/rss/une.xml" to "Le Monde — à la une",
         "https://www.francetvinfo.fr/sports.rss" to "franceinfo — sport",
         "https://www.lequipe.fr/rss/actu_rss.xml" to "L'Équipe — actualité",
+        "https://feeds.simplecast.com/VVMraBM_" to "L'After Foot — RMC (podcast)",
         // Les flux du fichier OPML de Mathieu (1.0.11), rangés Actualité / Sport.
         "https://www.20minutes.fr/feeds/rss-hightech.xml" to "20 Minutes — High-Tech",
         "https://www.20minutes.fr/feeds/rss-people.xml" to "20 Minutes — People",
@@ -334,6 +339,56 @@ object TodayExtras {
         }
         e.putString("disabled_urls", disabled.joinToString("\n"))
             .putBoolean("opml_seeded", true).apply()
+    }
+
+    /**
+     * L'After Foot (RMC) ajouté une fois au Sport, activé : Mathieu l'a demandé
+     * et le collage de l'adresse échouait. Déjà présent, son état est conservé.
+     */
+    private fun seedAfterFoot() {
+        if (prefs.getBoolean("afterfoot_seeded_v12", false)) return
+        val url = "https://feeds.simplecast.com/VVMraBM_"
+        val current = urlsFor("sport")
+        val e = prefs.edit()
+        if (url !in current) {
+            e.putString("sport_urls", (current + url).joinToString("\n"))
+            e.putString("disabled_urls",
+                disabledKeys().filter { it != "sport|$url" }.joinToString("\n"))
+            e.putLong("extras_update", 0L)
+        }
+        e.putBoolean("afterfoot_seeded_v12", true).apply()
+    }
+
+
+    /**
+     * 1.0.13 : L'After Foot est remis une fois dans Sport et activé, même
+     * s'il avait été retiré ou masqué avant cette version. Ensuite, son
+     * interrupteur et sa suppression sont de nouveau respectés.
+     */
+    private fun seedAfterFootV13() {
+        if (prefs.getBoolean("afterfoot_seeded_v13", false)) return
+        val current = urlsFor("sport")
+        val e = prefs.edit()
+        if (Rss.AFTER_FOOT_URL !in current)
+            e.putString("sport_urls", (current + Rss.AFTER_FOOT_URL).joinToString("\n"))
+        e.putString("disabled_urls",
+            disabledKeys().filter { it != "sport|${Rss.AFTER_FOOT_URL}" }.joinToString("\n"))
+            .putLong("extras_update", 0L)
+            .putBoolean("afterfoot_seeded_v13", true).apply()
+    }
+
+    /** Nom lisible d'une adresse trouvée par la recherche, gardé avec les options. */
+    fun urlName(url: String): String? = URL_NAMES[url] ?: runCatching {
+        org.json.JSONObject(prefs.getString("url_names", "{}")!!).optString(url)
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    fun setUrlName(url: String, name: String?) {
+        if (name.isNullOrBlank()) return
+        val names = runCatching {
+            org.json.JSONObject(prefs.getString("url_names", "{}")!!)
+        }.getOrDefault(org.json.JSONObject())
+        names.put(url, name.trim())
+        prefs.edit().putString("url_names", names.toString()).apply()
     }
 
     // ---- activer / désactiver un flux sans le supprimer ----

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.13-beta — 29 December 2026
+
+- **Feed reader popup**: tapping a news, sport or RSS article opens a reading window with the article text only, without loading the website page. No scripts run, so no ads, cookie banners or page warnings cover the text. Picture, source, date, scrolling selectable text, Close and Original buttons; when a site only provides a preview, the window says so and keeps Original available.
+- **Podcasts**: tapping an episode opens its description in the reader, with a Play button for the audio.
+- **L'After Foot (RMC) is added directly** to Sport, enabled, with no address to paste, and is also offered as a direct suggestion in search.
+- **Podcast / RSS search engine** in the feed options (News, Sport, Sources and Add a source): type a name, then tap a result to add it. Podcast results come from the Apple Podcasts France catalogue and RSS results from the Feedly directory, with no account, key or address to know. Feeds are checked before being kept and ones already present are marked ✓.
+
+## 1.0.12-beta — 29 December 2026
+
+- **Pasted feed addresses are accepted even with a label around them**: text such as “Adresse podcast L'After Foot RMC : https://…” now has the URL extracted, Markdown backticks and trailing punctuation are ignored, and podcast hosts such as Simplecast get a second read attempt before giving up.
+- **L'After Foot (RMC) is seeded once in Sport**, enabled, and can be switched off without deleting it.
+
 ## 1.0.11-beta — 29 December 2026
 
 - **Every feed can be switched on or off without deleting it**: News addresses, Sport addresses and general sources each get a switch in the feed options. Off, its headlines leave the feed and it is no longer fetched, but it stays listed (dimmed) ready to switch back on; on again, it is re-read straight away. A counter shows how many are on.

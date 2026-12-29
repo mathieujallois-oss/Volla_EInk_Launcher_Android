@@ -34,13 +34,155 @@ object Rss {
     private const val BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
     // Simplecast et les hébergeurs podcast servent le flux aux lecteurs RSS, pas toujours à un
     // faux navigateur de bureau : on s'annonce donc comme lecteur de flux pour les adresses directes.
-    private const val FEED_UA = "Meego Update/1.0.11 (Android; RSS podcast reader)"
+    private const val FEED_UA = "Meego Update/1.0.13 (Android; RSS podcast reader)"
 
     /** A feed as read: its own title, its home page, its picture, and the newest posts. */
     class Feed(val title: String, val items: List<EventItem>)
 
     /** What adding a source found: the feed address and its title, or why it failed. */
     class Found(val url: String?, val title: String?, val error: String?, val feed: Feed? = null)
+
+
+    /** L'After Foot (RMC), proposé directement et ajouté au Sport. */
+    const val AFTER_FOOT_URL = "https://feeds.simplecast.com/VVMraBM_"
+    const val AFTER_FOOT_NAME = "L'After Foot — RMC"
+
+    /** Un résultat du moteur de recherche podcast / RSS, prêt à ajouter en un toucher. */
+    class SearchResult(
+        val title: String,
+        val subtitle: String,
+        val description: String,
+        val url: String,
+        val imageUrl: String?,
+        val podcast: Boolean,
+    )
+
+    /**
+     * Recherche un podcast ou un flux RSS par nom, sans adresse à connaître
+     * et sans compte ni clé : Apple Podcasts pour les podcasts (il donne
+     * l'adresse RSS de chaque émission) et l'annuaire Feedly pour les flux
+     * RSS/Atom. Réseau : appeler hors du fil principal, le rappel aussi.
+     */
+    fun search(query: String, done: (List<SearchResult>, String?) -> Unit) {
+        Thread {
+            val q = query.trim()
+            if (q.isEmpty()) { done(emptyList(), null); return@Thread }
+            val encoded = java.net.URLEncoder.encode(q, "UTF-8")
+            val found = ArrayList<SearchResult>()
+            var failures = 0
+
+            // Podcasts : catalogue Apple Podcasts France, feedUrl = adresse RSS de l'émission.
+            runCatching {
+                val json = org.json.JSONObject(fetchText(
+                    "https://itunes.apple.com/search?term=$encoded&media=podcast&entity=podcast&country=FR&lang=fr_fr&limit=25"))
+                val results = json.optJSONArray("results") ?: org.json.JSONArray()
+                for (i in 0 until results.length()) {
+                    val o = results.optJSONObject(i) ?: continue
+                    val url = o.optString("feedUrl").trim()
+                    if (!url.startsWith("http")) continue
+                    val artist = o.optString("artistName").trim()
+                    val genre = o.optString("primaryGenreName").trim()
+                    val count = o.optInt("trackCount", 0)
+                    found += SearchResult(
+                        title = o.optString("collectionName").ifEmpty { o.optString("trackName") }.trim(),
+                        subtitle = listOf(artist, genre, if (count > 0) "$count épisodes" else "")
+                            .filter { it.isNotEmpty() }.joinToString(" · "),
+                        description = "",
+                        url = url,
+                        imageUrl = o.optString("artworkUrl600").ifEmpty { o.optString("artworkUrl100") }
+                            .takeIf { it.startsWith("http") },
+                        podcast = true,
+                    )
+                }
+            }.onFailure { failures++ }
+
+            // Flux RSS/Atom : annuaire Feedly, recherche par titre, site ou sujet.
+            runCatching {
+                val json = org.json.JSONObject(fetchText(
+                    "https://cloud.feedly.com/v3/search/feeds?query=$encoded&count=25&locale=fr_FR"))
+                val results = json.optJSONArray("results") ?: org.json.JSONArray()
+                for (i in 0 until results.length()) {
+                    val o = results.optJSONObject(i) ?: continue
+                    val url = o.optString("feedId").removePrefix("feed/").trim()
+                    if (!url.startsWith("http")) continue
+                    val website = o.optString("website").trim()
+                    val host = runCatching { URL(website.ifEmpty { url }).host.removePrefix("www.") }.getOrDefault("")
+                    val subs = o.optLong("subscribers", 0L)
+                    found += SearchResult(
+                        title = Html.fromHtml(o.optString("title"), Html.FROM_HTML_MODE_COMPACT).toString().trim(),
+                        subtitle = listOf(host, if (subs > 0) "$subs abonnés Feedly" else "")
+                            .filter { it.isNotEmpty() }.joinToString(" · "),
+                        description = Html.fromHtml(o.optString("description"), Html.FROM_HTML_MODE_COMPACT)
+                            .toString().replace(Regex("\\s+"), " ").trim(),
+                        url = url,
+                        imageUrl = listOf("iconUrl", "visualUrl", "logo", "coverUrl")
+                            .map { o.optString(it) }.firstOrNull { it.startsWith("http") },
+                        podcast = o.optString("contentType").equals("audio", true),
+                    )
+                }
+            }.onFailure { failures++ }
+
+            fun normUrl(u: String) = u.lowercase().removePrefix("https://").removePrefix("http://")
+                .removePrefix("www.").trimEnd('/')
+            fun score(r: SearchResult): Int {
+                val t = r.title.lowercase(); val needle = q.lowercase()
+                return when {
+                    t == needle -> 0
+                    t.startsWith(needle) -> 1
+                    needle.split(Regex("\\s+")).all { it in t } -> 2
+                    needle in t -> 3
+                    else -> 4
+                }
+            }
+            val results = found.filter { it.title.isNotEmpty() }
+                .distinctBy { normUrl(it.url) }
+                .sortedWith(compareBy<SearchResult> { score(it) }.thenBy { if (it.podcast) 0 else 1 }
+                    .thenBy { it.title.lowercase() })
+                .take(40)
+            done(results, if (results.isEmpty() && failures >= 2)
+                "Recherche impossible pour le moment : vérifie la connexion puis réessaie." else null)
+        }.start()
+    }
+
+    /** Petit texte JSON d'un annuaire de recherche, borné pour ne pas tout télécharger. */
+    private fun fetchText(url: String): String {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000; readTimeout = 20_000
+            setRequestProperty("User-Agent", FEED_UA)
+            setRequestProperty("Accept", "application/json, */*;q=0.8")
+            setRequestProperty("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.5")
+            instanceFollowRedirects = true
+        }
+        val code = c.responseCode
+        if (code >= 400) { c.disconnect(); throw java.io.IOException("HTTP $code for $url") }
+        val out = ByteArrayOutputStream()
+        c.inputStream.use { input ->
+            val buffer = ByteArray(32 * 1024)
+            while (out.size() < 2 * 1024 * 1024) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+            }
+        }
+        return out.toByteArray().decodeToString()
+    }
+
+    /**
+     * Extrait l'adresse d'un texte collé tel quel : libellé avant l'adresse
+     * (« Adresse podcast L'After Foot RMC : https://… »), accents graves
+     * Markdown, guillemets ou ponctuation finale ne doivent pas empêcher
+     * l'acceptation du flux. Sans schéma, un domaine de flux reconnu suffit.
+     */
+    private fun extractUrl(input: String): String? {
+        val text = input.replace('\u00A0', ' ').trim()
+        Regex("https?://[^\\s<>\"'`]+", RegexOption.IGNORE_CASE).find(text)?.value?.let {
+            return it.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '»')
+        }
+        Regex("(?:www\\.|feeds\\.)[^\\s<>\"'`]+", RegexOption.IGNORE_CASE).find(text)?.value?.let {
+            return "https://" + it.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '»')
+        }
+        return null
+    }
 
     /**
      * Work out the feed address for [input] and check it really has posts. Network; call off the
@@ -76,8 +218,16 @@ object Rss {
                         // Adresse RSS/podcast collée telle quelle (http gardé), sinon flux annoncé par la page.
                         // Une seule lecture complète : relire aussitôt un gros flux podcast (Simplecast,
                         // 2 000 épisodes) faisait échouer la vérification alors que l'adresse est valide.
-                        val direct = if (rawInput.startsWith("http://") || rawInput.startsWith("https://")) rawInput else "https://$v"
-                        val first = runCatching { fetch(ctx, direct) }.getOrNull()
+                        val direct = extractUrl(rawInput) ?: if (v.contains('.') && !v.contains(' ')) "https://$v" else return@runCatching null
+                        var first = runCatching { fetch(ctx, direct) }.getOrNull()
+                        if ((first == null || first.items.isEmpty()) &&
+                            (direct.contains("simplecast", true) || direct.contains("/rss", true) ||
+                                direct.endsWith(".rss", true) || direct.endsWith(".xml", true))) {
+                            // Hébergeur podcast lent ou première lecture refusée : un second essai,
+                            // plutôt que de traiter le flux XML comme une page web à explorer.
+                            Thread.sleep(1200)
+                            first = runCatching { fetch(ctx, direct) }.getOrNull()
+                        }
                         if (first != null && first.items.isNotEmpty()) {
                             done(Found(direct, first.title.ifEmpty { null }, null, first)); return@Thread
                         }
@@ -389,10 +539,11 @@ object Rss {
                 perSub.getOrPut(r.category.lowercase()) { compose(ctx, redditIcon(ctx, "r", r.category) ?: monogram("r/" + r.category), badge) }
             else sourceIcon
             if (r.image.isEmpty()) Regex("<img[^>]+src=[\"']([^\"']+)").find(r.body)?.let { r.image = it.groupValues[1] }
-            val body = Html.fromHtml(r.body, Html.FROM_HTML_MODE_COMPACT).toString().replace('￼', ' ')
+            val cleanBody = Html.fromHtml(r.body, Html.FROM_HTML_MODE_COMPACT).toString().replace('￼', ' ')
                 // Reddit's boilerplate under every post.
                 .replace(Regex("\\[link\\]\\s*\\[comments\\]"), "").replace(Regex("submitted by\\s+/u/"), "u/")
-                .trim().take(400)
+                .replace(Regex("[ \t]+"), " ").replace(Regex("\n{3,}"), "\n\n").trim()
+            val body = cleanBody.take(400)
             val podcastBody = when {
                 r.audio.isEmpty() -> body
                 r.duration.isEmpty() -> if (body.isEmpty()) "🎧 Épisode de podcast — toucher pour écouter" else "🎧 $body"
@@ -408,6 +559,8 @@ object Rss {
                 }, intent = null,
                 // Podcast : toucher l'épisode lance l'audio, pas la page web.
                 link = r.audio.ifEmpty { r.link }.ifEmpty { null }, source = source, clearable = true, origin = url,
+                articleLink = r.link.ifEmpty { null }, audioLink = r.audio.ifEmpty { null },
+                fullBody = cleanBody.take(30_000).ifEmpty { null },
             )
         }
         return Feed(source, items)

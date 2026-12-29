@@ -783,6 +783,7 @@ class SettingsActivity : Activity() {
             "(${TodayExtras.enabledUrlsFor(kind).size} activé(s) sur ${urls.size}). " +
             "Toucher le nom pour modifier ou supprimer l'adresse.")
         for (url in urls) feedUrlRow(kind, url)
+        item("Rechercher un podcast ou un flux RSS", "Par nom, sans adresse à connaître") { searchFeed(kind) }
         item("Ajouter une adresse RSS ou podcast", null) { editFeedUrl(kind, null) }
         val defaults = if (kind == "sport") TodayExtras.DEFAULT_SPORT_URLS else TodayExtras.DEFAULT_NEWS_URLS
         if (urls != defaults) item("Rétablir les adresses d'origine", defaults.joinToString("\n")) {
@@ -796,7 +797,7 @@ class SettingsActivity : Activity() {
      * modifier ou la supprimer. Masquée, la ligne est estompée.
      */
     private fun feedUrlRow(kind: String, url: String) {
-        val name = TodayExtras.URL_NAMES[url]
+        val name = TodayExtras.urlName(url)
             ?: runCatching { java.net.URL(url).host.removePrefix("www.") }.getOrDefault(url)
         val on = TodayExtras.isUrlEnabled(kind, url)
         val row = LinearLayout(this).apply {
@@ -854,10 +855,12 @@ class SettingsActivity : Activity() {
                             url != old && url in TodayExtras.urlsFor(kind) ->
                                 Toast.makeText(this, "Cette adresse est déjà dans $bloc", Toast.LENGTH_LONG).show()
                             old == null -> {
+                                TodayExtras.setUrlName(url, found.title)
                                 TodayExtras.addUrl(kind, url)
                                 Toast.makeText(this, "Adresse ajoutée à $bloc", Toast.LENGTH_SHORT).show(); build()
                             }
                             else -> {
+                                TodayExtras.setUrlName(url, found.title)
                                 TodayExtras.replaceUrl(kind, old, url)
                                 Toast.makeText(this, "Adresse $bloc modifiée", Toast.LENGTH_SHORT).show(); build()
                             }
@@ -932,6 +935,7 @@ class SettingsActivity : Activity() {
             item("Reddit icons", if (EventStore.redditClientId != null) "On — subreddit and user icons come from Reddit"
                 else "Letters for now — tap to add a Reddit app ID for the real icons") { redditIcons() }
         }
+        item("Rechercher un podcast ou un flux RSS", "Par nom, sans adresse à connaître") { searchFeed(null) }
         item("Add a source", "Flux RSS, podcast ou compte") { addAccount() }
         item("Importer un fichier OPML", "Ajoute tous les flux du fichier aux sources, activables un par un") { pickOpml() }
     }
@@ -1212,10 +1216,279 @@ class SettingsActivity : Activity() {
         const val EXTRA_PANEL = "panel"
     }
 
+    /**
+     * Moteur de recherche podcast / RSS : taper un nom suffit, toucher un
+     * résultat l'ajoute. Apple Podcasts donne l'adresse RSS des podcasts,
+     * Feedly celle des flux ; aucun compte ni clé. L'After Foot est proposé
+     * directement, sans recherche.
+     */
+    private fun searchFeed(kind: String?) {
+        val destination = when (kind) {
+            "sport" -> "Sport"
+            "news" -> "Actualité"
+            else -> "Sources du feed"
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            setPadding(N9.ipx(20), N9.ipx(18), N9.ipx(20), N9.ipx(12))
+        }
+        root.addView(text("Rechercher un podcast ou un flux RSS", 28f, Color.WHITE, bold = true))
+        root.addView(text("Tape un nom, puis touche un résultat pour l'ajouter à $destination. " +
+            "Aucune adresse à connaître.", 20f, N9.COLOR_INVERTED_SECONDARY_FOREGROUND, light = true).apply {
+            setPadding(0, N9.ipx(6), 0, N9.ipx(14))
+        })
+
+        val input = EditText(this).apply {
+            hint = "Ex. After Foot, France Inter, Le Monde, Arte…"
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF8C8C8C.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(24f))
+            typeface = N9.regular
+            setPadding(N9.ipx(18), N9.ipx(14), N9.ipx(18), N9.ipx(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF1C1C1C.toInt())
+                cornerRadius = N9.px(18f)
+                setStroke(N9.ipx(1), 0xFF3A3A3A.toInt())
+            }
+        }
+        val searchButton = android.widget.Button(this).apply {
+            text = "Rechercher"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(22f))
+            typeface = N9.bold
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF1565C0.toInt())
+                cornerRadius = N9.px(18f)
+            }
+        }
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        searchRow.addView(input, LinearLayout.LayoutParams(0, N9.ipx(72), 1f).apply { marginEnd = N9.ipx(10) })
+        searchRow.addView(searchButton, LinearLayout.LayoutParams(N9.ipx(170), N9.ipx(72)))
+        root.addView(searchRow)
+
+        val status = text("", 20f, 0xFFBDBDBD.toInt(), light = true).apply {
+            setPadding(0, N9.ipx(12), 0, N9.ipx(8))
+        }
+        root.addView(status)
+
+        val resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            addView(resultsBox)
+        }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val afterFoot = Rss.SearchResult(
+            title = Rss.AFTER_FOOT_NAME,
+            subtitle = "RMC · Sport · Football",
+            description = "Le podcast de L'After Foot, ajouté directement sans adresse à coller.",
+            url = Rss.AFTER_FOOT_URL,
+            imageUrl = null,
+            podcast = true,
+        )
+        var lastResults: List<Rss.SearchResult> = listOf(afterFoot)
+        var generation = 0
+        val adding = HashSet<String>()
+
+        fun existingWhere(url: String): String? = when {
+            url in TodayExtras.urlsFor("sport") -> "Sport"
+            url in TodayExtras.urlsFor("news") -> "Actualité"
+            url in EventStore.rssSources -> "Sources du feed"
+            else -> null
+        }
+
+        fun loadArtwork(image: android.widget.ImageView, result: Rss.SearchResult) {
+            val imageUrl = result.imageUrl ?: return
+            val key = "search:$imageUrl"
+            synchronized(previews) { previews[key] }?.let {
+                image.setImageBitmap(it)
+                return
+            }
+            image.tag = imageUrl
+            worker.execute {
+                val bmp = runCatching {
+                    val bytes = java.net.URL(imageUrl).openStream().use { it.readBytes() }
+                    if (bytes.size > 4 * 1024 * 1024) null
+                    else android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        ?.let { EventStore.scaleDown(it, N9.ipx(96)) }
+                }.getOrNull()
+                if (bmp != null) {
+                    synchronized(previews) { previews[key] = bmp }
+                    runOnUiThread { if (image.tag == imageUrl) image.setImageBitmap(bmp) }
+                }
+            }
+        }
+
+        fun render(results: List<Rss.SearchResult>) {
+            lastResults = results
+            resultsBox.removeAllViews()
+            for (result in results) {
+                val already = existingWhere(result.url)
+                val busy = result.url in adding
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = N9.ipx(96)
+                    setPadding(N9.ipx(8), N9.ipx(10), N9.ipx(8), N9.ipx(10))
+                    background = pressedBg()
+                    alpha = if (busy) 0.55f else 1f
+                }
+                val image = android.widget.ImageView(this).apply {
+                    setImageBitmap(EventStore.masked(N9.bitmap(this@SettingsActivity, R.drawable.n9_app_rss)))
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                }
+                row.addView(image, LinearLayout.LayoutParams(N9.ipx(72), N9.ipx(72)).apply { marginEnd = N9.ipx(16) })
+                loadArtwork(image, result)
+
+                val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                texts.addView(text(result.title, 24f, Color.WHITE, bold = true).apply {
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                val type = if (result.podcast) "🎧 Podcast" else "📰 Flux RSS"
+                val subtitle = listOf(type, result.subtitle).filter { it.isNotEmpty() }.joinToString(" · ")
+                texts.addView(text(subtitle, 19f, 0xFF9E9E9E.toInt(), light = true).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                if (result.description.isNotEmpty()) texts.addView(
+                    text(result.description, 19f, N9.COLOR_INVERTED_SECONDARY_FOREGROUND, light = true).apply {
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(text(when {
+                    busy -> "…"
+                    already != null -> "✓"
+                    else -> "+"
+                }, 34f, if (already != null) 0xFF7ED957.toInt() else N9.COLOR_ACCENT1, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    contentDescription = when {
+                        busy -> "Ajout en cours"
+                        already != null -> "Déjà ajouté dans $already"
+                        else -> "Ajouter ${result.title}"
+                    }
+                }, LinearLayout.LayoutParams(N9.ipx(56), N9.ipx(64)))
+
+                row.setOnClickListener {
+                    when {
+                        busy -> Unit
+                        already != null -> Toast.makeText(
+                            this, "${result.title} est déjà dans $already", Toast.LENGTH_SHORT).show()
+                        else -> {
+                            adding += result.url
+                            status.text = "Vérification et ajout de ${result.title}…"
+                            render(lastResults)
+                            Rss.resolve(this, Rss.Kind.WEBSITE, result.url) { found ->
+                                runOnUiThread {
+                                    adding -= result.url
+                                    val url = found.url
+                                    when {
+                                        url == null -> {
+                                            status.text = "Ce flux n'a pas répondu. Essaie un autre résultat."
+                                            Toast.makeText(this, found.error, Toast.LENGTH_LONG).show()
+                                            render(lastResults)
+                                        }
+                                        existingWhere(url) != null -> {
+                                            status.text = "${result.title} est déjà dans ${existingWhere(url)}."
+                                            render(lastResults)
+                                        }
+                                        kind != null -> {
+                                            TodayExtras.setUrlName(url, result.title)
+                                            TodayExtras.addUrl(kind, url)
+                                            status.text = "✓ ${result.title} ajouté à $destination."
+                                            Toast.makeText(this, "Ajouté à $destination", Toast.LENGTH_SHORT).show()
+                                            build()
+                                            render(lastResults)
+                                        }
+                                        else -> {
+                                            EventStore.addSource(url, result.title, found.feed?.items.orEmpty())
+                                            status.text = "✓ ${result.title} ajouté aux sources du feed."
+                                            Toast.makeText(this, "Ajouté au feed", Toast.LENGTH_SHORT).show()
+                                            build()
+                                            render(lastResults)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                resultsBox.addView(row, LinearLayout.LayoutParams(-1, -2))
+                resultsBox.addView(View(this).apply { setBackgroundColor(0xFF262626.toInt()) },
+                    LinearLayout.LayoutParams(-1, N9.ipx(1)))
+            }
+            scroll.scrollTo(0, 0)
+        }
+
+        fun runSearch() {
+            val query = input.text.toString().trim()
+            if (query.isEmpty()) {
+                status.text = "Suggestion directe, ou tape un nom ci-dessus."
+                render(listOf(afterFoot))
+                return
+            }
+            val mine = ++generation
+            searchButton.isEnabled = false
+            status.text = "Recherche de « $query »…"
+            Rss.search(query) { results, error ->
+                runOnUiThread {
+                    if (mine != generation) return@runOnUiThread
+                    searchButton.isEnabled = true
+                    val lower = query.lowercase()
+                    val pinned = if ("after" in lower || "foot" in lower || "rmc" in lower)
+                        listOf(afterFoot) else emptyList()
+                    val merged = (pinned + results).distinctBy { it.url }
+                    status.text = when {
+                        error != null -> error
+                        merged.isEmpty() -> "Aucun podcast ni flux trouvé pour « $query ». " +
+                            "Essaie le nom du site ou de l'émission, sans l'adresse."
+                        else -> "${merged.size} résultat(s) : touche + pour ajouter à $destination."
+                    }
+                    render(merged)
+                }
+            }
+        }
+
+        searchButton.setOnClickListener { runSearch() }
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                runSearch()
+                true
+            } else false
+        }
+        status.text = "Suggestion directe, ou tape un nom ci-dessus."
+        render(listOf(afterFoot))
+
+        val alert = dialog()
+            .setView(root)
+            .setNegativeButton("Fermer", null)
+            .create()
+        alert.setOnShowListener {
+            alert.window?.setLayout(
+                (resources.displayMetrics.widthPixels * 0.96f).toInt(),
+                (resources.displayMetrics.heightPixels * 0.88f).toInt(),
+            )
+            input.requestFocus()
+        }
+        alert.show()
+    }
+
     private fun addAccount() {
         val kinds = Rss.Kind.values()
+        val labels = listOf("🔎 Rechercher un podcast ou un flux RSS") + kinds.map { it.label }
         dialog().setTitle("Add posts from")
-            .setItems(kinds.map { it.label }.toTypedArray()) { _, i -> askAccount(kinds[i]) }
+            .setItems(labels.toTypedArray()) { _, i ->
+                if (i == 0) searchFeed(null) else askAccount(kinds[i - 1])
+            }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 
