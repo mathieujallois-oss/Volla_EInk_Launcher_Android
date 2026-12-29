@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.5-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.6-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -122,3 +122,10 @@ The N9 firmware image itself is **not** included and isn't needed to build the a
 - **Sport** : module complet depuis le feed, 12 sports, ligues et compétitions, scores et actualités.
 - **Lecteur EPUB intégré** : plein écran, boutons en bas, menu Aa (taille, interligne, marges, thème Papier/Sépia/Nuit OLED, police, alignement), sommaire, reprise de lecture, voix Google en priorité avec choix de la voix et de la vitesse, paragraphe lu surligné, boutons de volume pour tourner les pages et régler le son pendant la lecture.
 - **Jeux** : bibliothèque Game Boy / Game Boy Color dans le feed (ajout manuel de ROM .gb/.gbc, appui long pour retirer), console réaliste sur noir OLED, croix à gauche, B/A en diagonale, Select/Start en pastilles inclinées, palettes, son, sauvegarde de partie et état.
+
+## 1.0.6-beta — lecteur EPUB repris de BookOS
+
+- **Lecteur EPUB exactement comme BookOS** : vrai plein écran, en-tête titre/chapitre/page/progression, dock du bas SOMM / Aa / LIRE / vitesse / PAGES-SCROLL / FERMER, zones tactiles gauche (précédente) et bas-droite (suivante), appui long paragraphe précédent/suivant, centre pour masquer/afficher les commandes.
+- **Menu Aa complet** : police de lecture (Livre, Moderne, Épuré, Machine à écrire, Police du lanceur), taille 14–26 pt, interligne, alignement justifié ou à gauche, césure, style de paragraphes, marges latérales, mode Pages/Scroll, touches volume, moteur vocal, vitesse et voix.
+- **Thème de lecture au choix : Blanc (papier) ou Noir OLED (Noir pur)** seulement.
+- **Voix française de France (fr-FR) uniquement** : les voix fr-CA à l'accent canadien sont exclues du choix et de la lecture automatique ; ancienne voix canadienne mémorisée oubliée à la migration. Paragraphe lu surligné, enchaînement automatique des paragraphes, pages et chapitres, touches volume pour les pages hors lecture vocale et pour le son pendant la lecture.

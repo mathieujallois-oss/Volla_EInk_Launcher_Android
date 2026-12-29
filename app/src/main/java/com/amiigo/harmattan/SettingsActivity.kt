@@ -753,7 +753,7 @@ class SettingsActivity : Activity() {
     private fun feedExtrasOptions() {
         group("Feed", labelled = true)
         switchItem("Citation", "La citation inspirante du jour dans le feed ; toucher la citation en montre une autre", TodayExtras.showQuote) { TodayExtras.showQuote = it }
-        switchItem("Livre EPUB", "Ton livre en cours dans le feed, avec sa jaquette ; toucher l'ouvre dans le lecteur int\u00E9gr\u00E9 plein \u00E9cran, voix Google", TodayExtras.showEpub) { TodayExtras.showEpub = it }
+        switchItem("Livre EPUB", "Ton livre en cours dans le feed, avec sa jaquette ; toucher l'ouvre dans le lecteur int\u00E9gr\u00E9 plein \u00E9cran, voix française de France", TodayExtras.showEpub) { TodayExtras.showEpub = it }
         if (TodayExtras.showEpub) item("Choisir le livre EPUB", TodayExtras.epubTitle ?: "Aucun livre choisi") { pickEpub() }
         switchItem("Horoscope", "L'horoscope du jour de ton signe dans le feed", TodayExtras.showHoroscope) { TodayExtras.showHoroscope = it }
         if (TodayExtras.showHoroscope) item("Signe", TodayExtras.SIGNS[TodayExtras.sign]) {

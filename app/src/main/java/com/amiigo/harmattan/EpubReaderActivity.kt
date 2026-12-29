@@ -4,133 +4,221 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.text.Html
 import android.text.Layout
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.StaticLayout
-import android.text.TextPaint
-import android.text.style.BackgroundColorSpan
+import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.net.URLDecoder
 import java.util.Locale
 import java.util.zip.ZipInputStream
-import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
- * Lecteur EPUB intégré, plein écran, mise en page de liseuse : page papier,
- * marges réglables, boutons en bas, voix Google, boutons de volume pour
- * tourner les pages (et régler le son pendant la lecture à voix haute).
+ * Lecteur EPUB de Meego Update, repris exactement de BookOS :
+ * vrai plein écran, en-tête et progression, dock du bas
+ * SOMM / Aa / LIRE / vitesse / PAGES-SCROLL / FERMER, zones
+ * tactiles gauche et bas-droite, appui long paragraphe
+ * précédent/suivant, menu Aa complet, pagination réelle
+ * mesurée par StaticLayout, lecture à voix haute par
+ * paragraphe surligné et enchaînement automatique.
+ *
+ * Thème de lecture au choix : blanc papier ou noir OLED.
+ * Voix de lecture : français de France (fr-FR) uniquement,
+ * jamais une voix fr-CA à l'accent canadien.
  */
 class EpubReaderActivity : Activity() {
 
     private data class Chapter(val title: String, val paragraphs: List<String>)
-    private data class Block(val chapter: Int, val paragraph: Int, val text: String)
-    private data class Page(val blocks: List<Block>) {
-        val chapter: Int get() = blocks.firstOrNull()?.chapter ?: 0
-    }
 
     private val prefs get() = getSharedPreferences("epub_reader", Context.MODE_PRIVATE)
+    private val handler = Handler(Looper.getMainLooper())
+
     private var chapters: List<Chapter> = emptyList()
-    private var pages: List<Page> = emptyList()
-    private var pageIndex = 0
     private var bookKey = "book"
     private var bookTitle = "Livre"
+    private var chapter = 0
+    private var paragraph = 0
+    private var page = 0
+    private var pagesRead = 0
+    private var controlsVisible = true
+    private var lastMeasuredH = 0
 
-    private lateinit var root: LinearLayout
-    private lateinit var topBar: TextView
-    private lateinit var pageView: TextView
-    private lateinit var progressBar: TextView
-    private lateinit var playButton: Button
+    private lateinit var rootView: LinearLayout
+    private lateinit var head: TextView
+    private lateinit var progress: ProgressBar
+    private lateinit var scroll: ScrollView
+    private lateinit var bodyText: TextView
+    private lateinit var controls: LinearLayout
 
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var ttsTriedGoogle = false
-    private var speaking = false
-    private var speakBlock = 0 // index du bloc lu dans la page courante
-    private var frenchVoices: List<Voice> = emptyList()
+    private var epubTts: TextToSpeech? = null
+    private var epubTtsReady = false
+    private var epubTtsPlaying = false
+    private var ttsFallbackTried = false
 
-    // Réglages de lecture (menu Aa), mémorisés.
-    private var fontSp: Float
-        get() = prefs.getFloat("font_sp", 19f)
-        set(v) { prefs.edit().putFloat("font_sp", v).apply() }
-    private var lineSpacing: Float
-        get() = prefs.getFloat("line_spacing", 1.35f)
-        set(v) { prefs.edit().putFloat("line_spacing", v).apply() }
-    private var marginDp: Int
-        get() = prefs.getInt("margin_dp", 22)
-        set(v) { prefs.edit().putInt("margin_dp", v).apply() }
-    private var themeIdx: Int // 0 Papier, 1 Sépia, 2 Nuit OLED
-        get() = prefs.getInt("theme", 0)
-        set(v) { prefs.edit().putInt("theme", v).apply() }
-    private var fontIdx: Int // 0 Serif, 1 Sans, 2 Mono
-        get() = prefs.getInt("font", 0)
-        set(v) { prefs.edit().putInt("font", v).apply() }
-    private var justify: Boolean
-        get() = prefs.getBoolean("justify", true)
-        set(v) { prefs.edit().putBoolean("justify", v).apply() }
-    private var ttsRate: Float
-        get() = prefs.getFloat("tts_rate", 1.0f)
-        set(v) { prefs.edit().putFloat("tts_rate", v).apply() }
+    // ----- Menu Aa, comme BookOS -----
+    private val epubFontLabels = listOf(
+        "Livre (Serif — recommandé)", "Moderne (Sans-serif)",
+        "Épuré (Fin)", "Machine à écrire (Monospace)",
+        "Police du lanceur")
+    private val epubThemeLabels = listOf(
+        "Blanc (papier)", "Noir OLED (Noir pur)")
+    private val epubSizeOptions = listOf(14, 16, 18, 20, 22, 24, 26)
+    private val epubLineLabels = listOf(
+        "Serré (1.15x)", "Compact (1.28x)", "Livre (1.42x)",
+        "Aéré (1.58x)", "Large (1.75x)")
+    private val epubLineMults = listOf(1.15f, 1.28f, 1.42f, 1.58f, 1.75f)
+    private val epubParaLabels = listOf(
+        "Alinéa classique", "Paragraphes espacés", "Alinéa + espacés")
+    private val epubMarginLabels = listOf(
+        "Ultra-fines (4dp)", "Fines (10dp)", "Livre (16dp)",
+        "Confort (24dp)")
+    private val epubMarginDps = listOf(4, 10, 16, 24)
+    private val ttsSpeeds = listOf(0.85f, 1.0f, 1.15f, 1.30f, 1.50f)
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-    private fun sp(v: Float): Float = v * resources.displayMetrics.scaledDensity
+    private fun dp(v: Int): Int =
+        (v * resources.displayMetrics.density).toInt()
 
-    private val bgColor: Int get() = when (themeIdx) {
-        1 -> Color.parseColor("#F3E5C8")
-        2 -> Color.BLACK
-        else -> Color.parseColor("#FAF7EF")
-    }
-    private val fgColor: Int get() = when (themeIdx) {
-        1 -> Color.parseColor("#3B2F1E")
-        2 -> Color.parseColor("#E8E8E8")
-        else -> Color.parseColor("#1A1A1A")
-    }
-    private val mutedColor: Int get() = when (themeIdx) {
-        2 -> Color.parseColor("#8A8A8A")
-        else -> Color.parseColor("#7A7466")
+    private fun prefInt(key: String, def: Int): Int =
+        runCatching { prefs.getInt(key, def) }.getOrDefault(def)
+
+    private fun prefBool(key: String, def: Boolean): Boolean =
+        runCatching { prefs.getBoolean(key, def) }.getOrDefault(def)
+
+    private fun prefStr(key: String, def: String): String =
+        runCatching { prefs.getString(key, def) ?: def }.getOrDefault(def)
+
+    private fun readerTheme(): Int =
+        prefInt("epub_reader_theme", 0).coerceIn(0, 1)
+
+    private val night: Boolean get() = readerTheme() == 1
+    private val bg: Int get() = if (night) Color.BLACK else Color.WHITE
+    private val fg: Int get() =
+        if (night) Color.WHITE else Color.parseColor("#111111")
+    private val soft: Int get() =
+        if (night) Color.parseColor("#AAAAAA")
+        else Color.parseColor("#555555")
+
+    /** Reprend les anciens réglages du lecteur v1.0.5 sans les perdre. */
+    private fun migrateOldReaderPrefs() {
+        if (prefBool("bookos_reader_v106", false)) return
+        val editor = prefs.edit()
+        val oldSize = runCatching { prefs.getFloat("font_sp", 19f) }
+            .getOrDefault(19f)
+        val size = epubSizeOptions.minByOrNull { abs(it - oldSize) } ?: 18
+        editor.putInt("epub_reader_size", size)
+        editor.putInt("epub_size", size)
+        val oldLine = runCatching { prefs.getFloat("line_spacing", 1.42f) }
+            .getOrDefault(1.42f)
+        editor.putInt("epub_reader_line",
+            epubLineMults.indices.minByOrNull {
+                abs(epubLineMults[it] - oldLine)
+            } ?: 2)
+        val oldMargin = prefInt("margin_dp", 16)
+        editor.putInt("epub_reader_margin",
+            epubMarginDps.indices.minByOrNull {
+                abs(epubMarginDps[it] - oldMargin)
+            } ?: 2)
+        // Ancien thème : 0 Papier, 1 Sépia, 2 Nuit OLED.
+        // Nouveau choix demandé : blanc ou noir OLED seulement.
+        editor.putInt("epub_reader_theme",
+            if (prefInt("theme", 0) == 2) 1 else 0)
+        // Ancienne police : 0 Serif, 1 Sans, 2 Mono.
+        editor.putInt("epub_reader_font",
+            when (prefInt("font", 0)) {
+                1 -> 1
+                2 -> 3
+                else -> 0
+            })
+        editor.putBoolean("epub_reader_justify",
+            prefBool("justify", true))
+        // L'ancienne voix mémorisée n'est gardée que si c'est
+        // explicitement une voix fr-FR ; une voix fr-CA est oubliée.
+        val oldVoice = prefStr("tts_voice", "")
+        if (oldVoice.lowercase(Locale.ROOT).contains("fr-fr") ||
+            oldVoice.lowercase(Locale.ROOT).contains("fr_fr")) {
+            editor.putString("tts_voice_fr", oldVoice)
+        }
+        editor.remove("tts_voice")
+        editor.putBoolean("bookos_reader_v106", true)
+        editor.apply()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        N9.init(this)
         TodayExtras.init(this)
+        migrateOldReaderPrefs()
+        volumeControlStream = AudioManager.STREAM_MUSIC
         bookTitle = TodayExtras.epubTitle ?: "Livre"
         val uri = TodayExtras.epubUri?.let { Uri.parse(it) }
         bookKey = "book_" + (TodayExtras.epubUri?.hashCode() ?: 0)
+        chapter = prefInt(bookKey + "_ch", 0).coerceAtLeast(0)
+        paragraph = prefInt(bookKey + "_para", 0).coerceAtLeast(0)
         buildUi()
-        hideSystemBars()
-        initTts(google = true)
+        applyReaderFullscreen()
         if (uri == null) {
-            pageView.text = "Aucun livre choisi.\n\nChoisis ton livre EPUB dans les options du feed (appui long sur Today → Feed)."
+            head.text = bookTitle
+            bodyText.text = "Aucun livre choisi.\n\nChoisis ton livre EPUB " +
+                "dans les options du feed (appui long sur Today → Feed)."
+            updateDock()
             return
         }
-        pageView.text = "Ouverture du livre…"
+        head.text = bookTitle
+        bodyText.text = "Ouverture du livre…"
+        updateDock()
         Thread {
             val parsed = runCatching { parseEpub(uri) }.getOrNull()
             runOnUiThread {
                 if (parsed.isNullOrEmpty()) {
-                    pageView.text = "Ce livre n'a pas pu être lu ici.\n\nVérifie que le fichier EPUB est toujours accessible, puis choisis-le à nouveau dans les options du feed."
+                    bodyText.text = "Ce livre n'a pas pu être lu ici.\n\n" +
+                        "Vérifie que le fichier EPUB est toujours " +
+                        "accessible, puis choisis-le à nouveau dans " +
+                        "les options du feed."
+                    updateDock()
                 } else {
                     chapters = parsed
-                    repaginate(restore = true)
+                    chapter = chapter.coerceIn(0, chapters.size - 1)
+                    paragraph = paragraph.coerceIn(
+                        0, paragraphsOf(chapter).size - 1)
+                    page = 0
+                    renderReader()
+                    if (!prefBool("epub_reader_hint_bookos", false)) {
+                        prefs.edit()
+                            .putBoolean("epub_reader_hint_bookos", true)
+                            .apply()
+                        toast("Plein écran · ▶ LIRE : lecture à haute " +
+                            "voix · gauche : précédente · bas à " +
+                            "droite : suivante")
+                    }
                 }
             }
         }.start()
@@ -138,512 +226,948 @@ class EpubReaderActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
-    }
-
-    private fun hideSystemBars() {
-        runCatching {
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.systemBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        }
+        if (hasFocus) applyReaderFullscreen()
     }
 
     override fun onDestroy() {
-        saveProgress()
-        runCatching { tts?.stop(); tts?.shutdown() }
+        savePos()
+        stopEpubTts()
+        runCatching { epubTts?.shutdown() }
+        epubTts = null
+        epubTtsReady = false
+        volumeControlStream = AudioManager.USE_DEFAULT_STREAM_TYPE
         super.onDestroy()
     }
 
-    // ---------- interface : page plein écran, boutons en bas ----------
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    // Vrai plein écran du lecteur, comme BookOS : fenêtre sur
+    // tout l'écran, barres système masquées, fond opaque,
+    // contenu rentré sous la caméra frontale.
+    private fun applyReaderFullscreen() {
+        window.setBackgroundDrawable(ColorDrawable(bg))
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams
+                    .LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or
+                    WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior =
+                    WindowInsetsController
+                        .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                (View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+        }
+    }
+
+    private fun readerText(s: String, size: Float, color: Int,
+                           bold: Boolean = false,
+                           italic: Boolean = false): TextView =
+        TextView(this).apply {
+            text = s
+            textSize = size
+            setTextColor(color)
+            typeface = when {
+                bold && italic -> Typeface.create(
+                    N9.bold, Typeface.BOLD_ITALIC)
+                bold -> N9.bold
+                italic -> Typeface.create(N9.regular, Typeface.ITALIC)
+                else -> N9.regular
+            }
+            includeFontPadding = true
+        }
 
     private fun buildUi() {
-        root = LinearLayout(this).apply {
+        rootView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bgColor)
+            setBackgroundColor(bg)
+            layoutParams = LinearLayout.LayoutParams(-1, -1)
         }
-        topBar = TextView(this).apply {
-            textSize = 13f
-            setTextColor(mutedColor)
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(10), dp(16), dp(4))
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+        // En-tête du lecteur déplacé sous la caméra frontale :
+        // le fond couvre tout l'écran, seule la marge intérieure
+        // grandit jusqu'à la zone sûre annoncée par Android.
+        rootView.setOnApplyWindowInsetsListener { v, insets ->
+            val cutout = if (Build.VERSION.SDK_INT >= 28) {
+                insets.displayCutout
+            } else null
+            val top = cutout?.safeInsetTop ?: 0
+            val left = cutout?.safeInsetLeft ?: 0
+            val right = cutout?.safeInsetRight ?: 0
+            val bottom = cutout?.safeInsetBottom ?: 0
+            v.setPadding(
+                maxOf(0, left),
+                maxOf(dp(12), if (top > 0) top + dp(4) else 0),
+                maxOf(0, right),
+                maxOf(0, bottom))
+            insets
         }
-        pageView = TextView(this).apply {
-            setTextColor(fgColor)
-            gravity = Gravity.TOP or Gravity.START
-            includeFontPadding = false
-            setOnClickListener { /* zones tactiles gérées ci-dessous */ }
-            setOnTouchListener { v, e ->
-                if (e.actionMasked == android.view.MotionEvent.ACTION_UP && pages.isNotEmpty()) {
-                    when {
-                        e.x < v.width * 0.28f -> prevPage()
-                        e.x > v.width * 0.72f -> nextPage()
-                    }
-                }
-                true
-            }
+        rootView.setPadding(0, dp(12), 0, 0)
+
+        head = readerText("", 13f, soft, bold = true).apply {
+            setPadding(dp(14), 0, dp(14), dp(4))
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
         }
-        progressBar = TextView(this).apply {
-            textSize = 12f
-            setTextColor(mutedColor)
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(4), dp(16), dp(2))
+        rootView.addView(head)
+        progress = ProgressBar(this, null,
+            android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            setProgress(0)
         }
-        val bottom = LinearLayout(this).apply {
+        rootView.addView(progress, LinearLayout.LayoutParams(-1, dp(5)))
+        bodyText = TextView(this).apply {
+            textSize = 19f
+            setTextColor(fg)
+            typeface = epubTypeface()
+            setTextIsSelectable(true)
+        }
+        scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            setBackgroundColor(bg)
+            addView(bodyText)
+        }
+        rootView.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(4), dp(6), dp(10))
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(6), dp(6), dp(6), dp(8))
         }
-        fun barButton(label: String, action: () -> Unit): Button = Button(this).apply {
-            text = label
-            textSize = 17f
-            isAllCaps = false
-            setTextColor(fgColor)
-            setBackgroundColor(Color.TRANSPARENT)
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(dp(4), dp(8), dp(4), dp(8))
-            setOnClickListener { action() }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        bottom.addView(barButton("‹") { prevPage() })
-        playButton = barButton("▶ Lire") { toggleSpeak() }
-        bottom.addView(playButton)
-        bottom.addView(barButton("Aa") { showAaMenu() })
-        bottom.addView(barButton("☰") { showChapters() })
-        bottom.addView(barButton("🔉") { adjustVolume(raise = false) })
-        bottom.addView(barButton("🔊") { adjustVolume(raise = true) })
-        bottom.addView(barButton("›") { nextPage() })
+        rootView.addView(controls, LinearLayout.LayoutParams(-1, dp(60)))
+        setContentView(rootView)
 
-        root.addView(topBar, LinearLayout.LayoutParams(-1, -2))
-        root.addView(pageView, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(progressBar, LinearLayout.LayoutParams(-1, -2))
-        root.addView(bottom, LinearLayout.LayoutParams(-1, -2))
-        setContentView(root)
-        applyTextStyle()
-        // Repaginer dès que la taille réelle de la page est connue.
-        pageView.post { if (chapters.isNotEmpty() && pages.isEmpty()) repaginate(restore = true) }
-    }
-
-    private fun typeface(): Typeface = when (fontIdx) {
-        1 -> Typeface.SANS_SERIF
-        2 -> Typeface.MONOSPACE
-        else -> Typeface.SERIF
-    }
-
-    private fun applyTextStyle() {
-        root.setBackgroundColor(bgColor)
-        topBar.setTextColor(mutedColor)
-        progressBar.setTextColor(mutedColor)
-        pageView.setTextColor(fgColor)
-        pageView.typeface = typeface()
-        pageView.textSize = fontSp
-        pageView.setLineSpacing(0f, lineSpacing)
-        pageView.setPadding(dp(marginDp), dp(8), dp(marginDp), dp(8))
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            pageView.justificationMode = if (justify) {
-                android.text.Layout.JUSTIFICATION_MODE_INTER_WORD
-            } else {
-                android.text.Layout.JUSTIFICATION_MODE_NONE
-            }
-        }
-        for (i in 0 until root.childCount) {
-            val child = root.getChildAt(i)
-            if (child is LinearLayout) {
-                for (j in 0 until child.childCount) {
-                    (child.getChildAt(j) as? Button)?.setTextColor(fgColor)
+        var tapDownX = 0f
+        var tapDownY = 0f
+        var tapDownAt = 0L
+        fun pageTap(view: View, event: MotionEvent): Boolean {
+            if (chapters.isEmpty()) return false
+            val width = scroll.width.takeIf { it > 0 } ?: view.width
+            val height = scroll.height.takeIf { it > 0 } ?: view.height
+            if (width <= 0 || height <= 0) return false
+            val x = event.x
+            val y = if (view === bodyText) {
+                event.y - scroll.scrollY
+            } else event.y
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    tapDownX = x
+                    tapDownY = y
+                    tapDownAt = event.eventTime
+                    return false
                 }
-            }
-        }
-    }
-
-    // ---------- pagination mesurée ----------
-
-    private fun textPaint(): TextPaint = TextPaint().apply {
-        isAntiAlias = true
-        typeface = typeface()
-        textSize = sp(fontSp)
-        color = fgColor
-    }
-
-    private fun layoutHeight(text: String, width: Int): Int {
-        if (text.isEmpty()) return 0
-        val layout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint(), max(1, width))
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(0f, lineSpacing)
-            .setIncludePad(false)
-            .build()
-        return layout.height
-    }
-
-    /** Découpe un paragraphe long en morceaux lisibles (phrases), sans perdre le fil. */
-    private fun splitParagraph(text: String): List<String> {
-        if (text.length <= 700) return listOf(text)
-        val out = ArrayList<String>()
-        var rest = text
-        while (rest.length > 700) {
-            var cut = rest.lastIndexOf(". ", 700)
-            if (cut < 200) cut = rest.lastIndexOf(' ', 700)
-            if (cut < 200) cut = 700
-            out += rest.substring(0, cut + 1).trim()
-            rest = rest.substring(cut + 1).trim()
-        }
-        if (rest.isNotEmpty()) out += rest
-        return out
-    }
-
-    private fun repaginate(restore: Boolean) {
-        val width = pageView.width - dp(marginDp) * 2
-        val height = pageView.height - dp(16)
-        if (width <= 0 || height <= 0 || chapters.isEmpty()) {
-            pageView.post { repaginate(restore) }
-            return
-        }
-        val anchorChapter: Int
-        val anchorParagraph: Int
-        if (restore) {
-            anchorChapter = prefs.getInt(bookKey + "_ch", 0)
-            anchorParagraph = prefs.getInt(bookKey + "_para", 0)
-        } else {
-            val first = pages.getOrNull(pageIndex)?.blocks?.firstOrNull()
-            anchorChapter = first?.chapter ?: 0
-            anchorParagraph = first?.paragraph ?: 0
-        }
-        val built = ArrayList<Page>()
-        var current = ArrayList<Block>()
-        var currentText = StringBuilder()
-        fun flush() {
-            if (current.isNotEmpty()) {
-                built += Page(current)
-                current = ArrayList()
-                currentText = StringBuilder()
-            }
-        }
-        chapters.forEachIndexed { ci, chapter ->
-            flush() // chaque chapitre commence sur une page neuve, comme une liseuse
-            chapter.paragraphs.forEachIndexed { pi, para ->
-                for (piece in splitParagraph(para)) {
-                    val block = Block(ci, pi, piece)
-                    val candidate = if (currentText.isEmpty()) piece else currentText.toString() + "\n\n" + piece
-                    if (current.isNotEmpty() && layoutHeight(candidate, width) > height) {
-                        flush()
-                        current += block
-                        currentText = StringBuilder(piece)
-                    } else {
-                        current += block
-                        currentText = StringBuilder(candidate)
+                MotionEvent.ACTION_UP -> {
+                    val moved = hypot(x - tapDownX, y - tapDownY)
+                    if (moved > dp(28)) return false
+                    val longPress = event.eventTime - tapDownAt >= 450
+                    if (prefBool("epub_page_mode", true)) {
+                        when {
+                            x < width * 0.30f -> {
+                                if (longPress) paraPrev() else goPrev()
+                                return true
+                            }
+                            x > width * 0.62f &&
+                                y > height * 0.62f -> {
+                                if (longPress) paraNext() else goNext()
+                                return true
+                            }
+                        }
                     }
-                }
-            }
-        }
-        flush()
-        pages = built.ifEmpty { listOf(Page(listOf(Block(0, 0, "Livre vide.")))) }
-        pageIndex = pages.indexOfFirst { page ->
-            page.blocks.any { it.chapter == anchorChapter && it.paragraph >= anchorParagraph } &&
-                page.chapter == anchorChapter
-        }.takeIf { it >= 0 } ?: pages.indexOfFirst { it.chapter >= anchorChapter }.coerceAtLeast(0)
-        speakBlock = 0
-        showPage()
-    }
-
-    private fun showPage() {
-        val page = pages.getOrNull(pageIndex) ?: return
-        applyTextStyle()
-        val chapter = chapters.getOrNull(page.chapter)
-        topBar.text = bookTitle + (chapter?.let { "  ·  " + it.title } ?: "")
-        val full = page.blocks.joinToString("\n\n") { it.text }
-        if (speaking && speakBlock in page.blocks.indices) {
-            val spannable = SpannableString(full)
-            var start = 0
-            page.blocks.forEachIndexed { i, block ->
-                val end = start + block.text.length
-                if (i == speakBlock) {
-                    val highlight = if (themeIdx == 2) Color.parseColor("#334155") else Color.parseColor("#FDE68A")
-                    spannable.setSpan(BackgroundColorSpan(highlight), start, min(end, full.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                start = end + 2
-            }
-            pageView.text = spannable
-        } else {
-            pageView.text = full
-        }
-        val percent = if (pages.size <= 1) 100 else (pageIndex * 100 / (pages.size - 1))
-        progressBar.text = "Chapitre ${page.chapter + 1}/${chapters.size}  ·  Page ${pageIndex + 1}/${pages.size}  ·  $percent %"
-        playButton.text = if (speaking) "⏸ Pause" else "▶ Lire"
-        saveProgress()
-    }
-
-    private fun saveProgress() {
-        val first = pages.getOrNull(pageIndex)?.blocks?.firstOrNull() ?: return
-        prefs.edit()
-            .putInt(bookKey + "_ch", first.chapter)
-            .putInt(bookKey + "_para", first.paragraph)
-            .apply()
-    }
-
-    private fun prevPage() {
-        if (pageIndex > 0) {
-            stopSpeaking()
-            pageIndex--
-            speakBlock = 0
-            showPage()
-        }
-    }
-
-    private fun nextPage() {
-        if (pageIndex < pages.lastIndex) {
-            stopSpeaking()
-            pageIndex++
-            speakBlock = 0
-            showPage()
-        }
-    }
-
-    // ---------- boutons de volume : pages, ou son pendant la voix ----------
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_VOLUME_UP -> {
-                    if (speaking) adjustVolume(raise = true) else prevPage()
-                    return true
-                }
-                KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                    if (speaking) adjustVolume(raise = false) else nextPage()
+                    if (longPress) return false
+                    controlsVisible = !controlsVisible
+                    renderReader()
                     return true
                 }
             }
+            return false
         }
-        return super.dispatchKeyEvent(event)
-    }
+        bodyText.setOnTouchListener { view, event -> pageTap(view, event) }
+        scroll.setOnTouchListener { view, event -> pageTap(view, event) }
 
-    private fun adjustVolume(raise: Boolean) {
-        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        audio.adjustStreamVolume(
-            AudioManager.STREAM_MUSIC,
-            if (raise) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
-            AudioManager.FLAG_SHOW_UI
-        )
-    }
-
-    // ---------- lecture à voix haute, voix Google en priorité ----------
-
-    private fun initTts(google: Boolean) {
-        ttsTriedGoogle = google
-        val listener = TextToSpeech.OnInitListener { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
-                setupVoice()
-            } else if (google) {
-                // Moteur Google absent : moteur par défaut du téléphone.
-                runCatching { tts?.shutdown() }
-                initTts(google = false)
-            } else {
-                ttsReady = false
-            }
-        }
-        tts = if (google) {
-            runCatching { TextToSpeech(this, listener, "com.google.android.tts") }
-                .getOrElse { TextToSpeech(this, listener) }
-        } else {
-            TextToSpeech(this, listener)
-        }
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) {
-                runOnUiThread { advanceSpeech() }
-            }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                runOnUiThread { advanceSpeech() }
-            }
-        })
-    }
-
-    private fun setupVoice() {
-        val engine = tts ?: return
-        runCatching {
-            frenchVoices = engine.voices.orEmpty()
-                .filter { it.locale.language == "fr" }
-                .sortedBy { it.name }
-            val saved = prefs.getString("tts_voice", null)
-            val chosen = frenchVoices.firstOrNull { it.name == saved }
-                ?: frenchVoices.firstOrNull { !it.isNetworkConnectionRequired }
-                ?: frenchVoices.firstOrNull()
-            if (chosen != null) engine.voice = chosen else engine.language = Locale.FRENCH
-            engine.setSpeechRate(ttsRate)
-        }
-    }
-
-    private fun toggleSpeak() {
-        if (speaking) {
-            stopSpeaking()
-            showPage()
-            return
-        }
-        if (pages.isEmpty()) return
-        if (!ttsReady) {
-            Toast.makeText(this, "La voix démarre, réessaie dans un instant", Toast.LENGTH_SHORT).show()
-            if (tts == null) initTts(google = true)
-            return
-        }
-        speaking = true
-        speakCurrentBlock()
-    }
-
-    private fun stopSpeaking() {
-        speaking = false
-        runCatching { tts?.stop() }
-    }
-
-    private fun speakCurrentBlock() {
-        val page = pages.getOrNull(pageIndex) ?: run { speaking = false; return }
-        if (speakBlock !in page.blocks.indices) speakBlock = 0
-        showPage()
-        val text = page.blocks[speakBlock].text
-        val params = Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
-        }
-        val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "epub_" + pageIndex + "_" + speakBlock)
-        if (result == TextToSpeech.ERROR) {
-            speaking = false
-            Toast.makeText(this, "Lecture à voix haute indisponible sur ce téléphone", Toast.LENGTH_LONG).show()
-            showPage()
-        }
-    }
-
-    private fun advanceSpeech() {
-        if (!speaking) return
-        val page = pages.getOrNull(pageIndex) ?: run { speaking = false; return }
-        if (speakBlock < page.blocks.lastIndex) {
-            speakBlock++
-            speakCurrentBlock()
-        } else if (pageIndex < pages.lastIndex) {
-            pageIndex++
-            speakBlock = 0
-            speakCurrentBlock()
-        } else {
-            speaking = false
-            speakBlock = 0
-            showPage()
-            Toast.makeText(this, "Fin du livre", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    // ---------- menu Aa : mise en page de liseuse ----------
-
-    private fun choiceDialog(title: String, labels: Array<String>, current: Int, pick: (Int) -> Unit) {
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setSingleChoiceItems(labels, current) { dialog, which ->
-                pick(which)
-                dialog.dismiss()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun showAaMenu() {
-        val items = arrayOf(
-            "Taille du texte : ${fontSp.toInt()}",
-            "Interligne : " + String.format(Locale.FRANCE, "%.2f", lineSpacing),
-            "Marges : $marginDp",
-            "Thème : " + arrayOf("Papier", "Sépia", "Nuit OLED")[themeIdx],
-            "Police : " + arrayOf("Serif", "Sans", "Mono")[fontIdx],
-            "Alignement : " + if (justify) "Justifié" else "À gauche",
-            "Vitesse de la voix : " + String.format(Locale.FRANCE, "%.2f×", ttsRate),
-            "Voix de lecture",
-            "Sommaire"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Aa — Lecture")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> {
-                        val sizes = (14..28 step 2).toList()
-                        choiceDialog("Taille du texte", sizes.map { it.toString() }.toTypedArray(),
-                            sizes.indexOfFirst { it >= fontSp.toInt() }.coerceAtLeast(0)) {
-                            fontSp = sizes[it].toFloat(); repaginate(restore = false)
-                        }
-                    }
-                    1 -> {
-                        val values = listOf(1.15f, 1.25f, 1.35f, 1.5f, 1.65f)
-                        choiceDialog("Interligne", values.map { String.format(Locale.FRANCE, "%.2f", it) }.toTypedArray(),
-                            values.indexOfFirst { it >= lineSpacing }.coerceAtLeast(0)) {
-                            lineSpacing = values[it]; repaginate(restore = false)
-                        }
-                    }
-                    2 -> {
-                        val values = listOf(12, 18, 22, 28, 36)
-                        choiceDialog("Marges", values.map { it.toString() }.toTypedArray(),
-                            values.indexOfFirst { it >= marginDp }.coerceAtLeast(0)) {
-                            marginDp = values[it]; repaginate(restore = false)
-                        }
-                    }
-                    3 -> choiceDialog("Thème", arrayOf("Papier", "Sépia", "Nuit OLED"), themeIdx) {
-                        themeIdx = it; showPage()
-                    }
-                    4 -> choiceDialog("Police", arrayOf("Serif", "Sans", "Mono"), fontIdx) {
-                        fontIdx = it; repaginate(restore = false)
-                    }
-                    5 -> choiceDialog("Alignement", arrayOf("Justifié", "À gauche"), if (justify) 0 else 1) {
-                        justify = it == 0; showPage()
-                    }
-                    6 -> {
-                        val values = listOf(0.85f, 0.95f, 1.0f, 1.1f, 1.25f, 1.4f)
-                        choiceDialog("Vitesse de la voix",
-                            values.map { String.format(Locale.FRANCE, "%.2f×", it) }.toTypedArray(),
-                            values.indexOfFirst { it >= ttsRate }.coerceAtLeast(0)) {
-                            ttsRate = values[it]
-                            tts?.setSpeechRate(ttsRate)
-                        }
-                    }
-                    7 -> showVoiceChoice()
-                    8 -> showChapters()
+        scroll.addOnLayoutChangeListener {
+                _, _, top, _, bottom, _, _, _, _ ->
+            val h = bottom - top
+            if (h > 0 && h != lastMeasuredH) {
+                lastMeasuredH = h
+                if (chapters.isNotEmpty()) {
+                    scroll.post { renderReader() }
                 }
             }
-            .setNegativeButton("Fermer", null)
-            .show()
+        }
     }
 
-    private fun showVoiceChoice() {
-        if (frenchVoices.isEmpty()) {
-            Toast.makeText(this, "Aucune voix française trouvée ; la voix Google par défaut sera utilisée", Toast.LENGTH_LONG).show()
+    private fun epubTypeface(): Typeface =
+        when (prefInt("epub_reader_font", 0).coerceIn(0, 4)) {
+            1 -> Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            2 -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+            3 -> Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+            4 -> N9.regular
+            else -> Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        }
+
+    private fun paragraphsOf(ch: Int): List<String> =
+        chapters.getOrNull(ch)?.paragraphs
+            ?.filter { it.isNotBlank() }
+            ?.ifEmpty { listOf("") }
+            ?: listOf("")
+
+    private fun applyBodyTypography() {
+        bodyText.typeface = epubTypeface()
+        bodyText.textSize = prefInt("epub_reader_size",
+            prefInt("epub_size", 19)).coerceIn(14, 26).toFloat()
+        bodyText.setLineSpacing(0f, epubLineMults[
+            prefInt("epub_reader_line", 2).coerceIn(0, 4)])
+        val marginDp = epubMarginDps[
+            prefInt("epub_reader_margin", 2).coerceIn(0, 3)]
+        bodyText.setPadding(dp(marginDp), dp(12), dp(marginDp), dp(14))
+        bodyText.breakStrategy = Layout.BREAK_STRATEGY_HIGH_QUALITY
+        bodyText.hyphenationFrequency =
+            if (prefBool("epub_reader_hyphen", true)) {
+                Layout.HYPHENATION_FREQUENCY_FULL
+            } else Layout.HYPHENATION_FREQUENCY_NONE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            bodyText.justificationMode =
+                if (prefBool("epub_reader_justify", true)) {
+                    Layout.JUSTIFICATION_MODE_INTER_WORD
+                } else Layout.JUSTIFICATION_MODE_NONE
+        }
+    }
+
+    // Pagination réelle mesurée par StaticLayout, comme BookOS :
+    // remplit chaque page proprement sans laisser la moitié de
+    // l'écran vide ni couper le haut/bas des longs paragraphes.
+    private fun pagesOf(ch: Int): List<IntRange> {
+        applyBodyTypography()
+        val paras = paragraphsOf(ch)
+        val marginDp = epubMarginDps[
+            prefInt("epub_reader_margin", 2).coerceIn(0, 3)]
+        val lineMult = epubLineMults[
+            prefInt("epub_reader_line", 2).coerceIn(0, 4)]
+        val paraMode = prefInt("epub_reader_para", 0).coerceIn(0, 2)
+        val fullW = if (scroll.width > 0) scroll.width
+            else resources.displayMetrics.widthPixels
+        val textW = (fullW - dp(marginDp) * 2).coerceAtLeast(dp(120))
+        val showChrome = controlsVisible || epubTtsPlaying
+        val chromeH = if (showChrome) dp(116) else dp(16)
+        val availH = ((if (scroll.height > 0) scroll.height
+            else resources.displayMetrics.heightPixels - chromeH) -
+            dp(26)).coerceAtLeast(dp(160))
+        val paraGapPx = if (paraMode == 0) 0 else {
+            (bodyText.paint.fontMetricsInt.let {
+                it.descent - it.ascent
+            } * lineMult * 0.65f).toInt()
+        }
+        val pages = mutableListOf<IntRange>()
+        var start = 0
+        var usedH = 0
+        paras.forEachIndexed { i, raw ->
+            val spanned: CharSequence = if (paraMode != 1) {
+                SpannableString(raw).apply {
+                    setSpan(
+                        android.text.style.LeadingMarginSpan.Standard(
+                            dp(18), 0),
+                        0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            } else raw
+            val layout = StaticLayout.Builder
+                .obtain(spanned, 0, spanned.length, bodyText.paint, textW)
+                .setLineSpacing(0f, lineMult)
+                .setIncludePad(false)
+                .setBreakStrategy(bodyText.breakStrategy)
+                .setHyphenationFrequency(bodyText.hyphenationFrequency)
+                .apply {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        setJustificationMode(bodyText.justificationMode)
+                    }
+                }
+                .build()
+            val h = layout.height + (if (i > start) paraGapPx else 0)
+            if (usedH + h > availH && i > start) {
+                pages.add(start until i)
+                start = i
+                usedH = layout.height
+            } else {
+                usedH += h
+            }
+        }
+        pages.add(start until paras.size)
+        return pages
+    }
+
+    private fun savePos(pct: Int = -1) {
+        if (chapters.isEmpty()) return
+        val editor = prefs.edit()
+            .putInt(bookKey + "_ch", chapter)
+            .putInt(bookKey + "_para", paragraph)
+        if (pct >= 0) editor.putInt(bookKey + "_pct", pct)
+        editor.apply()
+    }
+
+    private fun goNext() {
+        if (chapters.isEmpty()) return
+        val paged = prefBool("epub_page_mode", true)
+        val pages = pagesOf(chapter)
+        when {
+            paged && page < pages.size - 1 -> {
+                page++
+                paragraph = pages[page].first
+                pagesRead++
+            }
+            chapter < chapters.size - 1 -> {
+                chapter++
+                paragraph = 0
+                page = 0
+                pagesRead++
+            }
+            else -> {
+                toast("Fin du livre atteinte")
+                return
+            }
+        }
+        renderReader()
+        if (epubTtsPlaying) speakCurrent()
+    }
+
+    private fun goPrev() {
+        if (chapters.isEmpty()) return
+        val paged = prefBool("epub_page_mode", true)
+        when {
+            paged && page > 0 -> {
+                page--
+                paragraph = pagesOf(chapter)[page].first
+            }
+            chapter > 0 -> {
+                chapter--
+                paragraph = 0
+                page = pagesOf(chapter).size - 1
+                if (paged) paragraph = pagesOf(chapter)[page].first
+            }
+            else -> {
+                toast("Premier chapitre")
+                return
+            }
+        }
+        renderReader()
+        if (epubTtsPlaying) speakCurrent()
+    }
+
+    private fun paraPrev() {
+        if (chapters.isEmpty()) return
+        if (paragraph > 0) paragraph--
+        else if (chapter > 0) {
+            chapter--
+            paragraph = paragraphsOf(chapter).size - 1
+        }
+        renderReader()
+        if (epubTtsPlaying) speakCurrent()
+    }
+
+    private fun paraNext() {
+        if (chapters.isEmpty()) return
+        val paras = paragraphsOf(chapter)
+        if (paragraph < paras.size - 1) paragraph++
+        else if (chapter < chapters.size - 1) {
+            chapter++
+            paragraph = 0
+            page = 0
+        }
+        renderReader()
+        if (epubTtsPlaying) speakCurrent()
+    }
+
+    private fun renderReader() {
+        if (chapters.isEmpty()) {
+            rootView.setBackgroundColor(bg)
+            scroll.setBackgroundColor(bg)
+            head.setTextColor(if (night) Color.LTGRAY else soft)
+            bodyText.setTextColor(fg)
+            applyBodyTypography()
+            updateDock()
+            applyReaderFullscreen()
             return
         }
-        val labels = frenchVoices.map { voice ->
-            voice.name + if (voice.isNetworkConnectionRequired) " (en ligne)" else " (locale)"
-        }.toTypedArray()
-        val current = frenchVoices.indexOfFirst { it.name == prefs.getString("tts_voice", null) }
-        choiceDialog("Voix de lecture", labels, current) { which ->
-            val voice = frenchVoices[which]
-            prefs.edit().putString("tts_voice", voice.name).apply()
-            runCatching { tts?.voice = voice }
-            if (speaking) speakCurrentBlock()
+        val paras = paragraphsOf(chapter)
+        paragraph = paragraph.coerceIn(0, paras.size - 1)
+        val paged = prefBool("epub_page_mode", true)
+        val pages = pagesOf(chapter)
+        if (paged) {
+            page = pages.indexOfFirst { paragraph in it }
+                .let { if (it >= 0) it else page.coerceIn(0, pages.size - 1) }
         }
+        rootView.setBackgroundColor(bg)
+        scroll.setBackgroundColor(bg)
+        head.setTextColor(if (night) Color.LTGRAY else soft)
+        bodyText.setTextColor(fg)
+        applyBodyTypography()
+        scroll.isVerticalScrollBarEnabled = !paged
+        val paraMode = prefInt("epub_reader_para", 0).coerceIn(0, 2)
+        fun styled(indices: IntRange): CharSequence {
+            val sb = SpannableStringBuilder()
+            indices.forEach { i ->
+                val start = sb.length
+                sb.append(paras[i])
+                val end = sb.length
+                if (paraMode != 1) {
+                    sb.setSpan(
+                        android.text.style.LeadingMarginSpan.Standard(
+                            dp(18), 0),
+                        start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                if (epubTtsPlaying && i == paragraph) {
+                    sb.setSpan(BackgroundColorSpanCompat(),
+                        start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                if (i != indices.last) {
+                    sb.append(if (paraMode == 0) "\n" else "\n\n")
+                }
+            }
+            return sb
+        }
+        bodyText.text = if (paged) styled(pages[page])
+            else styled(paras.indices)
+        bodyText.setTextIsSelectable(!paged)
+        val chCount = chapters.size.coerceAtLeast(1)
+        val frac = if (paged) {
+            (page + 1).toFloat() / pages.size.coerceAtLeast(1)
+        } else {
+            (paragraph + 1).toFloat() / paras.size.coerceAtLeast(1)
+        }
+        val pct = (((chapter + frac) / chCount) * 100f).toInt()
+            .coerceIn(1, 100)
+        head.text = bookTitle + "\n" + chapters[chapter].title +
+            " · Ch. " + (chapter + 1) + "/" + chCount +
+            (if (paged) {
+                " · Page " + (page + 1) + "/" + pages.size
+            } else " · Mode Scroll") + " · Aa · " + pct + "%"
+        progress.setProgress(pct)
+        val showChrome = controlsVisible || epubTtsPlaying
+        controls.visibility = if (showChrome) View.VISIBLE else View.GONE
+        head.visibility = if (showChrome) View.VISIBLE else View.GONE
+        progress.visibility = if (showChrome) View.VISIBLE else View.GONE
+        savePos(pct)
+        if (!paged && epubTtsPlaying) {
+            scroll.post {
+                val layout = bodyText.layout ?: return@post
+                val upto = paras.take(paragraph).sumOf { it.length + 2 }
+                val line = layout.getLineForOffset(
+                    upto.coerceAtMost(bodyText.text.length))
+                scroll.scrollTo(0,
+                    (layout.getLineTop(line) - dp(24)).coerceAtLeast(0))
+            }
+        } else if (paged) {
+            scroll.post { scroll.scrollTo(0, 0) }
+        }
+        updateDock()
+        applyReaderFullscreen()
+    }
+
+    // Surlignage du paragraphe lu, comme BookOS.
+    private fun BackgroundColorSpanCompat() =
+        android.text.style.BackgroundColorSpan(
+            Color.argb(90, 128, 128, 128))
+
+    private fun updateDock() {
+        controls.removeAllViews()
+        fun key(label: String, legend: String,
+                active: Boolean = false,
+                click: () -> Unit) {
+            // Sans encadrement : texte seul, actif souligné,
+            // couleurs selon le thème blanc / noir OLED.
+            val keyFg = if (night) Color.WHITE else fg
+            val legendColor = if (night) Color.LTGRAY else soft
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                setOnClickListener { click() }
+            }
+            cell.addView(readerText(legend, 10f, legendColor,
+                italic = true, bold = active).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                includeFontPadding = false
+                setAutoSizeTextTypeUniformWithConfiguration(
+                    7, 10, 1, TypedValue.COMPLEX_UNIT_SP)
+            })
+            cell.addView(readerText(label, 15f, keyFg, bold = true).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                includeFontPadding = false
+                if (active) {
+                    paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+                }
+                setAutoSizeTextTypeUniformWithConfiguration(
+                    11, 15, 1, TypedValue.COMPLEX_UNIT_SP)
+            })
+            controls.addView(cell, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        key("SOMM", "chap.") { showChapters() }
+        key("Aa", "police") { showReaderTypographyMenu { renderReader() } }
+        key(if (epubTtsPlaying) "⏸ PAUSE" else "▶ LIRE", "haute voix",
+            active = epubTtsPlaying) {
+            if (chapters.isEmpty()) return@key
+            if (epubTtsPlaying) {
+                stopEpubTts()
+                renderReader()
+            } else {
+                epubTtsPlaying = true
+                renderReader()
+                speakCurrent()
+            }
+        }
+        key(String.format(Locale.US, "%.2gx",
+            prefs.getFloat("tts_rate", 1.0f)), "vitesse") {
+            val cur = prefs.getFloat("tts_rate", 1.0f)
+            val idx = ttsSpeeds.indexOfFirst { abs(it - cur) < 0.05f }
+            val next = ttsSpeeds[(idx + 1) % ttsSpeeds.size]
+            prefs.edit().putFloat("tts_rate", next).apply()
+            runCatching { epubTts?.setSpeechRate(next) }
+            renderReader()
+            if (epubTtsPlaying) speakCurrent()
+        }
+        key(if (prefBool("epub_page_mode", true)) "PAGES" else "SCROLL",
+            "mode", active = prefBool("epub_page_mode", true)) {
+            val next = !prefBool("epub_page_mode", true)
+            prefs.edit().putBoolean("epub_page_mode", next).apply()
+            toast(if (next) "Mode Pages" else "Mode Scroll")
+            renderReader()
+        }
+        key("FERMER", "epub") { finish() }
     }
 
     private fun showChapters() {
         if (chapters.isEmpty()) return
-        val labels = chapters.mapIndexed { i, ch -> "${i + 1}. ${ch.title}" }.toTypedArray()
-        val current = pages.getOrNull(pageIndex)?.chapter ?: 0
+        val labels = chapters.mapIndexed { i, ch ->
+            (if (i == chapter) "● " else "○ ") +
+                (i + 1) + ". " + ch.title
+        }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Sommaire")
-            .setSingleChoiceItems(labels, current) { dialog, which ->
+            .setTitle("Chapitres")
+            .setSingleChoiceItems(labels, chapter) { dialog, which ->
                 dialog.dismiss()
-                stopSpeaking()
-                val target = pages.indexOfFirst { it.chapter == which }
-                if (target >= 0) {
-                    pageIndex = target
-                    speakBlock = 0
-                    showPage()
+                chapter = which
+                paragraph = 0
+                page = 0
+                renderReader()
+                if (epubTtsPlaying) speakCurrent()
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+        applyReaderFullscreen()
+    }
+
+    private fun choiceMenu(title: String, labels: List<String>,
+                           current: Int, pick: (Int) -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setSingleChoiceItems(labels.toTypedArray(), current) {
+                    dialog, which ->
+                pick(which)
+                dialog.dismiss()
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+        applyReaderFullscreen()
+    }
+
+    private fun bigMenu(title: String,
+                        items: List<Pair<String, () -> Unit>>) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(items.map { it.first }.toTypedArray()) { _, which ->
+                items[which].second()
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+        applyReaderFullscreen()
+    }
+
+    private fun showReaderTypographyMenu(after: () -> Unit) {
+        val font = prefInt("epub_reader_font", 0).coerceIn(0, 4)
+        val size = prefInt("epub_reader_size",
+            prefInt("epub_size", 19)).coerceIn(14, 26)
+        val line = prefInt("epub_reader_line", 2).coerceIn(0, 4)
+        val para = prefInt("epub_reader_para", 0).coerceIn(0, 2)
+        val margin = prefInt("epub_reader_margin", 2).coerceIn(0, 3)
+        val theme = readerTheme()
+        bigMenu("Mise en page EPUB", listOf(
+            ("Police de lecture : " + epubFontLabels[font]) to {
+                choiceMenu("Police de lecture", epubFontLabels, font) {
+                    prefs.edit().putInt("epub_reader_font", it).apply()
+                    after()
+                }
+            },
+            ("Taille du texte : $size pt") to {
+                choiceMenu("Taille du texte",
+                    epubSizeOptions.map { "$it pt" },
+                    epubSizeOptions.indexOfFirst {
+                        abs(it - size) < 1
+                    }.coerceAtLeast(0)) {
+                    prefs.edit()
+                        .putInt("epub_reader_size", epubSizeOptions[it])
+                        .putInt("epub_size", epubSizeOptions[it])
+                        .apply()
+                    after()
+                }
+            },
+            ("Interligne : " + epubLineLabels[line]) to {
+                choiceMenu("Interligne", epubLineLabels, line) {
+                    prefs.edit().putInt("epub_reader_line", it).apply()
+                    after()
+                }
+            },
+            ("Alignement : " + if (prefBool("epub_reader_justify", true)) {
+                "Justifié (Livre)"
+            } else "Aligné à gauche") to {
+                prefs.edit().putBoolean("epub_reader_justify",
+                    !prefBool("epub_reader_justify", true)).apply()
+                after()
+            },
+            ("Césure des mots : " +
+                if (prefBool("epub_reader_hyphen", true)) "Activée"
+                else "Désactivée") to {
+                prefs.edit().putBoolean("epub_reader_hyphen",
+                    !prefBool("epub_reader_hyphen", true)).apply()
+                after()
+            },
+            ("Paragraphes : " + epubParaLabels[para]) to {
+                choiceMenu("Style de paragraphes", epubParaLabels, para) {
+                    prefs.edit().putInt("epub_reader_para", it).apply()
+                    after()
+                }
+            },
+            ("Marges latérales : " + epubMarginLabels[margin]) to {
+                choiceMenu("Marges latérales", epubMarginLabels, margin) {
+                    prefs.edit().putInt("epub_reader_margin", it).apply()
+                    after()
+                }
+            },
+            ("Thème de lecture : " + epubThemeLabels[theme]) to {
+                choiceMenu("Thème de lecture", epubThemeLabels, theme) {
+                    prefs.edit().putInt("epub_reader_theme", it).apply()
+                    after()
+                }
+            },
+            ("Mode : " + if (prefBool("epub_page_mode", true)) {
+                "Pages"
+            } else "Scroll") to {
+                prefs.edit().putBoolean("epub_page_mode",
+                    !prefBool("epub_page_mode", true)).apply()
+                after()
+            },
+            ("Touches volume : pages, sauf en lecture vocale " +
+                "(alors volume du son) : " +
+                if (prefBool("epub_volume_turn", true)) "Activées"
+                else "Désactivées") to {
+                prefs.edit().putBoolean("epub_volume_turn",
+                    !prefBool("epub_volume_turn", true)).apply()
+                after()
+            },
+            ("Moteur de lecture vocale : " +
+                prefStr("tts_engine", "")
+                    .ifBlank { "Google / système" }) to {
+                showTtsEnginePicker()
+            },
+            ("Vitesse de lecture vocale : " + String.format(
+                Locale.US, "%.2gx", prefs.getFloat("tts_rate", 1.0f))) to {
+                choiceMenu("Vitesse de lecture vocale",
+                    ttsSpeeds.map { String.format(Locale.US, "%.2gx", it) },
+                    ttsSpeeds.indexOfFirst {
+                        abs(it - prefs.getFloat("tts_rate", 1.0f)) < 0.05f
+                    }.coerceAtLeast(0)) { i ->
+                    prefs.edit().putFloat("tts_rate", ttsSpeeds[i]).apply()
+                    runCatching { epubTts?.setSpeechRate(ttsSpeeds[i]) }
+                    after()
+                }
+            },
+            "Voix française de France (fr-FR)" to {
+                showTtsVoicePicker { after() }
+            }
+        ))
+    }
+
+    // Touches volume : pages hors lecture vocale, son pendant
+    // la lecture, comme BookOS (option dans le menu Aa).
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val volumeKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+            event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
+        if (!volumeKey || epubTtsPlaying ||
+            !prefBool("epub_volume_turn", true) || chapters.isEmpty()) {
+            return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                goNext()
+            } else goPrev()
+        }
+        return true
+    }
+
+    // ----- Lecture audio (synthèse vocale fr-FR uniquement) -----
+
+    /** Vrai seulement pour une voix français de France. */
+    private fun isFranceVoice(voice: Voice): Boolean {
+        val locale = voice.locale ?: return false
+        if (!locale.language.equals("fr", ignoreCase = true)) return false
+        if (!locale.country.equals("FR", ignoreCase = true)) return false
+        val name = voice.name.lowercase(Locale.ROOT)
+        if (name.contains("fr-ca") || name.contains("fr_ca") ||
+            name.contains("-ca-") || name.contains("_ca_")) return false
+        return true
+    }
+
+    private fun franceVoices(engine: TextToSpeech): List<Voice> =
+        runCatching {
+            (engine.voices ?: emptySet())
+                .filter { isFranceVoice(it) }
+                .sortedBy { it.name }
+        }.getOrDefault(emptyList())
+
+    private fun ensureEpubTts(onReady: () -> Unit) {
+        if (epubTtsReady && epubTts != null) {
+            onReady()
+            return
+        }
+        fun failNoFranceVoice() {
+            epubTtsPlaying = false
+            epubTtsReady = false
+            renderReader()
+            Toast.makeText(this,
+                "Aucune voix française de France (fr-FR) dans ce " +
+                    "moteur vocal : installe-la dans les réglages " +
+                    "de synthèse vocale. La voix canadienne ne " +
+                    "sera pas utilisée.",
+                Toast.LENGTH_LONG).show()
+        }
+        fun configure() {
+            val engine = epubTts ?: return
+            val voices = franceVoices(engine)
+            if (voices.isEmpty()) {
+                // Moteur automatique sans fr-FR : on essaie une
+                // fois le moteur par défaut, toujours sans fr-CA.
+                if (!ttsFallbackTried &&
+                    prefStr("tts_engine", "").isBlank()) {
+                    ttsFallbackTried = true
+                    runCatching { engine.shutdown() }
+                    epubTts = null
+                    epubTtsReady = false
+                    epubTts = TextToSpeech(this) { fallback ->
+                        if (fallback == TextToSpeech.SUCCESS) configure()
+                        else failNoFranceVoice()
+                    }
+                    return
+                }
+                failNoFranceVoice()
+                return
+            }
+            epubTtsReady = true
+            runCatching {
+                val lang = engine.setLanguage(Locale.FRANCE)
+                if (lang == TextToSpeech.LANG_MISSING_DATA ||
+                    lang == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    failNoFranceVoice()
+                    return
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            runCatching {
+                engine.setSpeechRate(prefs.getFloat("tts_rate", 1.0f))
+            }
+            val savedVoice = prefStr("tts_voice_fr", "")
+            val chosen = voices.firstOrNull { it.name == savedVoice }
+                ?: voices.firstOrNull { !it.isNetworkConnectionRequired }
+                ?: voices.first()
+            runCatching { engine.voice = chosen }
+            // Après le choix explicite, on reverrouille fr-FR.
+            runCatching { engine.setLanguage(Locale.FRANCE) }
+            runCatching { engine.voice = chosen }
+            onReady()
+        }
+        val enginePkg = prefStr("tts_engine", "")
+            .ifBlank { "com.google.android.tts" }
+        epubTts = TextToSpeech(this, { status ->
+            if (status == TextToSpeech.SUCCESS) configure()
+            else {
+                ttsFallbackTried = true
+                epubTts = TextToSpeech(this) { fallback ->
+                    if (fallback == TextToSpeech.SUCCESS) configure()
+                    else {
+                        epubTtsPlaying = false
+                        renderReader()
+                        toast("Synthèse vocale indisponible sur cet appareil")
+                    }
+                }
+            }
+        }, enginePkg)
+    }
+
+    private fun stopEpubTts() {
+        epubTtsPlaying = false
+        runCatching { epubTts?.stop() }
+    }
+
+    private fun showTtsEnginePicker() {
+        val probe = TextToSpeech(this) { }
+        handler.postDelayed({
+            val engines = runCatching { probe.engines ?: emptyList() }
+                .getOrDefault(emptyList())
+            runCatching { probe.shutdown() }
+            val labels = listOf("Automatique (Google si présent)") +
+                engines.map { it.label + " (" + it.name + ")" }
+            val currentPkg = prefStr("tts_engine", "")
+            val current = if (currentPkg.isBlank()) 0
+                else engines.indexOfFirst { it.name == currentPkg } + 1
+            choiceMenu("Moteur de lecture vocale", labels,
+                current.coerceAtLeast(0)) { i ->
+                prefs.edit().putString("tts_engine",
+                    if (i == 0) "" else engines[i - 1].name).apply()
+                stopEpubTts()
+                runCatching { epubTts?.shutdown() }
+                epubTts = null
+                epubTtsReady = false
+                ttsFallbackTried = false
+                toast("Moteur vocal enregistré")
+                renderReader()
+            }
+        }, 600)
+    }
+
+    private fun showTtsVoicePicker(after: () -> Unit) {
+        ensureEpubTts {
+            val engine = epubTts ?: return@ensureEpubTts
+            val voices = franceVoices(engine)
+            if (voices.isEmpty()) {
+                toast("Aucune voix française de France (fr-FR) détectée")
+                return@ensureEpubTts
+            }
+            val current = voices.indexOfFirst {
+                it.name == prefStr("tts_voice_fr", "")
+            }
+            choiceMenu("Voix française de France (fr-FR)",
+                voices.mapIndexed { i, v ->
+                    "Voix FR (France) " + (i + 1) + " (" +
+                        (if (v.isNetworkConnectionRequired) "En ligne"
+                         else "Hors ligne") + ") — " +
+                        v.name.takeLast(14)
+                }, current) { i ->
+                val chosen = voices[i]
+                prefs.edit().putString("tts_voice_fr", chosen.name).apply()
+                runCatching {
+                    engine.setLanguage(Locale.FRANCE)
+                    engine.voice = chosen
+                }
+                after()
+                if (epubTtsPlaying) speakCurrent()
+            }
+        }
+    }
+
+    private fun speakCurrent() {
+        if (chapters.isEmpty()) return
+        ensureEpubTts {
+            if (!epubTtsPlaying) return@ensureEpubTts
+            val paras = paragraphsOf(chapter)
+            paragraph = paragraph.coerceIn(0, paras.size - 1)
+            val engine = epubTts ?: return@ensureEpubTts
+            // Android refuse les textes trop longs en une seule
+            // phrase : on découpe le paragraphe en morceaux
+            // enchaînés, on n'avance qu'après le dernier.
+            val text = paras[paragraph].replace(Regex("\\s+"), " ").trim()
+            val chunks = mutableListOf<String>()
+            var rest = text
+            while (rest.length > 1100) {
+                var cut = rest.lastIndexOf(". ", 1100)
+                if (cut < 400) cut = rest.lastIndexOf(" ", 1100)
+                if (cut < 400) cut = 1100
+                chunks.add(rest.substring(0, cut + 1).trim())
+                rest = rest.substring(cut + 1).trim()
+            }
+            if (rest.isNotBlank()) chunks.add(rest)
+            if (chunks.isEmpty()) chunks.add(text)
+            val spokenChapter = chapter
+            val spokenPara = paragraph
+            engine.setOnUtteranceProgressListener(
+                object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) { }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(id: String?) {
+                        handler.post {
+                            if (!epubTtsPlaying) return@post
+                            stopEpubTts()
+                            renderReader()
+                            toast("Lecture à haute voix interrompue")
+                        }
+                    }
+                    override fun onError(id: String?, errorCode: Int) {
+                        handler.post {
+                            if (!epubTtsPlaying) return@post
+                            stopEpubTts()
+                            renderReader()
+                            toast("Lecture à haute voix interrompue")
+                        }
+                    }
+                    override fun onDone(id: String?) {
+                        // Seul le dernier morceau fait avancer.
+                        if (id != "p_" + spokenChapter + "_" +
+                            spokenPara + "_" + (chunks.size - 1)) return
+                        handler.post {
+                            if (!epubTtsPlaying) return@post
+                            if (chapter != spokenChapter ||
+                                paragraph != spokenPara) return@post
+                            val current = paragraphsOf(chapter)
+                            when {
+                                paragraph < current.size - 1 -> {
+                                    paragraph++
+                                    renderReader()
+                                    speakCurrent()
+                                }
+                                chapter < chapters.size - 1 -> {
+                                    chapter++
+                                    paragraph = 0
+                                    page = 0
+                                    pagesRead++
+                                    renderReader()
+                                    speakCurrent()
+                                }
+                                else -> {
+                                    stopEpubTts()
+                                    renderReader()
+                                    toast("Fin du livre atteinte")
+                                }
+                            }
+                        }
+                    }
+                })
+            renderReader()
+            var queued = TextToSpeech.SUCCESS
+            chunks.forEachIndexed { i, chunk ->
+                val mode = if (i == 0) TextToSpeech.QUEUE_FLUSH
+                    else TextToSpeech.QUEUE_ADD
+                val r = engine.speak(chunk, mode, null,
+                    "p_" + spokenChapter + "_" + spokenPara + "_" + i)
+                if (r != TextToSpeech.SUCCESS) queued = r
+            }
+            if (queued != TextToSpeech.SUCCESS) {
+                stopEpubTts()
+                renderReader()
+                toast("Lecture à haute voix indisponible")
+            }
+        }
     }
 
     // ---------- lecture du fichier EPUB ----------
@@ -655,10 +1179,13 @@ class EpubReaderActivity : Activity() {
                 var entry = zip.nextEntry
                 while (entry != null) {
                     val name = entry.name.replace('\\', '/')
-                    val lower = name.lowercase()
-                    if (!entry.isDirectory && (lower.endsWith(".opf") || lower.endsWith("container.xml") ||
-                            lower.endsWith(".xhtml") || lower.endsWith(".html") || lower.endsWith(".htm"))
-                    ) {
+                    val lower = name.lowercase(Locale.ROOT)
+                    if (!entry.isDirectory &&
+                        (lower.endsWith(".opf") ||
+                            lower.endsWith("container.xml") ||
+                            lower.endsWith(".xhtml") ||
+                            lower.endsWith(".html") ||
+                            lower.endsWith(".htm"))) {
                         val bytes = zip.readBytes()
                         if (bytes.size in 1..8_000_000) entries[name] = bytes
                     }
@@ -666,39 +1193,52 @@ class EpubReaderActivity : Activity() {
                 }
             }
         } ?: return emptyList()
-        val container = entries.entries.firstOrNull { it.key.endsWith("container.xml") }
+        val container = entries.entries
+            .firstOrNull { it.key.endsWith("container.xml") }
             ?.value?.decodeToString().orEmpty()
-        val opfPath = Regex("full-path=\"([^\"]+\\.opf)\"").find(container)?.groupValues?.get(1)
+        val opfPath = Regex("full-path=\"([^\"]+\\.opf)\"")
+            .find(container)?.groupValues?.get(1)
         val opfEntry = entries.entries.firstOrNull { it.key == opfPath }
-            ?: entries.entries.firstOrNull { it.key.endsWith(".opf") } ?: return emptyList()
+            ?: entries.entries.firstOrNull { it.key.endsWith(".opf") }
+            ?: return emptyList()
         val opf = opfEntry.value.decodeToString()
         val opfDir = opfEntry.key.substringBeforeLast('/', "")
         fun resolve(href: String): String {
             val clean = URLDecoder.decode(href.substringBefore('#'), "UTF-8")
-            val joined = if (opfDir.isEmpty() || clean.startsWith("/")) clean.trimStart('/') else "$opfDir/$clean"
+            val joined = if (opfDir.isEmpty() || clean.startsWith("/")) {
+                clean.trimStart('/')
+            } else "$opfDir/$clean"
             val parts = ArrayList<String>()
             for (part in joined.split('/')) {
                 when (part) {
                     "", "." -> {}
-                    ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)
+                    ".." -> if (parts.isNotEmpty()) {
+                        parts.removeAt(parts.lastIndex)
+                    }
                     else -> parts += part
                 }
             }
             return parts.joinToString("/")
         }
         val manifest = HashMap<String, String>()
-        Regex("<item\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(opf).forEach { match ->
-            val tag = match.value
-            val id = Regex("\\bid=\"([^\"]+)\"").find(tag)?.groupValues?.get(1)
-            val href = Regex("\\bhref=\"([^\"]+)\"").find(tag)?.groupValues?.get(1)
-            if (id != null && href != null) manifest[id] = resolve(href)
-        }
-        val spine = Regex("<itemref\\b[^>]*\\bidref=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
-            .findAll(opf).mapNotNull { manifest[it.groupValues[1]] }.toList()
+        Regex("<item\\b[^>]*>", RegexOption.IGNORE_CASE)
+            .findAll(opf).forEach { match ->
+                val tag = match.value
+                val id = Regex("\\bid=\"([^\"]+)\"")
+                    .find(tag)?.groupValues?.get(1)
+                val href = Regex("\\bhref=\"([^\"]+)\"")
+                    .find(tag)?.groupValues?.get(1)
+                if (id != null && href != null) manifest[id] = resolve(href)
+            }
+        val spine = Regex("<itemref\\b[^>]*\\bidref=\"([^\"]+)\"",
+            RegexOption.IGNORE_CASE)
+            .findAll(opf).mapNotNull { manifest[it.groupValues[1]] }
+            .toList()
         val ordered = spine.ifEmpty {
             entries.keys.filter {
-                val l = it.lowercase()
-                l.endsWith(".xhtml") || l.endsWith(".html") || l.endsWith(".htm")
+                val l = it.lowercase(Locale.ROOT)
+                l.endsWith(".xhtml") || l.endsWith(".html") ||
+                    l.endsWith(".htm")
             }.sorted()
         }
         val result = ArrayList<Chapter>()
@@ -709,9 +1249,14 @@ class EpubReaderActivity : Activity() {
             val html = bytes.decodeToString()
             val paragraphs = htmlToParagraphs(html)
             if (paragraphs.isEmpty()) continue
-            val heading = Regex("<h[12]\\b[^>]*>(.*?)</h[12]>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-                .find(html)?.groupValues?.get(1)?.let { stripTags(it) }?.trim()?.ifEmpty { null }
-            result += Chapter(heading ?: "Chapitre ${result.size + 1}", paragraphs)
+            val heading = Regex(
+                "<h[12]\\b[^>]*>(.*?)</h[12]>",
+                setOf(RegexOption.IGNORE_CASE,
+                    RegexOption.DOT_MATCHES_ALL))
+                .find(html)?.groupValues?.get(1)
+                ?.let { stripTags(it) }?.trim()?.ifEmpty { null }
+            result += Chapter(
+                heading ?: "Chapitre ${result.size + 1}", paragraphs)
         }
         return result
     }
@@ -726,11 +1271,16 @@ class EpubReaderActivity : Activity() {
         var text = html
             .replace(Regex("(?is)<(script|style|head)\\b.*?</\\1>"), " ")
             .replace(Regex("(?i)<br\\s*/?>"), "\n")
-            .replace(Regex("(?i)</(p|div|li|h[1-6]|blockquote|tr|section|article)>"), "\n\n")
+            .replace(
+                Regex("(?i)</(p|div|li|h[1-6]|blockquote|tr|section|article)>"),
+                "\n\n")
             .replace(Regex("<[^>]+>"), " ")
         text = Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY).toString()
         return text.split(Regex("\\n\\s*\\n"))
-            .map { it.replace(Regex("[ \\t\\u00A0]+"), " ").replace("\n", " ").trim() }
+            .map {
+                it.replace(Regex("[ \\t\\u00A0]+"), " ")
+                    .replace("\n", " ").trim()
+            }
             .filter { it.length >= 2 }
     }
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.6-beta — 29 December 2026
+
+- **EPUB reader ported exactly from BookOS**: true full screen, title/chapter/page/progress header, bottom dock SOMM / Aa / LIRE / speed / PAGES-SCROLL / FERMER, left and bottom-right tap zones, long-press previous/next paragraph, centre tap toggles the controls, real StaticLayout pagination and Pages/Scroll modes.
+- **Full Aa menu**: reading font, 14–26 pt size, line spacing, justification, hyphenation, paragraph style, side margins, volume-key behaviour, speech engine, speech speed and voice.
+- **Reading theme is now only White (paper) or OLED Black (pure black)**.
+- **French-from-France voice only (fr-FR)**: fr-CA Canadian-accent voices are excluded from the picker and from automatic selection, and a previously saved Canadian voice is forgotten on migration. Highlighted spoken paragraph with automatic paragraph, page and chapter advance.
+
 ## 1.0.5-beta — 29 December 2026
 
 - **Sport in the feed**: full module with 12 sports, leagues, live scores and news.
