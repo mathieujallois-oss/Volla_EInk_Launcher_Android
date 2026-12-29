@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5-beta — 29 December 2026
+
+- **Sport in the feed**: full module with 12 sports, leagues, live scores and news.
+- **Built-in EPUB reader**: full screen, bottom buttons, Aa layout menu (size, line spacing, margins, Paper/Sepia/OLED night themes, font, alignment), table of contents, reading progress, Google voice first with voice and speed choice, highlighted paragraph, volume keys turn pages and adjust sound while listening.
+- **Games in the feed**: Game Boy / Game Boy Color library (manual .gb/.gbc ROM import, long press to remove), realistic console on OLED black, D-pad left, B/A diagonal, tilted Select/Start pills, palettes, sound, battery save and save state.
+
 ## 1.0.4-beta — 29 December 2026
 
 ### Changed

@@ -749,11 +749,11 @@ class SettingsActivity : Activity() {
     }
 
 
-    /** Les blocs personnels du feed, en option dans cette vue : citation, EPUB, horoscope, actualité, sport. */
+    /** Les blocs personnels du feed, en option dans cette vue : citation, EPUB, horoscope, actualité, sport, jeux. */
     private fun feedExtrasOptions() {
         group("Feed", labelled = true)
         switchItem("Citation", "La citation inspirante du jour dans le feed ; toucher la citation en montre une autre", TodayExtras.showQuote) { TodayExtras.showQuote = it }
-        switchItem("Livre EPUB", "Ton livre en cours dans le feed, avec sa jaquette ; toucher l'ouvre dans ton lecteur", TodayExtras.showEpub) { TodayExtras.showEpub = it }
+        switchItem("Livre EPUB", "Ton livre en cours dans le feed, avec sa jaquette ; toucher l'ouvre dans le lecteur int\u00E9gr\u00E9 plein \u00E9cran, voix Google", TodayExtras.showEpub) { TodayExtras.showEpub = it }
         if (TodayExtras.showEpub) item("Choisir le livre EPUB", TodayExtras.epubTitle ?: "Aucun livre choisi") { pickEpub() }
         switchItem("Horoscope", "L'horoscope du jour de ton signe dans le feed", TodayExtras.showHoroscope) { TodayExtras.showHoroscope = it }
         if (TodayExtras.showHoroscope) item("Signe", TodayExtras.SIGNS[TodayExtras.sign]) {
@@ -761,7 +761,9 @@ class SettingsActivity : Activity() {
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
         switchItem("Actualité", "Les titres franceinfo et Le Monde dans le feed, ouverts au toucher", TodayExtras.showNews) { TodayExtras.showNews = it }
-        switchItem("Sport", "Les titres sport franceinfo et L'Équipe dans le feed, ouverts au toucher", TodayExtras.showSport) { TodayExtras.showSport = it }
+        switchItem("Sport", "Scores et actualités des 12 sports dans le feed ; toucher Sport ouvre le module complet", TodayExtras.showSport) { TodayExtras.showSport = it }
+        switchItem("Jeux", "Bibliothèque Game Boy et Game Boy Color dans le feed, console noir OLED", TodayExtras.showGames) { TodayExtras.showGames = it }
+        if (TodayExtras.showGames) item("Ouvrir les jeux", TodayExtras.lastGameTitle(this) ?: "Ajouter une ROM .gb ou .gbc") { TodayExtras.openGames(this) }
     }
 
     private fun pickEpub() {

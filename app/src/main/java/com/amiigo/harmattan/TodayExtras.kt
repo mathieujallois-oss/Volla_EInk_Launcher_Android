@@ -15,7 +15,7 @@ import kotlin.math.abs
 
 /**
  * Les blocs personnels du feed de Today (repris des autres lanceurs de Mathieu) :
- * citation inspirante, livre EPUB en cours, horoscope, actualité et sport.
+ * citation inspirante, livre EPUB en cours, horoscope, actualité, sport et jeux.
  * Chacun s'active ou se coupe dans les options de cette vue (Customize Today
  * et l'écran Feed) ; l'actualité et le sport lisent leurs flux RSS, comme le
  * reste du feed, et s'ouvrent au toucher.
@@ -52,8 +52,38 @@ object TodayExtras {
     var showSport: Boolean
         get() = prefs.getBoolean("sport", true)
         set(v) { prefs.edit().putBoolean("sport", v).apply(); changed(); if (v) refresh() }
+    var showGames: Boolean
+        get() = prefs.getBoolean("games", true)
+        set(v) { prefs.edit().putBoolean("games", v).apply(); changed() }
 
-    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showNews || showSport
+    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showNews || showSport || showGames
+
+    /** Ouvre le sport intégré (12 sports, scores et actualités). */
+    fun openSport(ctx: Context) {
+        runCatching {
+            ctx.startActivity(Intent(ctx, SportActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** Ouvre les jeux du feed (bibliothèque Game Boy / Color). */
+    fun openGames(ctx: Context) {
+        runCatching {
+            ctx.startActivity(Intent(ctx, GamesActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** Dernier jeu joué, pour la ligne Jeux du feed. */
+    fun lastGameTitle(ctx: Context): String? {
+        val name = ctx.getSharedPreferences("games", Context.MODE_PRIVATE)
+            .getString("last_rom", null) ?: return null
+        val file = File(File(ctx.filesDir, "games"), name)
+        if (!file.isFile) return null
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+        return if (bytes.size >= 0x150) GameBoyCore.parseHeaderTitle(bytes, file.nameWithoutExtension)
+        else file.nameWithoutExtension
+    }
 
     // ---- citation ----
 
@@ -170,13 +200,13 @@ object TodayExtras {
     fun epubCover(): Bitmap? =
         File(app.filesDir, "epub_cover.png").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
 
-    /** Ouvre le livre choisi dans le lecteur EPUB du téléphone. */
+    /** Ouvre le livre choisi dans le lecteur EPUB intégré, plein écran. */
     fun openEpub(ctx: Context) {
-        val uri = epubUri?.let { Uri.parse(it) } ?: return
-        val i = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/epub+zip")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { ctx.startActivity(i) }
+        if (epubUri == null) return
+        runCatching {
+            ctx.startActivity(Intent(ctx, EpubReaderActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     /**

@@ -82,6 +82,28 @@
         </activity>
 
 
+        <activity
+            android:name=".EpubReaderActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Lecture EPUB"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".SportActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Sport"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".GamesActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Jeux"
+            android:screenOrientation="portrait" />
+
         <!-- Shizuku hands its binder to this app through this provider (optional Recents mirroring). -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

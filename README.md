@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.4-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.5-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -115,3 +115,10 @@ Project AmiiGo is a fan project. It isn't affiliated with or endorsed by Nokia, 
 The Nokia Pure fonts, the Blanco theme artwork and the other firmware material in this repository belong to Nokia; see [`app/NOKIA_PURE_NOTICE.txt`](app/NOKIA_PURE_NOTICE.txt). They're included for personal, non-commercial use and preservation. Nokia, N9 and MeeGo are trademarks of their respective owners.
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
+
+
+## 1.0.5-beta — sport, EPUB et jeux dans le feed
+
+- **Sport** : module complet depuis le feed, 12 sports, ligues et compétitions, scores et actualités.
+- **Lecteur EPUB intégré** : plein écran, boutons en bas, menu Aa (taille, interligne, marges, thème Papier/Sépia/Nuit OLED, police, alignement), sommaire, reprise de lecture, voix Google en priorité avec choix de la voix et de la vitesse, paragraphe lu surligné, boutons de volume pour tourner les pages et régler le son pendant la lecture.
+- **Jeux** : bibliothèque Game Boy / Game Boy Color dans le feed (ajout manuel de ROM .gb/.gbc, appui long pour retirer), console réaliste sur noir OLED, croix à gauche, B/A en diagonale, Select/Start en pastilles inclinées, palettes, son, sauvegarde de partie et état.

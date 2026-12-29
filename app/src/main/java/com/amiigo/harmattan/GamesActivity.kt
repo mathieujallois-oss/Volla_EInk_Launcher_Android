@@ -1,0 +1,532 @@
+package com.amiigo.harmattan
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.io.File
+
+/**
+ * Jeux du feed : bibliothèque Game Boy / Game Boy Color (ajout manuel d'une
+ * ROM à la fois ou plusieurs), console réaliste sur noir OLED — écran en
+ * haut, croix à gauche, B et A en diagonale à droite, Select et Start
+ * petites pastilles inclinées en bas au centre.
+ */
+class GamesActivity : Activity() {
+
+    private data class Rom(val file: File, val title: String, val isCgb: Boolean)
+
+    private val prefs get() = getSharedPreferences("games", Context.MODE_PRIVATE)
+    private var core: GameBoyCore? = null
+    private var currentRom: Rom? = null
+    private var running = false
+    private var thread: Thread? = null
+    private var screenView: GameBoyScreenView? = null
+    private var muted: Boolean
+        get() = prefs.getBoolean("muted", false)
+        set(v) { prefs.edit().putBoolean("muted", v).apply() }
+    private var palette: Int
+        get() = prefs.getInt("palette", GameBoyCore.PAL_DMG_GREEN)
+        set(v) { prefs.edit().putInt("palette", v).apply() }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun gamesDir(): File = File(filesDir, "games").apply { mkdirs() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        showLibrary()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        persistSram()
+    }
+
+    override fun onDestroy() {
+        stopCore()
+        super.onDestroy()
+    }
+
+    // ---------- bibliothèque ----------
+
+    private fun roms(): List<Rom> = gamesDir().listFiles()
+        .orEmpty()
+        .filter { it.isFile && (it.name.endsWith(".gb", true) || it.name.endsWith(".gbc", true)) }
+        .map { file ->
+            val bytes = runCatching { file.readBytes() }.getOrDefault(ByteArray(0))
+            Rom(
+                file,
+                if (bytes.size >= 0x150) GameBoyCore.parseHeaderTitle(bytes, file.nameWithoutExtension)
+                else file.nameWithoutExtension,
+                bytes.size >= 0x150 && GameBoyCore.isCgbRom(bytes)
+            )
+        }
+        .sortedBy { it.title.lowercase() }
+
+    private fun showLibrary() {
+        stopCore()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            setPadding(dp(16), dp(16), dp(16), dp(12))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
+            text = "Jeux"
+            textSize = 30f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        header.addView(Button(this).apply {
+            text = "＋ ROM"
+            textSize = 16f
+            isAllCaps = false
+            setTextColor(Color.BLACK)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.WHITE)
+            }
+            setPadding(dp(16), dp(6), dp(16), dp(6))
+            setOnClickListener { pickRoms() }
+        })
+        header.addView(Button(this).apply {
+            text = "✕"
+            textSize = 20f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.TRANSPARENT)
+            setOnClickListener { finish() }
+        })
+        root.addView(header)
+        root.addView(TextView(this).apply {
+            text = "Game Boy et Game Boy Color, directement dans le feed. Toucher un jeu le lance ; appui long pour le retirer."
+            textSize = 14f
+            setTextColor(Color.parseColor("#9A9A9A"))
+            setPadding(0, dp(6), 0, dp(10))
+        })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val all = roms()
+        if (all.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = "Aucun jeu pour le moment.\n\nTouche ＋ ROM et choisis un fichier .gb ou .gbc sur ton téléphone."
+                textSize = 17f
+                setTextColor(Color.parseColor("#CCCCCC"))
+                setPadding(0, dp(24), 0, 0)
+            })
+        }
+        val lastName = prefs.getString("last_rom", null)
+        for (rom in all) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Color.parseColor("#151515"))
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    setMargins(0, dp(5), 0, dp(5))
+                }
+                isClickable = true
+                setOnClickListener { play(rom) }
+                setOnLongClickListener {
+                    AlertDialog.Builder(this@GamesActivity)
+                        .setTitle(rom.title)
+                        .setMessage("Retirer ce jeu de la bibliothèque ? Sa sauvegarde sera aussi supprimée.")
+                        .setPositiveButton("Retirer") { _, _ ->
+                            rom.file.delete()
+                            File(gamesDir(), rom.file.name + ".sav").delete()
+                            File(gamesDir(), rom.file.name + ".state").delete()
+                            showLibrary()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                    true
+                }
+            }
+            row.addView(TextView(this).apply {
+                text = rom.title
+                textSize = 19f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+            })
+            row.addView(TextView(this).apply {
+                text = (if (rom.isCgb) "Game Boy Color" else "Game Boy") +
+                    if (rom.file.name == lastName) "  ·  dernier jeu joué" else ""
+                textSize = 13f
+                setTextColor(Color.parseColor("#9A9A9A"))
+            })
+            list.addView(row)
+        }
+        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun pickRoms() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        @Suppress("DEPRECATION")
+        runCatching { startActivityForResult(intent, REQ_ROM) }
+            .onFailure { Toast.makeText(this, "Sélecteur de fichiers indisponible", Toast.LENGTH_LONG).show() }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_ROM || resultCode != RESULT_OK || data == null) return
+        val uris = ArrayList<Uri>()
+        data.data?.let { uris += it }
+        val clip = data.clipData
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) uris += clip.getItemAt(i).uri
+        }
+        if (uris.isEmpty()) return
+        Thread {
+            var added = 0
+            var refused = 0
+            for (uri in uris) {
+                val name = displayName(uri)
+                val lower = name.lowercase()
+                if (!lower.endsWith(".gb") && !lower.endsWith(".gbc")) {
+                    refused++
+                    continue
+                }
+                val bytes = runCatching {
+                    contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                }.getOrNull()
+                if (bytes == null || bytes.size < 0x150) {
+                    refused++
+                    continue
+                }
+                val safeName = name.replace(Regex("[^A-Za-z0-9._()\\- ]"), "_")
+                runCatching { File(gamesDir(), safeName).writeBytes(bytes) }
+                    .onSuccess { added++ }
+                    .onFailure { refused++ }
+            }
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    when {
+                        added > 0 && refused == 0 -> "$added jeu(x) ajouté(s)"
+                        added > 0 -> "$added jeu(x) ajouté(s), $refused refusé(s) (seuls .gb et .gbc)"
+                        else -> "Aucun jeu ajouté : seuls les fichiers .gb et .gbc sont acceptés"
+                    },
+                    Toast.LENGTH_LONG
+                ).show()
+                showLibrary()
+            }
+        }.start()
+    }
+
+    private fun displayName(uri: Uri): String {
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "jeu.gb"
+        runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx)?.let { name = it }
+                }
+            }
+        }
+        return name
+    }
+
+    // ---------- console, noir OLED, boutons comme l'originale ----------
+
+    private fun play(rom: Rom) {
+        stopCore()
+        currentRom = rom
+        prefs.edit().putString("last_rom", rom.file.name).apply()
+        val bytes = runCatching { rom.file.readBytes() }.getOrNull()
+        if (bytes == null || bytes.size < 0x150) {
+            Toast.makeText(this, "ROM illisible", Toast.LENGTH_LONG).show()
+            showLibrary()
+            return
+        }
+        val emulator = GameBoyCore(bytes)
+        core = emulator
+        emulator.setPaletteMode(palette, Color.BLACK, Color.parseColor("#9A9A9A"),
+            Color.parseColor("#555555"), Color.BLACK)
+        emulator.setMuted(muted)
+        val sav = File(gamesDir(), rom.file.name + ".sav")
+        if (sav.isFile) runCatching { emulator.importSaveRam(sav.readBytes()) }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK) // noir OLED
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+        }
+        // Barre d'outils discrète.
+        val tools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun tool(label: String, action: () -> Unit): Button = Button(this).apply {
+            text = label
+            textSize = 14f
+            isAllCaps = false
+            setTextColor(Color.parseColor("#CCCCCC"))
+            setBackgroundColor(Color.TRANSPARENT)
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            setOnClickListener { action() }
+        }
+        tools.addView(tool("☰ Jeux") { persistSram(); showLibrary() })
+        tools.addView(TextView(this).apply {
+            text = rom.title
+            textSize = 14f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(Color.parseColor("#8A8A8A"))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        tools.addView(tool("Palette") {
+            palette = (palette + 1) % GameBoyCore.PAL_LABELS.size
+            emulator.setPaletteMode(palette, Color.BLACK, Color.parseColor("#9A9A9A"),
+                Color.parseColor("#555555"), Color.BLACK)
+            Toast.makeText(this, GameBoyCore.PAL_LABELS[palette], Toast.LENGTH_SHORT).show()
+        })
+        lateinit var soundButton: Button
+        soundButton = tool(if (muted) "Son ✕" else "Son ♪") {
+            muted = !muted
+            emulator.setMuted(muted)
+            soundButton.text = if (muted) "Son ✕" else "Son ♪"
+        }
+        tools.addView(soundButton)
+        tools.addView(tool("💾") {
+            runCatching {
+                File(gamesDir(), rom.file.name + ".state").writeBytes(emulator.saveState())
+                Toast.makeText(this, "État sauvegardé", Toast.LENGTH_SHORT).show()
+            }
+        })
+        tools.addView(tool("↩") {
+            val state = File(gamesDir(), rom.file.name + ".state")
+            val ok = state.isFile && runCatching { emulator.loadState(state.readBytes()) }.getOrDefault(false)
+            Toast.makeText(this, if (ok) "État restauré" else "Aucun état sauvegardé", Toast.LENGTH_SHORT).show()
+        })
+        tools.addView(tool("Reset") { emulator.reset() })
+        root.addView(tools)
+
+        // Écran dans son cadre, LED et nom de la console comme l'originale.
+        val screenFrame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.parseColor("#101010"))
+                setStroke(dp(1), Color.parseColor("#2A2A2A"))
+            }
+        }
+        val screen = GameBoyScreenView(this)
+        screenView = screen
+        screenFrame.addView(screen, LinearLayout.LayoutParams(-1, 0, 1f))
+        screenFrame.addView(TextView(this).apply {
+            text = "●  GAME BOY" + if (rom.isCgb) " COLOR" else ""
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.18f
+            setTextColor(Color.parseColor("#7A7A7A"))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        })
+        root.addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1.15f))
+
+        // Croix à gauche, B et A en diagonale rapprochés à droite.
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(14), dp(6), 0)
+        }
+        val dpad = GameBoyDpadView(this).apply {
+            applyStyle(Color.parseColor("#1C1C1C"), Color.parseColor("#3A3A3A"), Color.parseColor("#8E1F4F"))
+            onDirectionChanged = { up, down, left, right ->
+                emulator.setDpadState(up, down, left, right)
+            }
+            layoutParams = LinearLayout.LayoutParams(0, dp(168), 1f)
+        }
+        controls.addView(dpad)
+        val abBox = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(168), 1f)
+        }
+        val buttonB = roundButton("B", GameBoyCore.BTN_B, emulator)
+        val buttonA = roundButton("A", GameBoyCore.BTN_A, emulator)
+        abBox.addView(buttonB, FrameLayout.LayoutParams(dp(76), dp(76)).apply {
+            gravity = Gravity.BOTTOM or Gravity.START
+            leftMargin = dp(18)
+            bottomMargin = dp(18)
+        })
+        abBox.addView(buttonA, FrameLayout.LayoutParams(dp(76), dp(76)).apply {
+            gravity = Gravity.TOP or Gravity.END
+            rightMargin = dp(10)
+            topMargin = dp(18)
+        })
+        controls.addView(abBox)
+        root.addView(controls, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // Select et Start : petites pastilles inclinées, centrées, comme l'originale.
+        val pills = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        pills.addView(pillButton("SELECT", GameBoyCore.BTN_SELECT, emulator))
+        pills.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(42), 1) })
+        pills.addView(pillButton("START", GameBoyCore.BTN_START, emulator))
+        root.addView(pills)
+        root.addView(TextView(this).apply {
+            text = "╱╱╱╱╱╱"
+            textSize = 16f
+            setTextColor(Color.parseColor("#333333"))
+            gravity = Gravity.END
+            setPadding(0, 0, dp(18), 0)
+        })
+
+        setContentView(root)
+        hideSystemBars()
+        startLoop(emulator, screen)
+    }
+
+    private fun roundButton(label: String, mask: Int, emulator: GameBoyCore): Button =
+        Button(this).apply {
+            text = label
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#8E1F4F"))
+                setStroke(dp(2), Color.parseColor("#5E1233"))
+            }
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        emulator.setButton(mask, true)
+                        v.alpha = 0.65f
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        emulator.setButton(mask, false)
+                        v.alpha = 1f
+                    }
+                }
+                true
+            }
+        }
+
+    private fun pillButton(label: String, mask: Int, emulator: GameBoyCore): Button =
+        Button(this).apply {
+            text = label
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.12f
+            isAllCaps = false
+            setTextColor(Color.parseColor("#AAAAAA"))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#222222"))
+                setStroke(dp(1), Color.parseColor("#3A3A3A"))
+            }
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(18), dp(2), dp(18), dp(2))
+            rotation = -18f
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(30))
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        emulator.setButton(mask, true)
+                        v.alpha = 0.6f
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        emulator.setButton(mask, false)
+                        v.alpha = 1f
+                    }
+                }
+                true
+            }
+        }
+
+    private fun startLoop(emulator: GameBoyCore, screen: GameBoyScreenView) {
+        running = true
+        thread = Thread {
+            var nextFrame = System.nanoTime()
+            val frameNs = 1_000_000_000L / 60
+            var frames = 0
+            while (running && core === emulator) {
+                emulator.runFrame()
+                screen.postFrame(emulator.framebuffer.copyOf())
+                frames++
+                if (frames % 300 == 0) persistSram()
+                nextFrame += frameNs
+                val sleepNs = nextFrame - System.nanoTime()
+                if (sleepNs > 0) {
+                    runCatching { Thread.sleep(sleepNs / 1_000_000, (sleepNs % 1_000_000).toInt()) }
+                } else {
+                    nextFrame = System.nanoTime()
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun persistSram() {
+        val emulator = core ?: return
+        val rom = currentRom ?: return
+        if (!emulator.sramDirty) return
+        val data = emulator.exportSaveRam() ?: return
+        runCatching { File(gamesDir(), rom.file.name + ".sav").writeBytes(data) }
+        emulator.sramDirty = false
+    }
+
+    private fun stopCore() {
+        persistSram()
+        running = false
+        thread = null
+        runCatching { core?.releaseAudio() }
+        core = null
+        screenView = null
+    }
+
+    private fun hideSystemBars() {
+        runCatching {
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.systemBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
+    }
+
+    companion object {
+        private const val REQ_ROM = 0x91
+    }
+}
