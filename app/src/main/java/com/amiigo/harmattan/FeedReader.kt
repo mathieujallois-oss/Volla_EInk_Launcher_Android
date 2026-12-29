@@ -187,7 +187,6 @@ object FeedReader {
         }
         buttons.addView(actionButton("Supprimer", false, delete = true) {
             EventStore.markFeedItemRead(item)
-            TodayExtras.removeFeedItem(item)
             dialog.dismiss()
         }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(8) })
         audioUrl(item)?.let { audio ->
@@ -238,7 +237,6 @@ object FeedReader {
         // Lu dès l'ouverture : il ne doit pas réapparaître dans le feed,
         // que l'on ferme par la croix, Supprimer, Écouter ou Original.
         EventStore.markFeedItemRead(item)
-        TodayExtras.removeFeedItem(item)
 
         val article = articleUrl(item)
         val full = item.fullBody?.trim().orEmpty()

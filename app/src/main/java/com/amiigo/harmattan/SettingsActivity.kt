@@ -108,11 +108,10 @@ class SettingsActivity : Activity() {
     }
 
     /** Flux que le menu doit montrer après un ajout depuis la recherche. */
-    private var highlightedFeedKind: String? = null
     private var highlightedFeedUrl: String? = null
 
-    private fun feedRowBackground(kind: String?, url: String): android.graphics.drawable.Drawable =
-        if (kind == highlightedFeedKind && url == highlightedFeedUrl)
+    private fun feedRowBackground(url: String): android.graphics.drawable.Drawable =
+        if (url == highlightedFeedUrl)
             android.graphics.drawable.StateListDrawable().apply {
                 addState(intArrayOf(android.R.attr.state_pressed),
                     android.graphics.drawable.ColorDrawable(0x552E7D32))
@@ -121,26 +120,20 @@ class SettingsActivity : Activity() {
         else pressedBg()
 
     /** Fait défiler le menu jusqu'au flux ajouté, une fois la liste reconstruite. */
-    private fun revealHighlightedFeedRow(kind: String?, url: String, row: View) {
-        if (kind != highlightedFeedKind || url != highlightedFeedUrl) return
+    private fun revealHighlightedFeedRow(url: String, row: View) {
+        if (url != highlightedFeedUrl) return
         row.postDelayed({
-            if (kind != highlightedFeedKind || url != highlightedFeedUrl) return@postDelayed
+            if (url != highlightedFeedUrl) return@postDelayed
             scroll.smoothScrollTo(0, maxOf(0, row.top - N9.ipx(90)))
-            highlightedFeedKind = null
             highlightedFeedUrl = null
         }, 120)
     }
 
-    /** Reconstruit le bon menu et y montre le flux ajouté ou déjà présent. */
-    private fun showFeedInMenu(kind: String?, url: String) {
-        highlightedFeedKind = kind
+    /** Ouvre le menu Feed et y montre le flux ajouté ou déjà présent. */
+    private fun showFeedInMenu(url: String) {
         highlightedFeedUrl = url
-        // Les sources générales ne sont listées que dans le menu Feed :
-        // si le flux y est déjà, on ouvre ce menu au lieu de le laisser invisible.
-        if (kind == null) {
-            if (panel != null) intent?.putExtra(EXTRA_PANEL, "feed")
-            else page = "Feed"
-        }
+        if (panel != null) intent?.putExtra(EXTRA_PANEL, "feed")
+        else page = "Feed"
         build()
     }
 
@@ -797,10 +790,6 @@ class SettingsActivity : Activity() {
             dialog().setTitle("Signe").setItems(TodayExtras.SIGNS) { _, i -> TodayExtras.sign = i; build() }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
-        switchItem("Actualité", "Les titres des adresses ci-dessous dans le feed, ouverts au toucher", TodayExtras.showNews) { TodayExtras.showNews = it }
-        feedUrlsOptions("news", "Adresses Actualité")
-        switchItem("Info sport (RSS)", "Les titres des flux d'info sport ci-dessous dans le feed, ouverts en mode lecture au toucher", TodayExtras.showSport) { TodayExtras.showSport = it }
-        feedUrlsOptions("sport", "Adresses info sport")
         switchItem("Sport en direct (ESPN)", "Scores ESPN en direct dans le feed, pour les seules compétitions cochées ci-dessous", TodayExtras.showEspnLive) { TodayExtras.showEspnLive = it }
         espnFollowOptions()
         switchItem("Jeux", "Bibliothèque Game Boy et Game Boy Color dans le feed, image du jeu en cours, console noir OLED", TodayExtras.showGames) { TodayExtras.showGames = it }
@@ -819,119 +808,11 @@ class SettingsActivity : Activity() {
         val follows = TodayExtras.espnFollows()
         note("Coche les compétitions dont tu veux les scores ESPN en direct dans le feed " +
             "(${follows.size} suivie(s) sur ${TodayExtras.espnOptions.size}). " +
-            "Décochée, une compétition disparaît du feed aussitôt, sans toucher aux flux RSS d'info sport.")
+            "Décochée, une compétition disparaît du feed aussitôt, sans toucher aux flux RSS.")
         for ((cat, league) in TodayExtras.espnOptions) {
             switchItem(cat.glyph + " " + cat.label + " — " + league.label, null,
                 TodayExtras.isEspnFollowed(cat, league)) { TodayExtras.setEspnFollowed(cat, league, it) }
         }
-    }
-
-    /**
-     * Les adresses RSS/podcast d'un bloc du feed (Actualité ou Sport), toutes listées :
-     * toucher une adresse pour la modifier ou la supprimer, bouton pour en ajouter une.
-     */
-    private fun feedUrlsOptions(kind: String, title: String) {
-        group(title, labelled = true)
-        val urls = TodayExtras.urlsFor(kind)
-        if (urls.isEmpty()) note("Aucune adresse : ce bloc ne montrera aucun titre.")
-        else note("Interrupteur : flux visible ou masqué dans le feed, sans le supprimer " +
-            "(${TodayExtras.enabledUrlsFor(kind).size} activé(s) sur ${urls.size}). " +
-            "Toucher le nom pour modifier ou supprimer l'adresse.")
-        for (url in urls) feedUrlRow(kind, url)
-        item("Rechercher un podcast ou un flux RSS", "Par nom, sans adresse à connaître") { searchFeed(kind) }
-        item("Ajouter une adresse RSS ou podcast", null) { editFeedUrl(kind, null) }
-        val defaults = if (kind == "sport") TodayExtras.DEFAULT_SPORT_URLS else TodayExtras.DEFAULT_NEWS_URLS
-        if (urls != defaults) item("Rétablir les adresses d'origine", defaults.joinToString("\n")) {
-            TodayExtras.resetUrls(kind); build()
-        }
-    }
-
-    /**
-     * Une adresse du feed : nom lisible et adresse entière, interrupteur pour
-     * l'activer ou la masquer sans la supprimer ; toucher le nom pour la
-     * modifier ou la supprimer. Masquée, la ligne est estompée.
-     */
-    private fun feedUrlRow(kind: String, url: String) {
-        val name = TodayExtras.urlName(url)
-            ?: runCatching { java.net.URL(url).host.removePrefix("www.") }.getOrDefault(url)
-        val on = TodayExtras.isUrlEnabled(kind, url)
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = N9.ipx(72)
-            setPadding(indent, N9.ipx(6), indent, N9.ipx(6))
-            background = feedRowBackground(kind, url)
-            setOnClickListener { editFeedUrl(kind, url) }
-        }
-        row.addView(android.widget.ImageView(this).apply {
-            setImageBitmap(EventStore.masked(N9.bitmap(this@SettingsActivity, R.drawable.n9_app_rss)))
-            alpha = if (on) 1f else 0.4f
-        }, LinearLayout.LayoutParams(N9.ipx(48), N9.ipx(48)).apply { marginEnd = N9.ipx(16) })
-        val texts = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            alpha = if (on) 1f else 0.45f
-        }
-        texts.addView(text(name, N9.FONT_DEFAULT, Color.WHITE).apply {
-            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-        })
-        texts.addView(text(url, N9.FONT_XSMALL, N9.COLOR_INVERTED_SECONDARY_FOREGROUND).apply {
-            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-        })
-        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(N9Switch(this, on) { v -> TodayExtras.setUrlEnabled(kind, url, v); build() },
-            LinearLayout.LayoutParams(N9.ipx(66), N9.ipx(42)).apply { marginStart = N9.ipx(12) })
-        list.addView(row, fullWidth())
-        revealHighlightedFeedRow(kind, url, row)
-        lastRow = null
-    }
-
-    /** Ajoute ([old] nul) ou modifie une adresse RSS/podcast, vérifiée avant d'être gardée. */
-    private fun editFeedUrl(kind: String, old: String?) {
-        val bloc = if (kind == "sport") "info sport" else "Actualité"
-        val input = EditText(this).apply {
-            hint = "Adresse du flux RSS ou podcast"
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setText(old.orEmpty())
-            setSelection(text.length)
-        }
-        val box = LinearLayout(this).apply { setPadding(N9.ipx(24), N9.ipx(8), N9.ipx(24), 0); addView(input) }
-        val builder = dialog()
-            .setTitle(if (old == null) "Ajouter une adresse $bloc" else "Modifier l'adresse $bloc")
-            .setView(box)
-            .setPositiveButton(if (old == null) "Ajouter" else "Enregistrer") { _, _ ->
-                val v = input.text.toString().trim()
-                if (v.isEmpty() || v == old) return@setPositiveButton
-                Toast.makeText(this, "Vérification de l'adresse…", Toast.LENGTH_SHORT).show()
-                Rss.resolve(this, Rss.Kind.WEBSITE, v) { found ->
-                    runOnUiThread {
-                        val url = found.url
-                        when {
-                            url == null -> Toast.makeText(this, found.error, Toast.LENGTH_LONG).show()
-                            url != old && url in TodayExtras.urlsFor(kind) ->
-                                Toast.makeText(this, "Cette adresse est déjà dans $bloc", Toast.LENGTH_LONG).show()
-                            old == null -> {
-                                TodayExtras.setUrlName(url, found.title)
-                                TodayExtras.addUrl(kind, url)
-                                Toast.makeText(this, "Adresse ajoutée à $bloc", Toast.LENGTH_SHORT).show(); build()
-                            }
-                            else -> {
-                                TodayExtras.setUrlName(url, found.title)
-                                TodayExtras.replaceUrl(kind, old, url)
-                                Toast.makeText(this, "Adresse $bloc modifiée", Toast.LENGTH_SHORT).show(); build()
-                            }
-                        }
-                    }
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-        if (old != null) builder.setNeutralButton("Supprimer") { _, _ ->
-            dialog().setTitle("Supprimer cette adresse $bloc ?")
-                .setMessage(old)
-                .setPositiveButton("Supprimer") { _, _ -> TodayExtras.removeUrl(kind, old); build() }
-                .setNegativeButton(android.R.string.cancel, null).show()
-        }
-        builder.show()
     }
 
     /** Une ligne de l'ordre du feed : monter / descendre l'élément, effet immédiat. */
@@ -981,19 +862,21 @@ class SettingsActivity : Activity() {
         item("Apps in the feed", if (feedNames.isEmpty()) "None" else feedNames.joinToString(", ")) { pickFeedApps() }
         note("Their notifications (new posts, comments, mentions) are kept in the feed. Facebook, Instagram, X " +
             "and Threads don't publish public feeds, so this is how their updates reach it.")
+        // Une seule liste de flux RSS (actualité, info sport, podcasts…) et
+        // un seul endroit pour en ajouter : recherche par nom, adresse, OPML.
         val sources = EventStore.rssSources
-        if (sources.isNotEmpty()) group("Sources")
-        if (sources.isNotEmpty()) note("Interrupteur : source visible ou masquée dans le feed, sans la supprimer " +
-            "(${EventStore.enabledRssSources.size} activée(s) sur ${sources.size}). " +
+        group("Flux RSS", labelled = true)
+        note("Interrupteur : flux visible ou masqué dans le feed, sans le supprimer " +
+            "(${EventStore.enabledRssSources.size} activé(s) sur ${sources.size}). " +
             "Toucher le nom pour modifier ou supprimer l'adresse.")
         for (url in sources) sourceRow(url)
         if (EventStore.rssSources.any { it.contains("reddit.com") }) {
             item("Reddit icons", if (EventStore.redditClientId != null) "On — subreddit and user icons come from Reddit"
                 else "Letters for now — tap to add a Reddit app ID for the real icons") { redditIcons() }
         }
-        item("Rechercher un podcast ou un flux RSS", "Par nom, sans adresse à connaître") { searchFeed(null) }
-        item("Add a source", "Flux RSS, podcast ou compte") { addAccount() }
-        item("Importer un fichier OPML", "Ajoute tous les flux du fichier aux sources, activables un par un") { pickOpml() }
+        item("Rechercher un podcast ou un flux RSS", "Par nom, sans adresse à connaître") { searchFeed() }
+        item("Ajouter un flux RSS ou podcast", "Par adresse, ou compte (Reddit, YouTube…)") { addAccount() }
+        item("Importer un fichier OPML", "Ajoute tous les flux du fichier, activables un par un") { pickOpml() }
     }
 
     // ---- dialogs ----
@@ -1020,7 +903,7 @@ class SettingsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = N9.ipx(72)
             setPadding(indent, N9.ipx(6), indent, N9.ipx(6))
-            background = feedRowBackground(null, url)
+            background = feedRowBackground(url)
             setOnClickListener {
                 dialog().setTitle(name)
                     .setItems(arrayOf(
@@ -1055,7 +938,7 @@ class SettingsActivity : Activity() {
         row.addView(N9Switch(this, on) { v -> EventStore.setSourceEnabled(url, v); build() },
             LinearLayout.LayoutParams(N9.ipx(66), N9.ipx(42)).apply { marginStart = N9.ipx(12) })
         list.addView(row, fullWidth())
-        revealHighlightedFeedRow(null, url, row)
+        revealHighlightedFeedRow(url, row)
         lastRow = null
     }
 
@@ -1068,9 +951,8 @@ class SettingsActivity : Activity() {
     }
 
     /**
-     * Importe les flux d'un fichier OPML dans les sources générales, activés et
-     * activables un par un ensuite. Les flux déjà présents — y compris dans
-     * Actualité et Sport — ne sont pas ajoutés en double.
+     * Importe les flux d'un fichier OPML dans la liste unique des flux RSS,
+     * activés et activables un par un ensuite, sans doublon.
      */
     private fun importOpml(uri: Uri) {
         Thread {
@@ -1082,7 +964,7 @@ class SettingsActivity : Activity() {
                     .find(tag)?.groupValues?.get(1)
                     ?.let { android.text.Html.fromHtml(it, android.text.Html.FROM_HTML_MODE_COMPACT).toString() }
                     .orEmpty()
-            val known = (EventStore.rssSources + TodayExtras.urlsFor("news") + TodayExtras.urlsFor("sport")).toSet()
+            val known = EventStore.rssSources.toSet()
             val feeds = Regex("<outline\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(text)
                 .map { m -> attr(m.value, "xmlUrl") to attr(m.value, "text").ifEmpty { attr(m.value, "title") } }
                 .filter { it.first.startsWith("http") && it.first !in known }
@@ -1092,7 +974,7 @@ class SettingsActivity : Activity() {
                 Toast.makeText(this, when {
                     feeds.isEmpty() && text.isEmpty() -> "Fichier OPML illisible"
                     added == 0 -> "Aucun nouveau flux : ils sont déjà dans le feed"
-                    else -> "$added flux OPML ajouté(s) aux sources"
+                    else -> "$added flux OPML ajouté(s) aux flux RSS"
                 }, Toast.LENGTH_LONG).show()
                 build()
             }
@@ -1279,12 +1161,8 @@ class SettingsActivity : Activity() {
      * Feedly celle des flux ; aucun compte ni clé. L'After Foot est proposé
      * directement, sans recherche.
      */
-    private fun searchFeed(kind: String?) {
-        val destination = when (kind) {
-            "sport" -> "Info sport"
-            "news" -> "Actualité"
-            else -> "Sources du feed"
-        }
+    private fun searchFeed() {
+        val destination = "Flux RSS"
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
@@ -1359,16 +1237,10 @@ class SettingsActivity : Activity() {
         fun normalizedFeedUrl(url: String): String = url.trim().lowercase()
             .removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
 
-        /** Où ce flux est déjà rangé, même si l'annuaire donne une variante de l'adresse. */
-        fun existingFeed(url: String): Triple<String?, String, String>? {
+        /** Ce flux est-il déjà dans la liste, même sous une variante de l'adresse ? */
+        fun existingFeed(url: String): String? {
             val wanted = normalizedFeedUrl(url)
-            TodayExtras.urlsFor("sport").firstOrNull { normalizedFeedUrl(it) == wanted }
-                ?.let { return Triple("sport", it, "Info sport") }
-            TodayExtras.urlsFor("news").firstOrNull { normalizedFeedUrl(it) == wanted }
-                ?.let { return Triple("news", it, "Actualité") }
-            EventStore.rssSources.firstOrNull { normalizedFeedUrl(it) == wanted }
-                ?.let { return Triple(null, it, "Sources du feed") }
-            return null
+            return EventStore.rssSources.firstOrNull { normalizedFeedUrl(it) == wanted }
         }
 
         fun loadArtwork(image: android.widget.ImageView, result: Rss.SearchResult) {
@@ -1439,7 +1311,7 @@ class SettingsActivity : Activity() {
                     gravity = Gravity.CENTER
                     contentDescription = when {
                         busy -> "Ajout en cours"
-                        already != null -> "Déjà ajouté dans ${already.third} — toucher pour le voir dans le menu"
+                        already != null -> "Déjà ajouté aux flux RSS — toucher pour le voir dans le menu"
                         else -> "Ajouter ${result.title}"
                     }
                 }, LinearLayout.LayoutParams(N9.ipx(56), N9.ipx(64)))
@@ -1449,10 +1321,10 @@ class SettingsActivity : Activity() {
                         busy -> Unit
                         already != null -> {
                             Toast.makeText(this,
-                                "${result.title} est déjà dans ${already.third} : le voici dans le menu",
+                                "${result.title} est déjà dans les flux RSS : le voici dans le menu",
                                 Toast.LENGTH_LONG).show()
                             searchAlert?.dismiss()
-                            showFeedInMenu(already.first, already.second)
+                            showFeedInMenu(already)
                         }
                         else -> {
                             adding += result.url
@@ -1469,29 +1341,19 @@ class SettingsActivity : Activity() {
                                             render(lastResults)
                                         }
                                         existingFeed(url) != null -> {
-                                            val existing = existingFeed(url)!!
                                             Toast.makeText(this,
-                                                "${result.title} est déjà dans ${existing.third} : le voici dans le menu",
+                                                "${result.title} est déjà dans les flux RSS : le voici dans le menu",
                                                 Toast.LENGTH_LONG).show()
                                             searchAlert?.dismiss()
-                                            showFeedInMenu(existing.first, existing.second)
-                                        }
-                                        kind != null -> {
-                                            TodayExtras.setUrlName(url, result.title)
-                                            TodayExtras.addUrl(kind, url)
-                                            Toast.makeText(this,
-                                                "✓ ${result.title} ajouté à $destination : le voici dans le menu",
-                                                Toast.LENGTH_LONG).show()
-                                            searchAlert?.dismiss()
-                                            showFeedInMenu(kind, url)
+                                            showFeedInMenu(existingFeed(url)!!)
                                         }
                                         else -> {
                                             EventStore.addSource(url, result.title, found.feed?.items.orEmpty())
                                             Toast.makeText(this,
-                                                "✓ ${result.title} ajouté aux sources : le voici dans le menu",
+                                                "✓ ${result.title} ajouté aux flux RSS : le voici dans le menu",
                                                 Toast.LENGTH_LONG).show()
                                             searchAlert?.dismiss()
-                                            showFeedInMenu(null, url)
+                                            showFeedInMenu(url)
                                         }
                                     }
                                 }
@@ -1562,11 +1424,8 @@ class SettingsActivity : Activity() {
 
     private fun addAccount() {
         val kinds = Rss.Kind.values()
-        val labels = listOf("🔎 Rechercher un podcast ou un flux RSS") + kinds.map { it.label }
-        dialog().setTitle("Add posts from")
-            .setItems(labels.toTypedArray()) { _, i ->
-                if (i == 0) searchFeed(null) else askAccount(kinds[i - 1])
-            }
+        dialog().setTitle("Ajouter un flux RSS ou podcast")
+            .setItems(kinds.map { it.label }.toTypedArray()) { _, i -> askAccount(kinds[i]) }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 

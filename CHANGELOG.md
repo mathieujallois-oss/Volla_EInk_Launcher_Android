@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.17-beta — 29 December 2026
+
+- **The News and Sport info sections are removed** from the feed options: no more duplicate switches, address lists, or add/search entries shown twice.
+- **One single "Flux RSS" list** in the Feed menu holds every feed (news, sport info, podcasts including L'After Foot and the OPML feeds), migrated once with their names and on/off state; a feed deleted from this list does not come back.
+- **One single way to add a feed**: search by name, add by address/account, or OPML import — each appearing once, and the add dialog no longer offers search again.
+- Headlines land in the feed's "Flux RSS et applications" block (at most 5 unread items per feed), still opening in the full-screen reader. ESPN live sport and its followed competitions stay, as their own block in the feed order.
+
 ## 1.0.16-beta — 29 December 2026
 
 - **The feed reader is now full screen**: tapping a news, sport or RSS article (or a podcast episode) opens the reading popup over the whole display, with the ✕ close cross at the top right.

@@ -270,23 +270,12 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
                     (context as? HomeActivity)?.openFeedSheet()
                 }
             }
-            // Actualité : titres directement dans le feed, comme à l'origine.
-            "news" -> if (TodayExtras.showNews) for ((i, f) in TodayExtras.news.withIndex()) {
-                rows += ("x:news:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, "Actualit\u00E9 \u00B7 " + (f.source ?: ""), item = f) }
-                if (i == 0 && TodayExtras.news.size > 1) rows += "xs:news" to { SeparatorRow(context) }
-            }
-            // Plus de rubrique Sport à ouvrir : scores ESPN des compétitions
-            // suivies, puis titres RSS d'info sport, directement dans le feed.
-            "sport" -> if (TodayExtras.showSport || TodayExtras.showEspnLive) {
-                if (TodayExtras.showEspnLive) for ((i, f) in TodayExtras.espnLive.withIndex()) {
-                    rows += ("x:espn:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, f.source ?: "ESPN live", item = f) }
-                    if (i == 0 && (TodayExtras.espnLive.size > 1 || TodayExtras.sport.isNotEmpty()))
-                        rows += "xs:espn" to { SeparatorRow(context) }
-                }
-                if (TodayExtras.showSport) for ((i, f) in TodayExtras.sport.withIndex()) {
-                    rows += ("x:sport:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, "Info sport \u00B7 " + (f.source ?: ""), item = f) }
-                    if (i == 0 && TodayExtras.sport.size > 1) rows += "xs:sport" to { SeparatorRow(context) }
-                }
+            // Scores ESPN des compétitions suivies, directement dans le feed.
+            // Les titres RSS (actualité, info sport, podcasts…) sont dans le
+            // bloc "rss" ci-dessous : une seule liste de flux.
+            "espn" -> if (TodayExtras.showEspnLive) for ((i, f) in TodayExtras.espnLive.withIndex()) {
+                rows += ("x:espn:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, f.source ?: "ESPN live", item = f) }
+                if (i == 0 && TodayExtras.espnLive.size > 1) rows += "xs:espn" to { SeparatorRow(context) }
             }
             "games" -> if (TodayExtras.showGames) {
                 val lastGame = TodayExtras.lastGameTitle(context)

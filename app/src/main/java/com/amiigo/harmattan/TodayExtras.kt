@@ -22,11 +22,13 @@ import kotlin.math.abs
 
 /**
  * Les blocs personnels du feed de Today (repris des autres lanceurs de Mathieu) :
- * citation inspirante, livre EPUB en cours, horoscope, actualité, info sport
- * RSS, scores ESPN en direct et jeux. Chacun s'active ou se coupe dans les
- * options de cette vue (Customize Today et l'écran Feed), dans l'ordre choisi.
- * Il n'y a plus de rubrique Sport à ouvrir : les titres RSS d'info sport et
- * les scores ESPN des compétitions suivies arrivent directement dans le feed.
+ * citation inspirante, livre EPUB en cours, horoscope, scores ESPN en direct
+ * et jeux. Chacun s'active ou se coupe dans les options de cette vue
+ * (Customize Today et l'écran Feed), dans l'ordre choisi. Les flux RSS
+ * (actualité, info sport, podcasts…) vivent dans la liste unique des sources
+ * du feed (EventStore) : plus de sections Actualité / Info sport séparées,
+ * un seul endroit pour ajouter un flux. Les scores ESPN des compétitions
+ * suivies arrivent directement dans le feed.
  */
 object TodayExtras {
     private lateinit var app: Context
@@ -41,6 +43,7 @@ object TodayExtras {
         seedOpmlFeeds()
         seedAfterFoot()
         seedAfterFootV13()
+        migrateToUnifiedFeeds()
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
@@ -58,13 +61,6 @@ object TodayExtras {
     var showHoroscope: Boolean
         get() = prefs.getBoolean("horoscope", true)
         set(v) { prefs.edit().putBoolean("horoscope", v).apply(); changed() }
-    var showNews: Boolean
-        get() = prefs.getBoolean("news", true)
-        set(v) { prefs.edit().putBoolean("news", v).apply(); changed(); if (v) refresh() }
-    /** Les titres RSS d'info sport (franceinfo, L'Équipe, RMC Sport, podcasts…). */
-    var showSport: Boolean
-        get() = prefs.getBoolean("sport", true)
-        set(v) { prefs.edit().putBoolean("sport", v).apply(); changed(); if (v) refresh() }
     /** Les scores ESPN en direct des compétitions choisies dans le menu. */
     var showEspnLive: Boolean
         get() = prefs.getBoolean("espn_live", true)
@@ -77,23 +73,31 @@ object TodayExtras {
         get() = prefs.getBoolean("games", true)
         set(v) { prefs.edit().putBoolean("games", v).apply(); changed() }
 
-    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showNews || showSport || showEspnLive || showGames
+    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showEspnLive || showGames
 
     // ---- ordre des éléments du feed (modifiable dans les options de la vue) ----
 
-    val BLOCKS = listOf("quote", "epub", "horoscope", "news", "sport", "games", "rss")
+    val BLOCKS = listOf("quote", "epub", "horoscope", "espn", "games", "rss")
     val BLOCK_LABELS = mapOf(
         "quote" to "Citation", "epub" to "Livre EPUB", "horoscope" to "Horoscope",
-        "news" to "Actualité", "sport" to "Info sport RSS + live ESPN", "games" to "Jeux",
+        "espn" to "Sport en direct (ESPN)", "games" to "Jeux",
         "rss" to "Flux RSS et applications",
     )
 
     /** L'ordre choisi ; les blocs inconnus ou absents sont réconciliés sans perdre le choix. */
     val feedOrder: List<String>
         get() {
-            // Migration 1.0.7 : l'ancien bloc rubrique redevient Actualité puis Sport, à sa place.
+            // Migrations : rubrique (1.0.7) puis Actualité / Info sport (1.0.17)
+            // fusionnés — les flux RSS à la place d'Actualité, ESPN à celle du Sport.
             val saved = prefs.getString("feed_order", "").orEmpty().split(",").map { it.trim() }
-                .flatMap { if (it == "rubrique") listOf("news", "sport") else listOf(it) }
+                .flatMap {
+                    when (it) {
+                        "rubrique" -> listOf("rss", "espn")
+                        "news" -> listOf("rss")
+                        "sport" -> listOf("espn")
+                        else -> listOf(it)
+                    }
+                }
                 .filter { it in BLOCKS }.distinct()
             return saved + BLOCKS.filter { it !in saved }
         }
@@ -314,7 +318,9 @@ object TodayExtras {
             ADVICE[(seed / 7 + sign) % ADVICE.size]
     }
 
-    // ---- actualité et sport (flux RSS, comme le reste du feed) ----
+    // ---- anciennes adresses Actualité / Info sport : migration 1.0.17 ----
+    // Ces listes ne servent plus qu'à alimenter une fois la liste unique des
+    // flux RSS (EventStore) ; ensuite tout se gère là, en un seul endroit.
 
     /** Les adresses d'origine, proposées au premier lancement et restaurables. */
     val DEFAULT_NEWS_URLS = listOf(
@@ -426,19 +432,30 @@ object TodayExtras {
             .putBoolean("afterfoot_seeded_v13", true).apply()
     }
 
-    /** Nom lisible d'une adresse trouvée par la recherche, gardé avec les options. */
-    fun urlName(url: String): String? = URL_NAMES[url] ?: runCatching {
+    /**
+     * 1.0.17 : les sections Actualité et Info sport sont supprimées. Tous leurs
+     * flux rejoignent une fois la liste unique des flux RSS, avec leur nom et
+     * leur état activé/masqué (interrupteur général coupé = flux masqués).
+     * Ensuite, un flux supprimé de la liste unique ne revient pas.
+     */
+    private fun migrateToUnifiedFeeds() {
+        if (prefs.getBoolean("rss_unified_v17", false)) return
+        EventStore.init(app)
+        val feeds = listOf("news" to prefs.getBoolean("news", true),
+                "sport" to prefs.getBoolean("sport", true))
+            .flatMap { (kind, masterOn) ->
+                urlsFor(kind).map { url ->
+                    Triple(url, urlName(url), masterOn && isUrlEnabled(kind, url))
+                }
+            }
+        EventStore.mergeMigratedSources(feeds)
+        prefs.edit().putBoolean("rss_unified_v17", true).apply()
+    }
+
+    /** Nom lisible d'une ancienne adresse, pour la migration vers la liste unique. */
+    private fun urlName(url: String): String? = URL_NAMES[url] ?: runCatching {
         org.json.JSONObject(prefs.getString("url_names", "{}")!!).optString(url)
     }.getOrNull()?.takeIf { it.isNotEmpty() }
-
-    fun setUrlName(url: String, name: String?) {
-        if (name.isNullOrBlank()) return
-        val names = runCatching {
-            org.json.JSONObject(prefs.getString("url_names", "{}")!!)
-        }.getOrDefault(org.json.JSONObject())
-        names.put(url, name.trim())
-        prefs.edit().putString("url_names", names.toString()).apply()
-    }
 
     // ---- activer / désactiver un flux sans le supprimer ----
 
@@ -446,133 +463,42 @@ object TodayExtras {
         prefs.getString("disabled_urls", "").orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
     /** Ce flux est-il visible dans le feed ? Désactivé, il reste dans les options. */
-    fun isUrlEnabled(kind: String, url: String): Boolean = "$kind|$url" !in disabledKeys()
+    private fun isUrlEnabled(kind: String, url: String): Boolean = "$kind|$url" !in disabledKeys()
 
-    /** Les adresses activées d'un bloc : seules celles-ci sont lues et montrées. */
-    fun enabledUrlsFor(kind: String): List<String> = urlsFor(kind).filter { isUrlEnabled(kind, it) }
-
-    /**
-     * Active ou désactive un flux sans le supprimer. Désactivé : ses titres
-     * quittent le feed aussitôt et il n'est plus lu. Réactivé : relu tout de suite.
-     */
-    fun setUrlEnabled(kind: String, url: String, on: Boolean) {
-        val disabled = disabledKeys().toMutableSet()
-        if (on) disabled -= "$kind|$url" else disabled += "$kind|$url"
-        prefs.edit().putString("disabled_urls", disabled.joinToString("\n"))
-            .putLong("extras_update", 0L).apply()
-        urlsGeneration++
-        if (!on) {
-            if (kind == "sport") sport = sport.filter { it.origin != url }
-            else news = news.filter { it.origin != url }
-            changed()
-        } else refresh(force = true)
-    }
-
-    /**
-     * Les adresses RSS/podcast d'un bloc ("news" ou "sport"), modifiables dans les
-     * options du feed. Tant que rien n'a été touché, ce sont les adresses d'origine ;
-     * une liste vidée à la main reste vide (pas de retour forcé aux origines).
-     */
-    fun urlsFor(kind: String): List<String> {
+    /** Les anciennes adresses d'un bloc ("news" ou "sport"), pour la migration. */
+    private fun urlsFor(kind: String): List<String> {
         val key = if (kind == "sport") "sport_urls" else "news_urls"
         if (!prefs.contains(key)) return if (kind == "sport") DEFAULT_SPORT_URLS else DEFAULT_NEWS_URLS
         return prefs.getString(key, "").orEmpty().lines().map { it.trim() }
             .filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()
     }
 
-    val newsUrls: List<String> get() = urlsFor("news")
-    val sportUrls: List<String> get() = urlsFor("sport")
-
     private var urlsGeneration = 0
 
-    /** Remplace les adresses d'un bloc, oublie ses titres et relit aussitôt. */
-    fun setUrls(kind: String, urls: List<String>) {
-        val clean = urls.map { it.trim() }
-            .filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()
-        val key = if (kind == "sport") "sport_urls" else "news_urls"
-        // Les flux supprimés oublient aussi leur état activé/désactivé.
-        val disabled = disabledKeys().filter { !it.startsWith("$kind|") || it.substringAfter('|') in clean }
-        prefs.edit().putString(key, clean.joinToString("\n"))
-            .putString("disabled_urls", disabled.joinToString("\n"))
-            .putLong("extras_update", 0L).apply()
-        urlsGeneration++
-        if (kind == "sport") sport = emptyList() else news = emptyList()
-        changed()
-        refresh(force = true)
-    }
-
-    fun addUrl(kind: String, url: String) = setUrls(kind, listOf(url) + urlsFor(kind))
-
-    fun removeUrl(kind: String, url: String) = setUrls(kind, urlsFor(kind).filter { it != url })
-
-    fun replaceUrl(kind: String, old: String, new: String) {
-        val wasDisabled = !isUrlEnabled(kind, old)
-        setUrls(kind, urlsFor(kind).map { if (it == old) new else it })
-        if (wasDisabled) prefs.edit()
-            .putString("disabled_urls", (disabledKeys() + "$kind|$new").joinToString("\n")).apply()
-    }
-
-    fun resetUrls(kind: String) {
-        val defaults = if (kind == "sport") DEFAULT_SPORT_URLS else DEFAULT_NEWS_URLS
-        setUrls(kind, defaults)
-        // Les adresses d'origine reviennent activées.
-        prefs.edit().putString("disabled_urls",
-            disabledKeys().filter { it.substringAfter('|') !in defaults }.joinToString("\n")).apply()
-    }
-
-    var news: List<EventItem> = emptyList()
-        private set
-    var sport: List<EventItem> = emptyList()
-        private set
-    /** Scores ESPN des compétitions suivies, directement dans le feed. */
     var espnLive: List<EventItem> = emptyList()
         private set
     private var refreshing = false
-    private var extrasLoaded = false
     private var espnLoaded = false
 
-    /**
-     * Relit actualité et info sport RSS si périmés (1 h) et les scores ESPN
-     * en direct plus souvent (5 min), ou tout de suite si [force] (Refresh).
-     */
+    /** Relit les scores ESPN en direct si périmés (5 min), ou tout de suite si [force]. */
     fun refresh(force: Boolean = false) {
-        if (refreshing) return
+        if (refreshing || !showEspnLive) return
         val now = System.currentTimeMillis()
-        val extrasStale = now - prefs.getLong("extras_update", 0L) >= 60 * 60_000L
         val espnStale = now - prefs.getLong("espn_update", 0L) >= 5 * 60_000L
-        if (!force && !extrasStale && !espnStale &&
-            (news.isNotEmpty() || sport.isNotEmpty() || espnLive.isNotEmpty())) return
-        if (!showNews && !showSport && !showEspnLive) return
+        if (!force && !espnStale && (espnLive.isNotEmpty() || espnLoaded)) return
         refreshing = true
         val generation = urlsGeneration
-        val wantedNews = enabledUrlsFor("news")
-        val wantedSport = enabledUrlsFor("sport")
-        val wantedEspn = if (showEspnLive) espnFollows() else emptySet()
-        val fetchExtras = force || extrasStale || !extrasLoaded
-        val fetchEspn = showEspnLive && (force || espnStale || !espnLoaded)
+        val wantedEspn = espnFollows()
         io.execute {
-            val freshNews = if (fetchExtras && showNews) fetchAll(wantedNews) else news
-            val freshSport = if (fetchExtras && showSport) fetchAll(wantedSport) else sport
-            val freshEspn = if (fetchEspn) fetchEspnLive(wantedEspn) else espnLive
+            val freshEspn = fetchEspnLive(wantedEspn)
             main.post {
                 refreshing = false
-                // Les adresses ou les compétitions suivies ont changé pendant la
-                // lecture : on ne remet pas les anciens titres ni les anciens scores.
+                // Les compétitions suivies ont changé pendant la lecture :
+                // on ne remet pas les anciens scores.
                 if (generation != urlsGeneration) { refresh(force = true); return@post }
-                if (fetchExtras) {
-                    if (freshNews.isNotEmpty() || wantedNews.isEmpty() || !showNews) news = freshNews
-                    if (freshSport.isNotEmpty() || wantedSport.isEmpty() || !showSport) sport = freshSport
-                    // Un article lu pendant la lecture des flux ne revient pas.
-                    news = news.filter { !EventStore.isFeedItemRead(it) }
-                    sport = sport.filter { !EventStore.isFeedItemRead(it) }
-                    extrasLoaded = true
-                    prefs.edit().putLong("extras_update", System.currentTimeMillis()).apply()
-                }
-                if (fetchEspn) {
-                    espnLoaded = true
-                    if (showEspnLive) espnLive = freshEspn
-                    prefs.edit().putLong("espn_update", System.currentTimeMillis()).apply()
-                }
+                espnLoaded = true
+                if (showEspnLive) espnLive = freshEspn
+                prefs.edit().putLong("espn_update", System.currentTimeMillis()).apply()
                 changed()
             }
         }
@@ -613,29 +539,6 @@ object TodayExtras {
         val guaranteed = perFollow.map { it.first() }
         val rest = perFollow.flatten().filter { it !in guaranteed }
         return (guaranteed + rest).take(maxOf(12, guaranteed.size))
-    }
-
-    /** Retire aussitôt un article ou un épisode lu/supprimé des titres Actualité et Info sport. */
-    fun removeFeedItem(item: EventItem) {
-        val keptNews = news.filter { it.key != item.key }
-        val keptSport = sport.filter { it.key != item.key }
-        if (keptNews.size == news.size && keptSport.size == sport.size) return
-        news = keptNews
-        sport = keptSport
-        changed()
-    }
-
-    private fun fetchAll(urls: List<String>): List<EventItem> {
-        val perSource = urls.map { u ->
-            // Les déjà lus sont écartés avant la limite, pour laisser la place aux suivants.
-            runCatching { Rss.fetch(app, u).items.filter { !EventStore.isFeedItemRead(it) }.take(5) }
-                .getOrDefault(emptyList())
-        }.filter { it.isNotEmpty() }
-        // Le plus récent de chaque adresse reste visible : un podcast ajouté au Sport
-        // (L'After Foot…) n'est pas écrasé par les titres d'actualité plus fréquents.
-        val guaranteed = perSource.mapNotNull { items -> items.maxByOrNull { it.time } }
-        val rest = perSource.flatten().filter { it !in guaranteed }.sortedByDescending { it.time }
-        return (guaranteed + rest).sortedByDescending { it.time }.take(maxOf(5, guaranteed.size))
     }
 
     // ---- livre EPUB en cours ----

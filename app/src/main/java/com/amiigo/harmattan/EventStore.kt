@@ -722,6 +722,28 @@ object EventStore {
         return fresh.size
     }
 
+    /**
+     * 1.0.17 : fusion des anciennes sections Actualité et Info sport dans la
+     * liste unique des flux RSS. Les flux pas encore présents sont ajoutés à la
+     * suite, avec leur nom et leur état activé/masqué ; un flux déjà présent
+     * garde son état actuel. Rien n'est réajouté ensuite (drapeau côté appelant).
+     */
+    fun mergeMigratedSources(feeds: List<Triple<String, String?, Boolean>>) {
+        val current = rssSources
+        val fresh = feeds.filter { it.first.startsWith("http") && it.first !in current }
+            .distinctBy { it.first }
+        if (fresh.isEmpty()) return
+        val disabled = disabledSources.toMutableSet()
+        fresh.forEach { (url, name, enabled) ->
+            if (!name.isNullOrBlank()) setSourceName(url, name)
+            if (enabled) disabled -= url else disabled += url
+        }
+        prefs.edit().putString("rss", (current + fresh.map { it.first }).joinToString(NL))
+            .putString("rss_disabled", disabled.joinToString(NL))
+            .putLong("last_update", 0L).apply()
+        refresh(force = true)
+    }
+
     private var retryPosted = false
 
     fun removeSource(url: String) {
@@ -761,7 +783,8 @@ object EventStore {
             var failed = 0
             for (url in sources) runCatching {
                 val f = Rss.fetch(app, url)
-                fresh += f.items
+                // Au plus 5 titres non lus par flux : la liste unique ne noie pas Today.
+                fresh += f.items.filter { !isFeedItemRead(it) }.take(5)
                 setSourceName(url, f.title)
             }.onFailure { failed++ }
             prefs.edit().putLong("last_update", System.currentTimeMillis()).apply()

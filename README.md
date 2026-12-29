@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.16-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.17-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,13 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.17-beta — sections Actualité / Info sport supprimées, un seul ajout de flux RSS
+
+- **Les sections Actualité et Info sport sont supprimées** des options du feed : plus d'interrupteurs ni de listes d'adresses en double, et l'option d'ajout de flux n'apparaît plus qu'**une seule fois**.
+- **Une seule liste « Flux RSS »** dans le menu Feed : tous les flux (actualité, info sport, podcasts, dont L'After Foot et les flux OPML) y sont réunis avec leur nom et leur état activé/masqué, migrés automatiquement une fois. Un flux supprimé de cette liste ne revient pas.
+- **Un seul ajout** : « Rechercher un podcast ou un flux RSS » (par nom), « Ajouter un flux RSS ou podcast » (par adresse ou compte) et l'import OPML, chacun en un exemplaire. Le dialogue d'ajout ne repropose plus la recherche.
+- Les titres arrivent dans le bloc « Flux RSS et applications » du feed (au plus 5 titres non lus par flux), ouverts en mode lecture plein écran comme avant. Le sport en direct ESPN et ses compétitions à suivre restent, en bloc séparé dans l'ordre du feed.
 
 ## 1.0.16-beta — mode lecture plein écran, Supprimer, lus masqués
 
