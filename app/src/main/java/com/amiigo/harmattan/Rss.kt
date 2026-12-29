@@ -34,7 +34,7 @@ object Rss {
     private const val BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
     // Simplecast et les hébergeurs podcast servent le flux aux lecteurs RSS, pas toujours à un
     // faux navigateur de bureau : on s'annonce donc comme lecteur de flux pour les adresses directes.
-    private const val FEED_UA = "Meego Update/1.0.15 (Android; RSS podcast reader)"
+    private const val FEED_UA = "Meego Update/1.0.16 (Android; RSS podcast reader)"
 
     /** A feed as read: its own title, its home page, its picture, and the newest posts. */
     class Feed(val title: String, val items: List<EventItem>)

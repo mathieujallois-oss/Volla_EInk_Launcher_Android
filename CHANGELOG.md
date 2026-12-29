@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.16-beta — 29 December 2026
+
+- **The feed reader is now full screen**: tapping a news, sport or RSS article (or a podcast episode) opens the reading popup over the whole display, with the ✕ close cross at the top right.
+- **Delete at the bottom left**: the old Close button there is replaced by **Supprimer**; closing is done with the top cross.
+- **Already-read feed items are not shown again**: opening an article or episode in the reader (or deleting it) marks it as read for good — it leaves the feed at once and refreshes do not bring it back, in News, Sport info and general RSS/podcast sources alike. The last 1,000 read items are remembered.
+
 ## 1.0.15-beta — 29 December 2026
 
 - **A feed added from search now shows in the menu straight away**: the search window closes on success, the new feed goes to the top of its list (News, Sport info or general sources), the menu scrolls to it and its row is highlighted. Tapping a result already present (✓) also opens the right menu on that feed instead of only saying it exists, including when the directory returns a slightly different form of the same address.

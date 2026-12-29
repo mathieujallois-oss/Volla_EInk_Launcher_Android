@@ -122,7 +122,7 @@ object EventStore {
         val urls = enabledRssSources.toSet()
         val apps = feedApps
         val kept = realFeed.filter { i ->
-            if (i.key.startsWith("rss:")) i.origin != null && i.origin in urls
+            !isFeedItemRead(i) && if (i.key.startsWith("rss:")) i.origin != null && i.origin in urls
             else i.pkg.isEmpty() || i.pkg in apps || (!prefs.contains("feed_apps"))
         }
         if (kept.size != realFeed.size) {
@@ -539,14 +539,55 @@ object EventStore {
         )
     }
 
+    // ---- articles et épisodes déjà lus : jamais réaffichés ----
+
+    private var readKeysCache: LinkedHashSet<String>? = null
+
+    private fun readFeedKeys(): LinkedHashSet<String> {
+        readKeysCache?.let { return it }
+        val out = LinkedHashSet<String>()
+        if (::prefs.isInitialized) runCatching {
+            val arr = JSONArray(prefs.getString("feed_read_keys", "[]") ?: "[]")
+            for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let { out += it }
+        }
+        readKeysCache = out
+        return out
+    }
+
+    /** Cet article ou épisode du feed a-t-il déjà été ouvert en mode lecture ? */
+    fun isFeedItemRead(item: EventItem): Boolean =
+        item.origin != null && item.key in readFeedKeys()
+
+    /**
+     * Marque un article ou un épisode comme lu (ou supprimé depuis le mode
+     * lecture) : il quitte le feed aussitôt et les actualisations suivantes
+     * ne le remettent pas. Les 1 000 derniers lus sont mémorisés.
+     */
+    fun markFeedItemRead(item: EventItem) {
+        if (item.origin == null || !::prefs.isInitialized) return
+        val keys = readFeedKeys()
+        keys.remove(item.key)
+        keys += item.key
+        while (keys.size > 1000) keys.remove(keys.first())
+        readKeysCache = keys
+        prefs.edit().putString("feed_read_keys", JSONArray(keys.toList()).toString()).apply()
+        val kept = realFeed.filter { it.key != item.key }
+        if (kept.size != realFeed.size) {
+            realFeed = kept
+            io.execute { saveFeed(kept) }
+        }
+        changed()
+    }
+
     fun mergeFeed(items: List<EventItem>) {
+        val unread = items.filter { !isFeedItemRead(it) }
         val byKey = LinkedHashMap<String, EventItem>()
         // Older posts from the same source take its latest picture (a new icon, or the letter tile's new colour).
-        val fresh = items.filter { it.origin != null && it.icon != null }.associate { (it.origin + "|" + it.source) to it.icon }
-        for (i in realFeed) byKey[i.key] = fresh[i.origin + "|" + i.source]?.takeIf { i.origin != null && it !== i.icon }?.let { icon ->
+        val fresh = unread.filter { it.origin != null && it.icon != null }.associate { (it.origin + "|" + it.source) to it.icon }
+        for (i in realFeed.filter { !isFeedItemRead(it) }) byKey[i.key] = fresh[i.origin + "|" + i.source]?.takeIf { i.origin != null && it !== i.icon }?.let { icon ->
             EventItem(i.key, i.pkg, i.title, i.body, i.subtitle, i.time, icon, i.image, i.intent, i.link, i.source, i.clearable, i.origin, i.articleLink, i.audioLink, i.fullBody)
         } ?: i
-        for (i in items) byKey[i.key] = i
+        for (i in unread) byKey[i.key] = i
         realFeed = byKey.values.sortedByDescending { it.time }.take(MAX_FEED)
         changed()
         val snapshot = realFeed
@@ -605,7 +646,7 @@ object EventStore {
                 audioLink = o.optString("audioLink").takeIf { it.isNotEmpty() },
                 fullBody = o.optString("fullBody").takeIf { it.isNotEmpty() },
             )
-        }
+        }.filter { !isFeedItemRead(it) }
     }.getOrDefault(emptyList())
 
     // ---- refresh ----

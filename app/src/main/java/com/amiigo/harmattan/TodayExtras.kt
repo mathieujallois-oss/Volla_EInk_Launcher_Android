@@ -562,6 +562,9 @@ object TodayExtras {
                 if (fetchExtras) {
                     if (freshNews.isNotEmpty() || wantedNews.isEmpty() || !showNews) news = freshNews
                     if (freshSport.isNotEmpty() || wantedSport.isEmpty() || !showSport) sport = freshSport
+                    // Un article lu pendant la lecture des flux ne revient pas.
+                    news = news.filter { !EventStore.isFeedItemRead(it) }
+                    sport = sport.filter { !EventStore.isFeedItemRead(it) }
                     extrasLoaded = true
                     prefs.edit().putLong("extras_update", System.currentTimeMillis()).apply()
                 }
@@ -612,9 +615,21 @@ object TodayExtras {
         return (guaranteed + rest).take(maxOf(12, guaranteed.size))
     }
 
+    /** Retire aussitôt un article ou un épisode lu/supprimé des titres Actualité et Info sport. */
+    fun removeFeedItem(item: EventItem) {
+        val keptNews = news.filter { it.key != item.key }
+        val keptSport = sport.filter { it.key != item.key }
+        if (keptNews.size == news.size && keptSport.size == sport.size) return
+        news = keptNews
+        sport = keptSport
+        changed()
+    }
+
     private fun fetchAll(urls: List<String>): List<EventItem> {
         val perSource = urls.map { u ->
-            runCatching { Rss.fetch(app, u).items.take(5) }.getOrDefault(emptyList())
+            // Les déjà lus sont écartés avant la limite, pour laisser la place aux suivants.
+            runCatching { Rss.fetch(app, u).items.filter { !EventStore.isFeedItemRead(it) }.take(5) }
+                .getOrDefault(emptyList())
         }.filter { it.isNotEmpty() }
         // Le plus récent de chaque adresse reste visible : un podcast ajouté au Sport
         // (L'After Foot…) n'est pas écrasé par les titres d'actualité plus fréquents.

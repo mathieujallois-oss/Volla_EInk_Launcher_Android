@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.15-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.16-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,12 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.16-beta — mode lecture plein écran, Supprimer, lus masqués
+
+- **Popup du feed en plein écran** : toucher un article d'actualité, d'info sport ou un flux RSS (ou un épisode de podcast) ouvre le mode lecture sur tout l'écran, pour maximiser l'affichage, avec la **croix ✕ en haut à droite** pour fermer.
+- **Supprimer en bas à gauche** : l'ancien bouton Fermer du bas est remplacé par **Supprimer** ; la fermeture se fait par la croix du haut.
+- **Un flux déjà lu ne se réaffiche pas** : ouvrir un article ou un épisode dans le mode lecture (ou le supprimer) le marque comme lu définitivement — il quitte le feed aussitôt et les actualisations ne le remettent pas, dans Actualité, Info sport et les sources RSS/podcast générales. Les 1 000 derniers éléments lus sont mémorisés.
 
 ## 1.0.15-beta — flux cherché visible aussitôt dans le menu
 

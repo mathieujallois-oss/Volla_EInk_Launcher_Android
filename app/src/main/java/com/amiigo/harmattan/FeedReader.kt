@@ -9,12 +9,15 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.text.Html
 import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
@@ -31,10 +34,12 @@ import java.util.Date
 
 /**
  * Mode lecture du feed : toucher un article ou un épisode ouvre une fenêtre
- * avec le texte seul, sans charger la page du site. Aucun script n'est
- * exécuté, donc pas de publicité, pas de bandeau cookies et pas
- * d'avertissement par-dessus l'article. Le bouton « Original » reste là
- * pour ouvrir la page complète quand on le veut vraiment.
+ * plein écran avec le texte seul, sans charger la page du site. Aucun script
+ * n'est exécuté, donc pas de publicité, pas de bandeau cookies et pas
+ * d'avertissement par-dessus l'article. La croix en haut ferme ; le bouton
+ * « Supprimer » en bas à gauche retire l'élément. Dès l'ouverture, l'article
+ * ou l'épisode est marqué comme lu et ne réapparaît plus dans le feed.
+ * Le bouton « Original » reste là pour ouvrir la page complète.
  */
 object FeedReader {
     private class Article(val text: String, val imageUrl: String?, val note: String?)
@@ -73,12 +78,7 @@ object FeedReader {
         val dialog = Dialog(ctx, android.R.style.Theme_DeviceDefault_NoActionBar)
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(Color.BLACK)
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0xFF333333.toInt())
-            }
-            clipToOutline = true
+            setBackgroundColor(Color.BLACK)
         }
 
         fun label(text: String, sizeSp: Float, color: Int, bold: Boolean = false) = TextView(ctx).apply {
@@ -93,7 +93,7 @@ object FeedReader {
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(22), dp(16), dp(10), dp(8))
+            setPadding(dp(22), dp(18), dp(10), dp(10))
         }
         val source = item.source?.takeIf { it.isNotEmpty() } ?: "Feed"
         val date = DateFormat.getMediumDateFormat(ctx).format(Date(item.time)) + " · " +
@@ -105,11 +105,15 @@ object FeedReader {
             text = "✕"
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
             typeface = N9.regular
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF262626.toInt())
+            }
             contentDescription = "Fermer le mode lecture"
             setOnClickListener { dialog.dismiss() }
-        }, LinearLayout.LayoutParams(dp(52), dp(52)))
+        }, LinearLayout.LayoutParams(dp(56), dp(56)))
         card.addView(header)
         card.addView(View(ctx).apply { setBackgroundColor(0xFF262626.toInt()) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
@@ -124,7 +128,7 @@ object FeedReader {
             item.image?.let { setImageBitmap(it) }
             contentDescription = "Image de l'article"
         }
-        content.addView(image, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(210)).apply {
+        content.addView(image, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)).apply {
             bottomMargin = dp(18)
         })
         content.addView(label(item.title, 26f, Color.WHITE, bold = true).apply {
@@ -159,25 +163,33 @@ object FeedReader {
         }
         card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // Boutons du bas : fermer, écouter un podcast, ou ouvrir la page d'origine.
+        // Boutons du bas : supprimer à gauche, écouter un podcast, ou ouvrir la page d'origine.
+        // La fermeture se fait par la croix en haut à droite.
         val buttons = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(14), dp(10), dp(14), dp(14))
+            setPadding(dp(14), dp(10), dp(14), dp(22))
         }
-        fun actionButton(text: String, primary: Boolean, action: () -> Unit) = Button(ctx).apply {
+        fun actionButton(text: String, primary: Boolean, delete: Boolean = false, action: () -> Unit) = Button(ctx).apply {
             this.text = text
             isAllCaps = false
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = if (primary) N9.bold else N9.regular
             background = GradientDrawable().apply {
-                setColor(if (primary) 0xFF1565C0.toInt() else 0xFF262626.toInt())
+                setColor(when {
+                    delete -> 0xFF8E1F1F.toInt()
+                    primary -> 0xFF1565C0.toInt()
+                    else -> 0xFF262626.toInt()
+                })
                 cornerRadius = dp(16).toFloat()
             }
             setOnClickListener { action() }
         }
-        buttons.addView(actionButton("Fermer", false) { dialog.dismiss() },
-            LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(8) })
+        buttons.addView(actionButton("Supprimer", false, delete = true) {
+            EventStore.markFeedItemRead(item)
+            TodayExtras.removeFeedItem(item)
+            dialog.dismiss()
+        }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(8) })
         audioUrl(item)?.let { audio ->
             buttons.addView(actionButton("▶ Écouter", true) {
                 dialog.dismiss()
@@ -193,15 +205,40 @@ object FeedReader {
         card.addView(buttons)
 
         dialog.setContentView(card)
-        dialog.setCanceledOnTouchOutside(true)
+        dialog.setCanceledOnTouchOutside(false)
         dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setDimAmount(0.72f)
-            val metrics = ctx.resources.displayMetrics
-            setLayout((metrics.widthPixels * 0.94f).toInt(), (metrics.heightPixels * 0.90f).toInt())
+            setBackgroundDrawable(ColorDrawable(Color.BLACK))
+            setDimAmount(0f)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setGravity(Gravity.CENTER)
+            addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+            if (Build.VERSION.SDK_INT >= 28) {
+                attributes.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            if (Build.VERSION.SDK_INT >= 30) setDecorFitsSystemWindows(false)
         }
         dialog.show()
+        // Vrai plein écran : barres système masquées, retour par balayage.
+        dialog.window?.let { w ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                w.insetsController?.let {
+                    it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                    it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                w.decorView.systemUiVisibility =
+                    (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                        View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+            }
+        }
+        // Lu dès l'ouverture : il ne doit pas réapparaître dans le feed,
+        // que l'on ferme par la croix, Supprimer, Écouter ou Original.
+        EventStore.markFeedItemRead(item)
+        TodayExtras.removeFeedItem(item)
 
         val article = articleUrl(item)
         val full = item.fullBody?.trim().orEmpty()
