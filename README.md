@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.13-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.15-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,18 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.15-beta — flux cherché visible aussitôt dans le menu
+
+- **Un flux ajouté depuis le moteur de recherche s'affiche ensuite dans le menu** : la fenêtre de recherche se ferme dès l'ajout réussi, le nouveau flux arrive en tête de sa liste (Actualité, Info sport ou Sources générales), le menu défile jusqu'à sa ligne et celle-ci est surlignée.
+- Toucher un résultat déjà présent (✓) ouvre aussi le bon menu sur ce flux, au lieu d'un simple message ; les variantes d'une même adresse (http/https, www, slash final) sont reconnues comme le même flux.
+
+## 1.0.14-beta — plus de rubrique Sport, info sport RSS + live ESPN à suivre
+
+- **La rubrique Sport est retirée** : plus de ligne « Sport » à ouvrir dans le feed, plus d'écran Sport séparé.
+- **Les flux RSS d'info sport restent** dans le feed (franceinfo, L'Équipe, RMC Sport, L'After Foot…), activables un par un, ouverts en mode lecture, adresses modifiables et recherche podcast/RSS comme avant.
+- **ESPN pour le sport en direct, directement dans le feed** : scores en direct, à venir et terminés, rafraîchis toutes les 5 minutes et au bouton Refresh, toucher un match ouvre son détail ESPN.
+- **Paramétrable dans le menu** (options du feed) : interrupteur **Sport en direct (ESPN)**, puis **Compétitions ESPN à suivre**, un interrupteur par compétition (Ligue 1, Ligue des champions, Europa, Premier League, Liga, Serie A, Bundesliga, Ligue 2, rugby, F1, UFC, NBA, tennis ATP/WTA, NFL, NHL). Seules les compétitions cochées sont lues ; décocher retire aussitôt ses scores du feed. Au premier lancement, l'ancien choix de la rubrique Sport est repris si c'était une compétition ESPN, sinon Ligue 1 seule.
 
 ## 1.0.13-beta — mode lecture du feed et recherche podcast/RSS
 

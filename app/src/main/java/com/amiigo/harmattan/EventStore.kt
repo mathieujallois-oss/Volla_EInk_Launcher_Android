@@ -658,7 +658,7 @@ object EventStore {
 
     /** Add a source; [items] are its posts as already read when it was checked. */
     fun addSource(url: String, name: String?, items: List<EventItem>) {
-        if (url !in rssSources) prefs.edit().putString("rss", (rssSources + url).joinToString(NL)).apply()
+        if (url !in rssSources) prefs.edit().putString("rss", (listOf(url) + rssSources).joinToString(NL)).apply()
         // Une source (ré)ajoutée est activée.
         if (!isSourceEnabled(url)) prefs.edit()
             .putString("rss_disabled", disabledSources.filter { it != url }.joinToString(NL)).apply()

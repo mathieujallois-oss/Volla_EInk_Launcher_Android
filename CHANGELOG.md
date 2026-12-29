@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.15-beta — 29 December 2026
+
+- **A feed added from search now shows in the menu straight away**: the search window closes on success, the new feed goes to the top of its list (News, Sport info or general sources), the menu scrolls to it and its row is highlighted. Tapping a result already present (✓) also opens the right menu on that feed instead of only saying it exists, including when the directory returns a slightly different form of the same address.
+
+## 1.0.14-beta — 29 December 2026
+
+- **The Sport section is removed**: no more "Sport" row to open in the feed and no separate Sport screen.
+- **Sport news RSS feeds stay** in the feed (franceinfo, L'Équipe, RMC Sport, L'After Foot…), each switchable, opened in the reader, with editable addresses and podcast/RSS search as before.
+- **ESPN live sport, straight in the feed**: live, upcoming and finished scores, refreshed every 5 minutes and on Refresh; tapping a match opens its ESPN detail.
+- **Configurable in the menu** (feed options): a **Live sport (ESPN)** switch, then **ESPN competitions to follow**, one switch per competition (Ligue 1, Champions League, Europa, Premier League, Liga, Serie A, Bundesliga, Ligue 2, rugby, F1, UFC, NBA, ATP/WTA tennis, NFL, NHL). Only ticked competitions are fetched; unticking removes its scores from the feed at once. On first launch the old Sport section choice is kept if it was an ESPN competition, otherwise Ligue 1 only.
+
 ## 1.0.13-beta — 29 December 2026
 
 - **Feed reader popup**: tapping a news, sport or RSS article opens a reading window with the article text only, without loading the website page. No scripts run, so no ads, cookie banners or page warnings cover the text. Picture, source, date, scrolling selectable text, Close and Original buttons; when a site only provides a preview, the window says so and keeps Original available.

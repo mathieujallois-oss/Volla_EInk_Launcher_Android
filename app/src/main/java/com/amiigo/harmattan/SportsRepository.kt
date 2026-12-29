@@ -32,8 +32,7 @@ object SportsRepository {
         val id: String,
         val label: String,
         val glyph: String,
-        val leagues: List<LeagueOption>,
-        val rssUrls: List<String>
+        val leagues: List<LeagueOption>
     )
 
     val CATEGORIES = listOf(
@@ -43,19 +42,14 @@ object SportsRepository {
             glyph = "⚽",
             leagues = listOf(
                 LeagueOption("fra.1", "Ligue 1", "soccer/fra.1"),
-                LeagueOption("uefa.champions", "LdC", "soccer/uefa.champions"),
+                LeagueOption("uefa.champions", "Ligue des champions", "soccer/uefa.champions"),
                 LeagueOption("uefa.europa", "Europa", "soccer/uefa.europa"),
-                LeagueOption("eng.1", "Premier L.", "soccer/eng.1"),
+                LeagueOption("eng.1", "Premier League", "soccer/eng.1"),
                 LeagueOption("esp.1", "Liga", "soccer/esp.1"),
                 LeagueOption("ita.1", "Serie A", "soccer/ita.1"),
                 LeagueOption("ger.1", "Bundesliga", "soccer/ger.1"),
                 LeagueOption("fra.2", "Ligue 2", "soccer/fra.2"),
-                LeagueOption("all", "Tous", "soccer/all"),
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Football.xml",
-                "https://rmcsport.bfmtv.com/rss/football/"
+                LeagueOption("all", "Toutes les compétitions", "soccer/all"),
             )
         ),
         SportCategory(
@@ -64,11 +58,6 @@ object SportsRepository {
             glyph = "🏉",
             leagues = listOf(
                 LeagueOption("rugby.all", "Scores", "rugby/all"),
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Rugby.xml",
-                "https://www.rugbyrama.fr/rss.xml"
             )
         ),
         SportCategory(
@@ -77,23 +66,6 @@ object SportsRepository {
             glyph = "🏎",
             leagues = listOf(
                 LeagueOption("racing.f1", "Grand Prix", "racing/f1"),
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Formule-1.xml",
-                "https://fr.motorsport.com/rss/f1/news/"
-            )
-        ),
-        SportCategory(
-            id = "boxe",
-            label = "Boxe",
-            glyph = "🥊",
-            leagues = listOf(
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Boxe.xml",
-                "https://rmcsport.bfmtv.com/rss/boxe/"
             )
         ),
         SportCategory(
@@ -102,23 +74,6 @@ object SportsRepository {
             glyph = "🥋",
             leagues = listOf(
                 LeagueOption("mma.ufc", "UFC", "mma/ufc"),
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Mma.xml",
-                "https://rmcsport.bfmtv.com/rss/sports-de-combat/mma/"
-            )
-        ),
-        SportCategory(
-            id = "cyclisme",
-            label = "Cyclisme",
-            glyph = "🚴",
-            leagues = listOf(
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Cyclisme.xml",
-                "https://rmcsport.bfmtv.com/rss/cyclisme/"
             )
         ),
         SportCategory(
@@ -127,10 +82,6 @@ object SportsRepository {
             glyph = "🏀",
             leagues = listOf(
                 LeagueOption("basketball.nba", "NBA", "basketball/nba"),
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Basket.xml"
             )
         ),
         SportCategory(
@@ -140,34 +91,6 @@ object SportsRepository {
             leagues = listOf(
                 LeagueOption("tennis.atp", "ATP", "tennis/atp"),
                 LeagueOption("tennis.wta", "WTA", "tennis/wta"),
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Tennis.xml"
-            )
-        ),
-        SportCategory(
-            id = "motogp",
-            label = "MotoGP",
-            glyph = "🏍",
-            leagues = listOf(
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Moto.xml",
-                "https://fr.motorsport.com/rss/motogp/news/"
-            )
-        ),
-        SportCategory(
-            id = "handball",
-            label = "Handball",
-            glyph = "🤾",
-            leagues = listOf(
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Hand.xml",
-                "https://rmcsport.bfmtv.com/rss/handball/"
             )
         ),
         SportCategory(
@@ -176,10 +99,6 @@ object SportsRepository {
             glyph = "🏈",
             leagues = listOf(
                 LeagueOption("football.nfl", "NFL", "football/nfl"),
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Foot-us.xml"
             )
         ),
         SportCategory(
@@ -188,10 +107,6 @@ object SportsRepository {
             glyph = "🏒",
             leagues = listOf(
                 LeagueOption("hockey.nhl", "NHL", "hockey/nhl"),
-                LeagueOption("rss", "Actus", "")
-            ),
-            rssUrls = listOf(
-                "https://www.lequipe.fr/rss/actu_rss_Hockey.xml"
             )
         )
     )
@@ -204,69 +119,17 @@ object SportsRepository {
     fun defaultLeagueFor(categoryId: String): String =
         categoryOf(categoryId).leagues.first().code
 
-    fun fetchMatches(leagueCode: String): List<SportMatch> = fetchSport("foot", leagueCode)
-
-    fun fetchSport(categoryId: String, leagueCode: String): List<SportMatch> {
+    /**
+     * Scores ESPN d'une compétition suivie, sans repli RSS : l'info sport RSS
+     * vit dans les adresses du feed, ESPN ne sert qu'au direct et aux scores.
+     */
+    fun fetchEspnLive(categoryId: String, leagueCode: String): List<SportMatch> {
         val cat = categoryOf(categoryId)
-        val opt = cat.leagues.firstOrNull { it.code == leagueCode } ?: cat.leagues.first()
-        if (opt.code == "rss" || opt.espnPath.isBlank()) {
-            return fetchNewsFallback(cat)
-        }
+        val opt = cat.leagues.firstOrNull { it.code == leagueCode } ?: return emptyList()
+        if (opt.espnPath.isBlank()) return emptyList()
         val url = "https://site.api.espn.com/apis/site/v2/sports/${opt.espnPath}/scoreboard"
-        val body = httpGet(url)
-        val parsed = if (body != null) parseEspnScoreboard(body, cat.label) else emptyList()
-        return if (parsed.isNotEmpty()) parsed else fetchNewsFallback(cat)
-    }
-
-    private fun fetchNewsFallback(cat: SportCategory): List<SportMatch> {
-        if (cat.rssUrls.isEmpty()) return emptyList()
-        val out = mutableListOf<SportMatch>()
-        for (url in cat.rssUrls) {
-            val xml = httpGet(url) ?: continue
-            val itemRx = Regex("<(item|entry)(\\s[^>]*)?>(.*?)</\\1>",
-                RegexOption.DOT_MATCHES_ALL)
-            for (m in itemRx.findAll(xml)) {
-                if (out.size >= 12) break
-                val block = m.groupValues[3]
-                val title = Regex(
-                    "<title[^>]*>(?:<!\\[CDATA\\[)?(.*?)(?:\\]\\]>)?</title>",
-                    RegexOption.DOT_MATCHES_ALL).find(block)
-                    ?.groupValues?.get(1)
-                    ?.let { decodeXml(it.replace(Regex("<[^>]+>"), "")) }
-                    .orEmpty()
-                var link = Regex("<link[^>]*>(.*?)</link>",
-                    RegexOption.DOT_MATCHES_ALL).find(block)
-                    ?.groupValues?.get(1)?.let { decodeXml(it) }.orEmpty()
-                if (!link.startsWith("http")) {
-                    link = Regex("<link[^>]*href=\"([^\"]+)\"")
-                        .find(block)?.groupValues?.get(1)
-                        ?.let { decodeXml(it) }.orEmpty()
-                }
-                if (title.isNotBlank() && out.none { it.homeTeam == title }) {
-                    out.add(SportMatch(
-                        id = "news_${cat.id}_${out.size}",
-                        leagueName = cat.label, homeTeam = title,
-                        awayTeam = "", homeScore = "", awayScore = "",
-                        statusText = "ACTU", state = "news", link = link))
-                }
-            }
-            if (out.size >= 12) break
-        }
-        return out
-    }
-
-    private fun decodeXml(s: String): String {
-        var out = s
-        out = Regex("&#x([0-9A-Fa-f]+);").replace(out) {
-            it.groupValues[1].toIntOrNull(16)?.toChar()?.toString()
-                ?: it.value }
-        out = Regex("&#(\\d+);").replace(out) {
-            it.groupValues[1].toIntOrNull()?.toChar()?.toString()
-                ?: it.value }
-        return out.replace("&amp;", "&").replace("&quot;", "\"")
-            .replace("&apos;", "'").replace("&lt;", "<")
-            .replace("&gt;", ">").replace("&nbsp;", " ")
-            .replace(Regex("\\s+"), " ").trim()
+        val body = httpGet(url) ?: return emptyList()
+        return parseEspnScoreboard(body, cat.label)
     }
 
     private fun parseEspnScoreboard(body: String, fallbackLabel: String): List<SportMatch> {

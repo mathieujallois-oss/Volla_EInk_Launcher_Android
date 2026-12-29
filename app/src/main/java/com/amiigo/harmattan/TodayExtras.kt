@@ -22,10 +22,11 @@ import kotlin.math.abs
 
 /**
  * Les blocs personnels du feed de Today (repris des autres lanceurs de Mathieu) :
- * citation inspirante, livre EPUB en cours, horoscope, actualité, sport et jeux.
- * Chacun s'active ou se coupe dans les options de cette vue (Customize Today
- * et l'écran Feed), dans l'ordre choisi ; l'actualité et le sport reviennent
- * en titres directement dans le feed, comme à l'origine.
+ * citation inspirante, livre EPUB en cours, horoscope, actualité, info sport
+ * RSS, scores ESPN en direct et jeux. Chacun s'active ou se coupe dans les
+ * options de cette vue (Customize Today et l'écran Feed), dans l'ordre choisi.
+ * Il n'y a plus de rubrique Sport à ouvrir : les titres RSS d'info sport et
+ * les scores ESPN des compétitions suivies arrivent directement dans le feed.
  */
 object TodayExtras {
     private lateinit var app: Context
@@ -60,21 +61,30 @@ object TodayExtras {
     var showNews: Boolean
         get() = prefs.getBoolean("news", true)
         set(v) { prefs.edit().putBoolean("news", v).apply(); changed(); if (v) refresh() }
+    /** Les titres RSS d'info sport (franceinfo, L'Équipe, RMC Sport, podcasts…). */
     var showSport: Boolean
         get() = prefs.getBoolean("sport", true)
         set(v) { prefs.edit().putBoolean("sport", v).apply(); changed(); if (v) refresh() }
+    /** Les scores ESPN en direct des compétitions choisies dans le menu. */
+    var showEspnLive: Boolean
+        get() = prefs.getBoolean("espn_live", true)
+        set(v) {
+            prefs.edit().putBoolean("espn_live", v).apply()
+            if (!v) espnLive = emptyList()
+            changed(); if (v) refresh(force = true)
+        }
     var showGames: Boolean
         get() = prefs.getBoolean("games", true)
         set(v) { prefs.edit().putBoolean("games", v).apply(); changed() }
 
-    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showNews || showSport || showGames
+    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showNews || showSport || showEspnLive || showGames
 
     // ---- ordre des éléments du feed (modifiable dans les options de la vue) ----
 
     val BLOCKS = listOf("quote", "epub", "horoscope", "news", "sport", "games", "rss")
     val BLOCK_LABELS = mapOf(
         "quote" to "Citation", "epub" to "Livre EPUB", "horoscope" to "Horoscope",
-        "news" to "Actualité", "sport" to "Sport", "games" to "Jeux",
+        "news" to "Actualité", "sport" to "Info sport RSS + live ESPN", "games" to "Jeux",
         "rss" to "Flux RSS et applications",
     )
 
@@ -96,14 +106,6 @@ object TodayExtras {
         order.removeAt(from); order.add(to, id)
         prefs.edit().putString("feed_order", order.joinToString(",")).apply()
         changed()
-    }
-
-    /** Ouvre le sport intégré (12 sports, scores et actualités). */
-    fun openSport(ctx: Context) {
-        runCatching {
-            ctx.startActivity(Intent(ctx, SportActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
     }
 
     /** Ouvre les jeux du feed (bibliothèque Game Boy / Color). */
@@ -200,6 +202,53 @@ object TodayExtras {
         val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; alpha = 150; style = Paint.Style.STROKE; strokeWidth = 4f }
         c.drawRoundRect(RectF(7f, 7f, w - 7f, h - 7f), 18f, 18f, frame)
         return bmp
+    }
+
+    // ---- sport en direct ESPN : compétitions à suivre, choisies dans le menu ----
+
+    /** Toutes les compétitions ESPN proposées dans le menu (sport, compétition). */
+    val espnOptions: List<Pair<SportsRepository.SportCategory, SportsRepository.LeagueOption>>
+        get() = SportsRepository.CATEGORIES.flatMap { cat ->
+            cat.leagues.filter { it.espnPath.isNotBlank() }.map { cat to it }
+        }
+
+    fun espnKey(cat: SportsRepository.SportCategory, league: SportsRepository.LeagueOption): String =
+        cat.id + "|" + league.code
+
+    /**
+     * Les compétitions ESPN suivies. Au premier lancement, on reprend le choix
+     * de l'ancienne rubrique Sport si c'était une compétition ESPN, sinon la
+     * Ligue 1 seule, pour ne pas inonder le feed : le reste se coche au menu.
+     */
+    fun espnFollows(): Set<String> {
+        val valid = espnOptions.map { espnKey(it.first, it.second) }.toSet()
+        if (!prefs.contains("espn_follows")) {
+            val old = app.getSharedPreferences("sport", Context.MODE_PRIVATE)
+            val cat = old.getString("category", "foot") ?: "foot"
+            val league = old.getString("league_$cat", null)
+            val migrated = if (league != null && "$cat|$league" in valid) "$cat|$league" else "foot|fra.1"
+            prefs.edit().putString("espn_follows", migrated).apply()
+            return setOf(migrated)
+        }
+        return prefs.getString("espn_follows", "").orEmpty().lines()
+            .map { it.trim() }.filter { it in valid }.toSet()
+    }
+
+    fun isEspnFollowed(cat: SportsRepository.SportCategory, league: SportsRepository.LeagueOption): Boolean =
+        espnKey(cat, league) in espnFollows()
+
+    /** Suit ou ne suit plus une compétition ESPN, effet immédiat dans le feed. */
+    fun setEspnFollowed(cat: SportsRepository.SportCategory, league: SportsRepository.LeagueOption, on: Boolean) {
+        val key = espnKey(cat, league)
+        val follows = espnFollows().toMutableSet()
+        if (on) follows += key else follows -= key
+        prefs.edit().putString("espn_follows", follows.joinToString("\n"))
+            .putLong("espn_update", 0L).apply()
+        urlsGeneration++
+        if (!on) {
+            espnLive = espnLive.filter { !it.key.startsWith("espn:$key|") }
+            changed()
+        } else if (showEspnLive) refresh(force = true)
     }
 
     // ---- citation ----
@@ -452,7 +501,7 @@ object TodayExtras {
         refresh(force = true)
     }
 
-    fun addUrl(kind: String, url: String) = setUrls(kind, urlsFor(kind) + url)
+    fun addUrl(kind: String, url: String) = setUrls(kind, listOf(url) + urlsFor(kind))
 
     fun removeUrl(kind: String, url: String) = setUrls(kind, urlsFor(kind).filter { it != url })
 
@@ -475,31 +524,92 @@ object TodayExtras {
         private set
     var sport: List<EventItem> = emptyList()
         private set
+    /** Scores ESPN des compétitions suivies, directement dans le feed. */
+    var espnLive: List<EventItem> = emptyList()
+        private set
     private var refreshing = false
+    private var extrasLoaded = false
+    private var espnLoaded = false
 
-    /** Relit actualité et sport si activés et périmés (1 h), ou tout de suite si [force]. */
+    /**
+     * Relit actualité et info sport RSS si périmés (1 h) et les scores ESPN
+     * en direct plus souvent (5 min), ou tout de suite si [force] (Refresh).
+     */
     fun refresh(force: Boolean = false) {
         if (refreshing) return
-        val stale = System.currentTimeMillis() - prefs.getLong("extras_update", 0L) >= 60 * 60_000L
-        if (!force && !stale && (news.isNotEmpty() || sport.isNotEmpty())) return
-        if (!showNews && !showSport) return
+        val now = System.currentTimeMillis()
+        val extrasStale = now - prefs.getLong("extras_update", 0L) >= 60 * 60_000L
+        val espnStale = now - prefs.getLong("espn_update", 0L) >= 5 * 60_000L
+        if (!force && !extrasStale && !espnStale &&
+            (news.isNotEmpty() || sport.isNotEmpty() || espnLive.isNotEmpty())) return
+        if (!showNews && !showSport && !showEspnLive) return
         refreshing = true
         val generation = urlsGeneration
         val wantedNews = enabledUrlsFor("news")
         val wantedSport = enabledUrlsFor("sport")
+        val wantedEspn = if (showEspnLive) espnFollows() else emptySet()
+        val fetchExtras = force || extrasStale || !extrasLoaded
+        val fetchEspn = showEspnLive && (force || espnStale || !espnLoaded)
         io.execute {
-            val freshNews = if (showNews) fetchAll(wantedNews) else emptyList()
-            val freshSport = if (showSport) fetchAll(wantedSport) else emptyList()
+            val freshNews = if (fetchExtras && showNews) fetchAll(wantedNews) else news
+            val freshSport = if (fetchExtras && showSport) fetchAll(wantedSport) else sport
+            val freshEspn = if (fetchEspn) fetchEspnLive(wantedEspn) else espnLive
             main.post {
                 refreshing = false
-                // Les adresses ont changé pendant la lecture : on ne remet pas les anciens titres.
+                // Les adresses ou les compétitions suivies ont changé pendant la
+                // lecture : on ne remet pas les anciens titres ni les anciens scores.
                 if (generation != urlsGeneration) { refresh(force = true); return@post }
-                if (freshNews.isNotEmpty() || wantedNews.isEmpty() || !showNews) news = freshNews
-                if (freshSport.isNotEmpty() || wantedSport.isEmpty() || !showSport) sport = freshSport
-                prefs.edit().putLong("extras_update", System.currentTimeMillis()).apply()
+                if (fetchExtras) {
+                    if (freshNews.isNotEmpty() || wantedNews.isEmpty() || !showNews) news = freshNews
+                    if (freshSport.isNotEmpty() || wantedSport.isEmpty() || !showSport) sport = freshSport
+                    extrasLoaded = true
+                    prefs.edit().putLong("extras_update", System.currentTimeMillis()).apply()
+                }
+                if (fetchEspn) {
+                    espnLoaded = true
+                    if (showEspnLive) espnLive = freshEspn
+                    prefs.edit().putLong("espn_update", System.currentTimeMillis()).apply()
+                }
                 changed()
             }
         }
+    }
+
+    /**
+     * Les scores ESPN des compétitions suivies, en lignes du feed : en direct
+     * d'abord, puis à venir, puis terminés. Le premier résultat de chaque
+     * compétition suivie reste visible, sans inonder le feed.
+     */
+    private fun fetchEspnLive(follows: Set<String>): List<EventItem> {
+        if (follows.isEmpty()) return emptyList()
+        val perFollow = espnOptions.filter { espnKey(it.first, it.second) in follows }
+            .map { (cat, league) ->
+                val key = espnKey(cat, league)
+                runCatching { SportsRepository.fetchEspnLive(cat.id, league.code) }
+                    .getOrDefault(emptyList()).take(3).map { match ->
+                        val title = when {
+                            match.awayTeam.isBlank() -> match.homeTeam
+                            match.state == "pre" -> match.homeTeam + " – " + match.awayTeam
+                            else -> match.homeTeam + "  " + match.homeScore +
+                                " – " + match.awayScore + "  " + match.awayTeam
+                        }
+                        EventItem(
+                            key = "espn:$key|" + match.id,
+                            pkg = "",
+                            title = title,
+                            body = match.statusText + " · " + match.leagueName,
+                            subtitle = null,
+                            time = System.currentTimeMillis(),
+                            icon = null, image = null, intent = null,
+                            link = match.link.ifBlank { null },
+                            source = "ESPN live · " + cat.label + " · " + league.label,
+                            clearable = false,
+                        )
+                    }
+            }.filter { it.isNotEmpty() }
+        val guaranteed = perFollow.map { it.first() }
+        val rest = perFollow.flatten().filter { it !in guaranteed }
+        return (guaranteed + rest).take(maxOf(12, guaranteed.size))
     }
 
     private fun fetchAll(urls: List<String>): List<EventItem> {

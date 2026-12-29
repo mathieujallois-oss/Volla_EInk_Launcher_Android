@@ -90,13 +90,6 @@
             android:label="Lecture EPUB"
             android:screenOrientation="portrait" />
         <activity
-            android:name=".SportActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:label="Sport"
-            android:screenOrientation="portrait" />
-        <activity
             android:name=".GamesActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize"
             android:excludeFromRecents="true"

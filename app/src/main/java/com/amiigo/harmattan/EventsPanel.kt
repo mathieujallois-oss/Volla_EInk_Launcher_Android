@@ -270,19 +270,21 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
                     (context as? HomeActivity)?.openFeedSheet()
                 }
             }
-            // Actualité et sport : retour aux titres directement dans le feed, comme à l'origine.
+            // Actualité : titres directement dans le feed, comme à l'origine.
             "news" -> if (TodayExtras.showNews) for ((i, f) in TodayExtras.news.withIndex()) {
                 rows += ("x:news:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, "Actualit\u00E9 \u00B7 " + (f.source ?: ""), item = f) }
                 if (i == 0 && TodayExtras.news.size > 1) rows += "xs:news" to { SeparatorRow(context) }
             }
-            "sport" -> if (TodayExtras.showSport) {
-                rows += "x:sporthead" to {
-                    ExtraRow(context, R.drawable.n9_app_rss, "Sport",
-                        "Football, rugby, F1, tennis et les autres sports : scores et actualit\u00E9s.",
-                        "Sport \u00B7 toucher pour ouvrir") { TodayExtras.openSport(context) }
+            // Plus de rubrique Sport à ouvrir : scores ESPN des compétitions
+            // suivies, puis titres RSS d'info sport, directement dans le feed.
+            "sport" -> if (TodayExtras.showSport || TodayExtras.showEspnLive) {
+                if (TodayExtras.showEspnLive) for ((i, f) in TodayExtras.espnLive.withIndex()) {
+                    rows += ("x:espn:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, f.source ?: "ESPN live", item = f) }
+                    if (i == 0 && (TodayExtras.espnLive.size > 1 || TodayExtras.sport.isNotEmpty()))
+                        rows += "xs:espn" to { SeparatorRow(context) }
                 }
-                for ((i, f) in TodayExtras.sport.withIndex()) {
-                    rows += ("x:sport:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, "Sport \u00B7 " + (f.source ?: ""), item = f) }
+                if (TodayExtras.showSport) for ((i, f) in TodayExtras.sport.withIndex()) {
+                    rows += ("x:sport:" + f.key) to { ExtraRow(context, R.drawable.n9_app_rss, f.title, f.body, "Info sport \u00B7 " + (f.source ?: ""), item = f) }
                     if (i == 0 && TodayExtras.sport.size > 1) rows += "xs:sport" to { SeparatorRow(context) }
                 }
             }
