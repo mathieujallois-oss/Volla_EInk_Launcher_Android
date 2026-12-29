@@ -118,7 +118,7 @@ object SettingsUi {
         R.id.btnSetRssFeeds to "Les sources des actualités",
         R.id.btnSetGeminiKey to "La clé reste sur le téléphone uniquement",
         R.id.btnSetSetupChecklist to "Vérifier et activer les autorisations",
-        R.id.btnSetDefaultHome to "E-Ink Launcher comme lanceur par défaut",
+        R.id.btnSetDefaultHome to "Meego Update comme lanceur par défaut",
         R.id.btnOpenUsagePerm to "Pour les applications récentes",
         R.id.btnOpenNotifPerm to "Vignette et lecture/pause média",
         R.id.btnSetKeyboard to "Disposition, hauteur et vibrations",

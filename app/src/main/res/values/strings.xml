@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Springboard E-Ink</string>
+    <string name="app_name">Meego Update</string>
     <string name="springboard_hint">Taper une appli, @contact, note, URL…</string>
     <string name="app_filter_hint">Filtrer les applications…</string>
     <string name="contact_filter_hint">Rechercher un contact…</string>

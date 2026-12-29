@@ -1,4 +1,4 @@
-# E-Ink Launcher
+# Meego Update
 
 Lanceur Android inspiré de MeeGo (Nokia N9) et de Sailfish OS, pensé pour
 les écrans E-Ink comme pour les écrans classiques : gestes, cartes de

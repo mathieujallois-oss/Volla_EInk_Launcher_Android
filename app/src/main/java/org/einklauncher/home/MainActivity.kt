@@ -3420,7 +3420,7 @@ class MainActivity : AppCompatActivity() {
                     "Dans les réglages d'accessibilité qui vont s'ouvrir, activez le service " +
                     "« Active Frames (aperçus d'écran) » (pas le clavier). " +
                     "Si Android bloque l'activation (« paramètres restreints »), allez dans " +
-                    "Paramètres > Applications > E-Ink Launcher > ⋮ > Autoriser les paramètres restreints, " +
+                    "Paramètres > Applications > Meego Update > ⋮ > Autoriser les paramètres restreints, " +
                     "puis revenez activer le service. Ensuite, ouvrez une application quelques secondes : " +
                     "son aperçu réel apparaîtra sur cette page."
                 }
