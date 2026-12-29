@@ -103,7 +103,7 @@ object EventStore {
         prefs.edit().putStringSet("feed_apps", HashSet(s)).apply()
         prune()
         // Les notifications déjà présentes des applications cochées entrent aussitôt.
-        ensureNotificationListener()
+        syncActiveNotifications()
         refresh()
     }
 
@@ -120,6 +120,32 @@ object EventStore {
     }
 
     private var listenerToggleTried = false
+
+    /** L'écouteur est-il réellement relié par Android (pas seulement autorisé) ? */
+    val listenerConnected: Boolean get() = service != null
+
+    /** Dernier post d'application reçu dans le feed (heure et application), pour le diagnostic. */
+    val lastFeedNotification: Pair<Long, String?>?
+        get() {
+            if (!::prefs.isInitialized) return null
+            val t = prefs.getLong("last_feed_notif_time", 0L)
+            return if (t > 0) t to prefs.getString("last_feed_notif_app", null) else null
+        }
+
+    /** Notifications actives : total, et celles des applications cochées pour le feed. */
+    fun activeNotificationCounts(): Pair<Int, Int>? {
+        val active = runCatching { service?.activeNotifications }.getOrNull() ?: return null
+        val apps = feedApps
+        return active.size to active.count { it.packageName in apps }
+    }
+
+    /** Relit les notifications actives (retour sur Today, Refresh, choix des applications). */
+    fun syncActiveNotifications() {
+        if (service == null) ensureNotificationListener()
+        service?.let { s -> runCatching { setActive(s.activeNotifications ?: emptyArray()) } }
+    }
+
+    internal fun onListenerConnectedReset() { listenerToggleTried = false }
 
     /**
      * Après une mise à jour, Android peut laisser l'accès accordé mais l'écouteur
@@ -218,33 +244,69 @@ object EventStore {
         val childGroups = list.filter {
             it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
         }.map { it.packageName + "|" + it.groupKey }.toSet()
+        val superseded = ArrayList<StatusBarNotification>()
         for (sbn in list) {
-            val summary = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
-            if (isFeed(sbn) && !(summary && (sbn.packageName + "|" + sbn.groupKey) in childGroups)) {
-                feedItem(sbn)?.let { feedItems += it }
-            } else if (!isFeed(sbn)) toItem(sbn)?.let { items += it }
+            // Une notification illisible ne doit pas empêcher toutes les autres d'entrer.
+            runCatching {
+                val summary = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+                if (isFeed(sbn) && summary && (sbn.packageName + "|" + sbn.groupKey) in childGroups) {
+                    // Le résumé a pu poster avant ses filles : il ne doit pas rester en double.
+                    superseded += sbn
+                } else if (isFeed(sbn)) {
+                    feedItem(sbn)?.let { feedItems += it }
+                } else toItem(sbn)?.let { items += it }
+            }
         }
         real = items.sortedByDescending { it.time }
+        superseded.forEach { removeFeedPostFor(it) }
         if (feedItems.isNotEmpty()) mergeFeed(feedItems) else changed()
     }
 
     fun onPosted(sbn: StatusBarNotification) {
         recountBadges()
-        if (isFeed(sbn)) {
-            // Résumé de groupe accompagné de ses filles : elles postent, pas lui.
-            val summary = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
-            val hasChild = summary && runCatching { service?.activeNotifications }.getOrNull()
-                ?.any {
-                    it.packageName == sbn.packageName && it.groupKey == sbn.groupKey &&
-                        it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
-                } == true
-            if (!hasChild) feedItem(sbn)?.let { unseen = true; mergeFeed(listOf(it)) }
-            return
+        runCatching {
+            if (isFeed(sbn)) {
+                val summary = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+                val active = runCatching { service?.activeNotifications }.getOrNull().orEmpty()
+                if (summary) {
+                    // Résumé accompagné de ses filles : elles postent, pas lui,
+                    // et un résumé posté plus tôt ne reste pas en double.
+                    val hasChild = active.any {
+                        it.packageName == sbn.packageName && it.groupKey == sbn.groupKey &&
+                            it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+                    }
+                    if (hasChild) { removeFeedPostFor(sbn); return@runCatching }
+                } else {
+                    // Fille arrivée après le résumé : le résumé déjà dans le feed s'efface.
+                    active.firstOrNull {
+                        it.packageName == sbn.packageName && it.groupKey == sbn.groupKey &&
+                            it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+                    }?.let { removeFeedPostFor(it) }
+                }
+                feedItem(sbn)?.let { post ->
+                    unseen = true
+                    prefs.edit().putLong("last_feed_notif_time", System.currentTimeMillis())
+                        .putString("last_feed_notif_app", post.source ?: sbn.packageName).apply()
+                    mergeFeed(listOf(post))
+                }
+                return@runCatching
+            }
+            val item = toItem(sbn) ?: return@runCatching
+            real = (listOf(item) + real.filter { it.key != item.key }).sortedByDescending { it.time }
+            unseen = true
+            changed()
         }
-        val item = toItem(sbn) ?: return
-        real = (listOf(item) + real.filter { it.key != item.key }).sortedByDescending { it.time }
-        unseen = true
-        changed()
+    }
+
+    /** Retire du feed le post issu de cette notification précise (résumé remplacé par ses filles). */
+    private fun removeFeedPostFor(sbn: StatusBarNotification) {
+        val base = "n:" + sbn.key + ":"
+        val kept = realFeed.filter { !it.key.startsWith(base) }
+        if (kept.size != realFeed.size) {
+            realFeed = kept
+            changed()
+            io.execute { saveFeed(kept) }
+        }
     }
 
     fun onRemoved(sbn: StatusBarNotification) {
@@ -340,10 +402,15 @@ object EventStore {
         // Résumé de groupe : écarté des notifications, gardé comme post pour les
         // applications du feed (filtré plus haut quand ses filles existent).
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0 && !isFeed(sbn)) return true
-        // Media players are shown by the Now Playing row when that's on; otherwise as notifications.
-        if (SHOW_NOW_PLAYING && (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) || n.category == Notification.CATEGORY_TRANSPORT)) return true
-        // Ongoing ones (charging, USB, private tabs, downloads) only when chosen in settings.
-        if (sbn.isOngoing && n.category != Notification.CATEGORY_CALL && !showOngoing) return true
+        // Une application cochée pour le feed poste toujours : ses notifications
+        // permanentes (live, lecture, téléchargement) ne sont pas filtrées par
+        // le réglage des notifications système de Today.
+        if (!isFeed(sbn)) {
+            // Media players are shown by the Now Playing row when that's on; otherwise as notifications.
+            if (SHOW_NOW_PLAYING && (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) || n.category == Notification.CATEGORY_TRANSPORT)) return true
+            // Ongoing ones (charging, USB, private tabs, downloads) only when chosen in settings.
+            if (sbn.isOngoing && n.category != Notification.CATEGORY_CALL && !showOngoing) return true
+        }
         val (title, text) = texts(n)
         if (title.isBlank() && text.isNullOrBlank()) return true
         // System placeholders that are only an internal name, like Samsung's "MediaOngoingActivity".
@@ -613,12 +680,17 @@ object EventStore {
             }
         }
         val appIcon = Apps.installed.firstOrNull { it.pkg == sbn.packageName }?.icon
-        val time = if (n.`when` > 0) n.`when` else sbn.postTime
+        // L'heure d'arrivée, pas le « when » de l'application (souvent l'heure
+        // de l'événement, parfois ancienne) : sinon le post naît enterré sous
+        // les titres RSS et semble ne jamais être arrivé.
+        val time = sbn.postTime
         return EventItem(
             key = "n:" + sbn.key + ":" + time,
             pkg = sbn.packageName, title = title.ifEmpty { appLabel(sbn.packageName).orEmpty() }, body = text, subtitle = null,
             // The sender's picture with the app's badge; just the app's icon when there's no picture.
-            time = time, icon = if (avatar != null) withBadge(masked(avatar), appBadge(sbn.packageName) ?: appIcon) else appIcon?.let { masked(it) }, image = picture?.let { scaleDown(it, N9.ipx(168)) },
+            time = time, icon = if (avatar != null) withBadge(masked(avatar), appBadge(sbn.packageName) ?: appIcon)
+                else appIcon?.let { masked(it) } ?: runCatching { notificationIcon(sbn) }.getOrNull(),
+            image = picture?.let { scaleDown(it, N9.ipx(168)) },
             intent = n.contentIntent, link = null, source = appLabel(sbn.packageName), clearable = true,
         )
     }
@@ -671,6 +743,17 @@ object EventStore {
         for (i in realFeed.filter { !isFeedItemRead(it) }) byKey[i.key] = fresh[i.origin + "|" + i.source]?.takeIf { i.origin != null && it !== i.icon }?.let { icon ->
             EventItem(i.key, i.pkg, i.title, i.body, i.subtitle, i.time, icon, i.image, i.intent, i.link, i.source, i.clearable, i.origin, i.articleLink, i.audioLink, i.fullBody)
         } ?: i
+        // Une notification mise à jour remplace son post précédent au lieu de
+        // s'empiler en double (même clé Android, heure nouvelle).
+        val updatedBases = unread.filter { it.origin == null && it.key.startsWith("n:") }
+            .map { it.key.substringBeforeLast(':') }.toSet()
+        if (updatedBases.isNotEmpty()) {
+            val stale = byKey.keys.filter { k ->
+                k.startsWith("n:") && k.substringBeforeLast(':') in updatedBases &&
+                    unread.none { it.key == k }
+            }
+            stale.forEach { byKey.remove(it) }
+        }
         for (i in unread) byKey[i.key] = i
         val sorted = byKey.values.sortedByDescending { it.time }
         val kept = sorted.take(MAX_FEED).toMutableList()
@@ -708,7 +791,12 @@ object EventStore {
             i.image?.let { val f = "i_$h.png"; writePng(f, it); o.put("image", f); keepFiles += f }
             arr.put(o)
         }
-        File(feedDir, "feed.json").writeText(arr.toString())
+        // Écriture atomique : un arrêt en pleine sauvegarde ne vide pas le feed.
+        val tmp = File(feedDir, "feed.json.tmp")
+        tmp.writeText(arr.toString())
+        if (!tmp.renameTo(File(feedDir, "feed.json"))) {
+            File(feedDir, "feed.json").writeText(arr.toString()); tmp.delete()
+        }
         // Post pictures no longer in the feed; source icons (src_*) are managed by Rss.
         feedDir.listFiles()?.forEach { if ((it.name.startsWith("a_") || it.name.startsWith("i_")) && it.name !in keepFiles) it.delete() }
     }
@@ -862,8 +950,7 @@ object EventStore {
 
     /** "Refresh": re-read active notifications and fetch the feed sources. */
     fun refresh(force: Boolean = false) {
-        if (service == null) ensureNotificationListener()
-        service?.let { s -> runCatching { setActive(s.activeNotifications ?: emptyArray()) } }
+        syncActiveNotifications()
         prune()
         if (refreshing && !force) return
         val sources = enabledRssSources

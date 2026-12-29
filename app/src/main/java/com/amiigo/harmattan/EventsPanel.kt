@@ -304,6 +304,9 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
         Weather.refresh()
         TodayExtras.refresh()
         EventStore.markSeen()
+        // Retour sur Today : relire les notifications actives, au cas où un
+        // post d'application cochée serait arrivé écouteur dérelié.
+        EventStore.syncActiveNotifications()
         EventStore.maybeAutoUpdate()
     }
 }

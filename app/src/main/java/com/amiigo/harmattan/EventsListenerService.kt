@@ -10,6 +10,7 @@ class EventsListenerService : NotificationListenerService() {
         Apps.init(this)
         EventStore.init(this)
         EventStore.service = this
+        EventStore.onListenerConnectedReset()
         runCatching { EventStore.setActive(activeNotifications ?: emptyArray()) }
         MediaWatcher.init(this)
         MediaWatcher.attach() // sessions are only readable once this listener is connected

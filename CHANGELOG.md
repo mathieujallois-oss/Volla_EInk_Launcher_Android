@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.19-beta — 29 December 2026
+
+- **Feed notifications audited end to end and hardened**: a chosen app's post is now dated by its arrival time (not the app's event time, which could bury it under RSS headlines), ongoing/live notifications from chosen apps are no longer filtered out by the system-notifications setting, one unreadable notification can no longer block the whole batch, a group summary posted before its children is removed when they arrive (no duplicates), an updated notification replaces its previous post, posts without a launcher icon get a fallback icon, active notifications are re-read on returning to Today, the listener reconnect cycle can run again after a later disconnect, and the persistent feed is saved atomically.
+- **Visible diagnostic in Feed options**, under Apps in the feed: notification access, whether Android has actually bound the listener, how many active notifications there are (and how many from the chosen apps), and the last app post received — so it can be checked at a glance.
+- **The full-screen reader closes with the small red cross** from the screenshot (the N9 red close badge) at the top right, instead of the large dark grey disc.
+
 ## 1.0.18-beta — 29 December 2026
 
 - **Chosen apps' notifications reach the feed again**: group summaries with no child notification are kept as feed posts, social notifications that only fill the alternative title/text fields (big title, conversation title, inbox lines) are read, the notification listener is reconnected when access is granted but Android left it unbound after an update, and RSS headlines can no longer evict every app post from the persistent feed.

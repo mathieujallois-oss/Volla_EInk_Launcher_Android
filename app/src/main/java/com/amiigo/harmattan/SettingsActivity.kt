@@ -2,7 +2,6 @@ package com.amiigo.harmattan
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -426,10 +425,7 @@ class SettingsActivity : Activity() {
         return if (isHome && notificationsAllowed() && Apps.hasUsageAccess()) "All allowed" else "Some need your OK"
     }
 
-    private fun notificationsAllowed(): Boolean {
-        val listener = ComponentName(this, EventsListenerService::class.java).flattenToString()
-        return Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(listener) == true
-    }
+    private fun notificationsAllowed(): Boolean = EventStore.notificationAccessGranted()
 
     private fun build() {
         val y = scroll.scrollY
@@ -873,6 +869,20 @@ class SettingsActivity : Activity() {
         item("Apps in the feed", if (feedNames.isEmpty()) "None" else feedNames.joinToString(", ")) { pickFeedApps() }
         note("Their notifications (new posts, comments, mentions) are kept in the feed. Facebook, Instagram, X " +
             "and Threads don't publish public feeds, so this is how their updates reach it.")
+        // Diagnostic visible : accès, écouteur relié, notifications actives et
+        // dernier post reçu — pour vérifier d'un coup d'œil que ça fonctionne.
+        val counts = EventStore.activeNotificationCounts()
+        val last = EventStore.lastFeedNotification
+        val lastText = if (last == null) "aucun post d'application reçu pour l'instant"
+            else "dernier post reçu : " + (last.second ?: "application") + ", " +
+                android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(last.first))
+        note(when {
+            !notificationsAllowed() -> "Notifications du feed : accès non accordé — les applications cochées ne peuvent rien poster."
+            !EventStore.listenerConnected -> "Notifications du feed : accès accordé mais écouteur non relié par Android — touche Reconnect notifications ci-dessus."
+            counts == null -> "Notifications du feed : écouteur relié, $lastText."
+            else -> "Notifications du feed : écouteur relié, ${counts.first} notification(s) active(s) " +
+                "dont ${counts.second} des applications cochées, $lastText."
+        })
         // Une seule liste de flux RSS (actualité, info sport, podcasts…) et
         // un seul endroit pour en ajouter : recherche par nom, adresse, OPML.
         val sources = EventStore.rssSources

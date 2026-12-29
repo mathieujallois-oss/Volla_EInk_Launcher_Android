@@ -8,7 +8,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.Html
 import android.text.format.DateFormat
@@ -100,19 +99,15 @@ object FeedReader {
         header.addView(label("$source\n$date", 13f, 0xFF9E9E9E.toInt()).apply {
             setLineSpacing(0f, 1.2f)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(TextView(ctx).apply {
-            text = "✕"
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
-            typeface = N9.regular
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFF262626.toInt())
-            }
+        // Petite croix rouge de fermeture, comme sur la capture (le badge
+        // rouge N9 des vignettes), dans une cible tactile confortable.
+        header.addView(ImageView(ctx).apply {
+            setImageBitmap(N9.bitmap(ctx, R.drawable.n9_close_thumbnail))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(9), dp(9), dp(9), dp(9))
             contentDescription = "Fermer le mode lecture"
             setOnClickListener { dialog.dismiss() }
-        }, LinearLayout.LayoutParams(dp(56), dp(56)))
+        }, LinearLayout.LayoutParams(dp(52), dp(52)))
         card.addView(header)
         card.addView(View(ctx).apply { setBackgroundColor(0xFF262626.toInt()) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))

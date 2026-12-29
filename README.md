@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.18-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.19-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -117,7 +117,18 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
 
-## 1.0.18-beta — sections Actualité / Info sport supprimées, un seul ajout de flux RSS
+## 1.0.19-beta — notifications du feed vérifiées, petite croix rouge
+
+- **Notifications des applications cochées vérifiées de bout en bout** : post daté à son heure d'arrivée (plus enterré sous les titres RSS), notifications permanentes/live des applications cochées non filtrées, une notification illisible ne bloque plus les autres, résumé de groupe remplacé par ses filles sans doublon, notification mise à jour remplace son post, icône de secours, relecture des notifications actives au retour sur Today, reconnexion de l'écouteur rejouable, sauvegarde du feed atomique.
+- **Diagnostic visible dans les options du feed** (sous Apps in the feed) : accès accordé ou non, écouteur relié ou non, notifications actives dont celles des applications cochées, dernier post reçu.
+- **Fermeture du mode lecture plein écran par la petite croix rouge** de la capture, en haut à droite.
+
+## 1.0.18-beta — notifications des applications dans le feed, boutons AmiiGo
+
+- Résumés de groupe seuls gardés comme posts, champs alternatifs lus, écouteur reconnecté si Android l'a dérelié après mise à jour, titres RSS ne pouvant plus évincer les posts d'applications, accès manquant signalé dans les options du feed.
+- Boutons du mode lecture plein écran : la vraie barre AmiiGo (Supprimer / Écouter / Original).
+
+## 1.0.17-beta — sections Actualité / Info sport supprimées, un seul ajout de flux RSS
 
 - **Les sections Actualité et Info sport sont supprimées** des options du feed : plus d'interrupteurs ni de listes d'adresses en double, et l'option d'ajout de flux n'apparaît plus qu'**une seule fois**.
 - **Une seule liste « Flux RSS »** dans le menu Feed : tous les flux (actualité, info sport, podcasts, dont L'After Foot et les flux OPML) y sont réunis avec leur nom et leur état activé/masqué, migrés automatiquement une fois. Un flux supprimé de cette liste ne revient pas.
