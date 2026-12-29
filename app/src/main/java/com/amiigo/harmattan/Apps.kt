@@ -196,6 +196,8 @@ object Apps {
             ?.takeIf { it != "android" }
         resolve(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://nokia.com")))?.let { m[it] = "browser" }
         resolve(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))?.let { m[it] = "camera" }
+        // The phone's own clock (whatever its package): the status bar time opens it.
+        resolve(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))?.let { m[it] = "clock" }
         return m
     }
 

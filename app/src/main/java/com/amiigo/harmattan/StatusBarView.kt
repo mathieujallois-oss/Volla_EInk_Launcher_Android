@@ -64,6 +64,10 @@ class StatusBarView(ctx: Context) : View(ctx) {
     var notifier = false
         set(v) { field = v; invalidate() }
 
+    /** Where the clock text was last drawn: tapping it opens the phone's clock app. */
+    private var clockLeft = Float.MAX_VALUE
+    private var clockRight = 0f
+
     /**
      * The display cutout band at the top (its safe inset) and the camera hole's bounds. The bar fills
      * the band, its icons centred on the hole and kept clear of it, like a system status bar.
@@ -77,8 +81,12 @@ class StatusBarView(ctx: Context) : View(ctx) {
     var cornerRadius = 0
         set(v) { field = v; invalidate() }
 
-    /** Space at each end of the bar: the N9's 8px, or more on screens with rounded corners. */
-    private val sidePad: Float get() = maxOf(px(8f), cornerRadius * 0.6f)
+    /**
+     * Space at each end of the bar. The N9's 8px left the battery icon slightly clipped by the
+     * rounded corner on today's phones (which don't always report their corner radius), so the
+     * row starts further in — the clock gets the same inset on the right.
+     */
+    private val sidePad: Float get() = maxOf(px(16f), cornerRadius * 0.75f)
 
     /** The bar's height: the N9's 36px, or the cutout band if that's taller. */
     val barHeight: Int get() = maxOf(ipx(N9.STATUSBAR), bandHeight)
@@ -342,6 +350,7 @@ class StatusBarView(ctx: Context) : View(ctx) {
         val fm = clockPaint.fontMetrics
         val baseline = top + h / 2f - (fm.ascent + fm.descent) / 2f
         var rx = (if (holeRightSide) holeL else width - sidePad) - tw
+        clockLeft = rx; clockRight = rx + tw
         canvas.drawText(time, rx, baseline, clockPaint)
         fun drawLeftOf(res: Int) {
             val ink = ink(res)
@@ -357,17 +366,34 @@ class StatusBarView(ctx: Context) : View(ctx) {
     }
 
     // ---- gestures ----
+    private var downX = 0f
     private var downY = 0f
     private var opened = false
+
+    /** The clock's touch target: its text, widened so a fingertip lands on it easily. */
+    private fun onClock(x: Float) = x >= clockLeft - px(14f) && x <= clockRight + sidePad
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downY = e.y; opened = false }
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; opened = false }
             MotionEvent.ACTION_MOVE -> if (!opened && e.y - downY > px(20f)) { opened = true; expand(false) }
-            MotionEvent.ACTION_UP -> if (!opened && abs(e.y - downY) < px(20f)) expand(true)
+            MotionEvent.ACTION_UP -> if (!opened && abs(e.y - downY) < px(20f)) {
+                // Tapping the time opens the clock; tapping anywhere else keeps the status menu.
+                if (onClock(downX) && onClock(e.x)) openClock() else expand(true)
+            }
         }
         return true
+    }
+
+    /** The phone's clock app: the launcher entry playing the clock role, else the alarms intent. */
+    private fun openClock() {
+        val entry = Apps.all.firstOrNull { Apps.roleOf(it.pkg) == "clock" }
+        if (entry != null) { Apps.launch(entry, null, null); return }
+        runCatching {
+            context.startActivity(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { expand(true) }
     }
 
     @SuppressLint("WrongConstant")

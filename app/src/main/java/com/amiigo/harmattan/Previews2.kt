@@ -104,7 +104,7 @@ class TodayPreview(ctx: Context) : PanelPreview(ctx) {
             val h = 36f * k
             val iconH = 15f * k
             val cy = h / 2f
-            var x = 8f * k
+            var x = 16f * k
             fun icon(res: Int, cropL: Int = 0) {
                 val b = N9.bitmap(context, res)
                 val w = iconH * (b.width - cropL) / b.height
@@ -123,7 +123,7 @@ class TodayPreview(ctx: Context) : PanelPreview(ctx) {
             }
             icon(R.drawable.n9_status_wlan)
             p.textSize = N9.FONT_XSMALL * k; p.typeface = N9.regular
-            text(c, clock, width - 8f * k - p.measureText(clock), cy - (p.ascent() + p.descent()) / 2f, N9.FONT_XSMALL * k, N9.regular, Color.WHITE)
+            text(c, clock, width - 16f * k - p.measureText(clock), cy - (p.ascent() + p.descent()) / 2f, N9.FONT_XSMALL * k, N9.regular, Color.WHITE)
             top = h
         } else {
             // Android's own bar, as One UI draws it: the clock on the left, signal, Wi-Fi and battery on the right.

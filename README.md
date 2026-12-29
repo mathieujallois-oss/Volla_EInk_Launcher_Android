@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.19-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.20-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,11 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.20-beta — icône batterie rentrée, heure vers l'horloge
+
+- **L'icône batterie en haut à gauche n'est plus légèrement coupée** : la rangée de la barre de statut commence plus loin du coin arrondi (même retrait pour l'heure à droite), y compris sur les téléphones qui ne déclarent pas leur rayon de coin.
+- **Toucher l'heure ouvre l'horloge** du téléphone (son application horloge, quel que soit son package). Glisser vers le bas ouvre toujours les notifications, toucher ailleurs sur la barre ouvre toujours les réglages rapides.
 
 ## 1.0.19-beta — notifications du feed vérifiées, petite croix rouge
 

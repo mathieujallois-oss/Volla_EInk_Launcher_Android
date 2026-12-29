@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.20-beta — 30 December 2026
+
+- **The battery icon is no longer slightly clipped** at the top left: the status bar row starts further in from the rounded corner (the clock gets the same inset on the right), including on phones that don't report their corner radius.
+- **Tapping the time opens the clock**: the phone's own clock app (found by its clock role, whatever its package), instead of the status menu. Pulling down still opens the notification shade, and tapping elsewhere on the bar still opens quick settings.
+
 ## 1.0.19-beta — 29 December 2026
 
 - **Feed notifications audited end to end and hardened**: a chosen app's post is now dated by its arrival time (not the app's event time, which could bury it under RSS headlines), ongoing/live notifications from chosen apps are no longer filtered out by the system-notifications setting, one unreadable notification can no longer block the whole batch, a group summary posted before its children is removed when they arrive (no duplicates), an updated notification replaces its previous post, posts without a launcher icon get a fallback icon, active notifications are re-read on returning to Today, the listener reconnect cycle can run again after a later disconnect, and the persistent feed is saved atomically.
