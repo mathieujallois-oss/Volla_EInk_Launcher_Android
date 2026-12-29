@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.21-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.22-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,12 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.22-beta — icônes vivantes Horloge et Maps, réveil dans la barre
+
+- **Icône Horloge vivante** (icônes N9) : les aiguilles montrent l'heure réelle, trotteuse orange comprise, tant que l'accueil est affiché.
+- **Icône Maps vivante** : l'aiguille de la boussole pointe vers le nord réel (magnétique) d'après le capteur d'orientation du téléphone, le « N » suit l'aiguille ; tourner le téléphone laisse l'aiguille sur le nord.
+- **Réveil dans la barre de statut** : quand un réveil est activé, son icône figure juste à côté de l'icône vibreur/silence (le vibreur a désormais sa propre icône, distincte du silence). État relu au retour à l'accueil et chaque minute, horloges OEM reconnues aussi.
 
 ## 1.0.21-beta — multitâche noir
 

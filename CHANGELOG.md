@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.22-beta — 30 December 2026
+
+- **Live Clock icon**: with the N9 icons, the Clock icon's hands show the real time, orange second hand included, updated while home is on screen.
+- **Live Maps icon**: its compass needle points to real (magnetic) north from the phone's orientation sensor, the "N" riding with the needle; rotate the phone and the needle stays on north.
+- **Alarm beside the ringer status**: when an alarm is set, its icon sits in the status bar right next to the vibrate/silent icon (vibrate now has its own icon, distinct from silent). Alarm and ringer state are re-read on returning home and every minute, and OEM clocks that only fill NEXT_ALARM_FORMATTED are recognised too.
+
 ## 1.0.21-beta — 30 December 2026
 
 - Black Android Recents: the system multitasking backdrop follows the phone wallpaper, so a black system wallpaper is applied once (chosen picture heavily darkened), with a "Multitâche noir" switch in Customize Today.

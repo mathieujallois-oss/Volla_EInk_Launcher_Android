@@ -40,7 +40,8 @@ class AppEntry(
     val component: ComponentName,
     val user: UserHandle,
     val label: String,
-    val icon: Bitmap,
+    /** Mutable: the Clock and Maps icons are live (real hands, real north — see LiveIcons). */
+    var icon: Bitmap,
     val role: String?,
     val removable: Boolean,
     /** Average icon colour, used to tint switcher tiles. */
@@ -64,6 +65,7 @@ object Apps {
         private set
     private val listeners = mutableListOf<() -> Unit>()
     private val recentListeners = mutableListOf<() -> Unit>()
+    private val liveListeners = mutableListOf<() -> Unit>()
 
     // ---- N9 icon theme ----
 
@@ -110,9 +112,15 @@ object Apps {
      * roles don't cover), for the demo grid.
      */
     fun demoEntry(role: String, res: Int? = null, name: String? = null): AppEntry? {
-        val r = res ?: (if (role == "calendar") calendarIcon() else ROLE_ICON[role]) ?: return null
         val size = all.firstOrNull()?.icon?.width ?: N9.ipx(80)
-        val art = Bitmap.createScaledBitmap(N9.bitmap(app, r), size, size, true)
+        val art = when {
+            res == null && role == "clock" -> LiveIcons.clockIcon(size)
+            res == null && role == "maps" -> LiveIcons.mapsIcon(size)
+            else -> {
+                val r = res ?: (if (role == "calendar") calendarIcon() else ROLE_ICON[role]) ?: return null
+                Bitmap.createScaledBitmap(N9.bitmap(app, r), size, size, true)
+            }
+        }
         return AppEntry(android.content.ComponentName(Demo.PKG, role), android.os.Process.myUserHandle(),
             name ?: ROLE_NAME[role] ?: role, art, role, false, averageColor(art))
     }
@@ -184,6 +192,25 @@ object Apps {
 
     fun addListener(l: () -> Unit) { listeners += l }
     fun addRecentListener(l: () -> Unit) { recentListeners += l }
+    /** The Clock/Maps icon bitmaps changed in place: redraw just their buttons. */
+    fun addLiveListener(l: () -> Unit) { liveListeners += l }
+
+    /** Regenerate the live Clock (real hands) and/or Maps (needle to real north) icons. */
+    fun updateLiveIcons(clock: Boolean, maps: Boolean) {
+        if (!::prefs.isInitialized) return
+        var changed = false
+        for (e in installed) {
+            val art = when {
+                clock && e.role == "clock" -> LiveIcons.clockIcon(e.icon.width)
+                maps && e.role == "maps" -> LiveIcons.mapsIcon(e.icon.width)
+                else -> null
+            } ?: continue
+            val shape = iconShape
+            e.icon = if (shape == SHAPE_N9 || shape == SHAPE_ORIGINAL) art else applyMask(art, shapeMask(shape, e.icon.width))
+            changed = true
+        }
+        if (changed) liveListeners.forEach { it() }
+    }
 
     fun keyOf(c: ComponentName, u: UserHandle) = c.flattenToString() + "#" + userManager.getSerialNumberForUser(u)
 
@@ -289,8 +316,15 @@ object Apps {
             // An icon pack's own icons are used as drawn.
             packIcon != null -> render(packIcon, size)
             useN9 -> {
-                val res = if (role == "calendar") calendarIcon() else ROLE_ICON.getValue(role!!)
-                val art = Bitmap.createScaledBitmap(N9.bitmap(app, res), size, size, true)
+                // Clock and Maps are live icons: real hands, needle to real north.
+                val art = when (role) {
+                    "clock" -> LiveIcons.clockIcon(size)
+                    "maps" -> LiveIcons.mapsIcon(size)
+                    else -> {
+                        val res = if (role == "calendar") calendarIcon() else ROLE_ICON.getValue(role!!)
+                        Bitmap.createScaledBitmap(N9.bitmap(app, res), size, size, true)
+                    }
+                }
                 // N9 art is already the N9 squircle; any other chosen shape cuts it to that shape.
                 if (shape == SHAPE_N9 || shape == SHAPE_ORIGINAL) art else applyMask(art, shapeMask(shape, size))
             }

@@ -59,7 +59,8 @@ class StatusBarView(ctx: Context) : View(ctx) {
         const val ICON_H = 15f
         const val GAP = 6f
     }
-    private var silent = false
+    /** AudioManager ringer mode: NORMAL (no icon, as on the N9), VIBRATE or SILENT, each its own icon. */
+    private var ringerMode = AudioManager.RINGER_MODE_NORMAL
     private var alarm = false
     var notifier = false
         set(v) { field = v; invalidate() }
@@ -150,7 +151,7 @@ class StatusBarView(ctx: Context) : View(ctx) {
 
     private val tick = object : Runnable {
         override fun run() {
-            readSignal()
+            readSignal(); readRinger(); readAlarm()
             if (charging) chargeFrame = (chargeFrame + 1) % 9
             invalidate()
             // Charging animation steps every 500ms; otherwise refresh on the minute.
@@ -238,14 +239,20 @@ class StatusBarView(ctx: Context) : View(ctx) {
         main.removeCallbacks(traffic)
     }
 
-    fun refresh() { readSignal(); readNet(); invalidate() }
+    fun refresh() { readSignal(); readNet(); readRinger(); readAlarm(); invalidate() }
 
     private fun readRinger() {
-        silent = context.getSystemService(AudioManager::class.java).ringerMode != AudioManager.RINGER_MODE_NORMAL
+        ringerMode = context.getSystemService(AudioManager::class.java).ringerMode
     }
 
     private fun readAlarm() {
-        alarm = context.getSystemService(AlarmManager::class.java).nextAlarmClock != null
+        // nextAlarmClock covers clock apps using setAlarmClock; some OEM clocks only fill
+        // NEXT_ALARM_FORMATTED, so either one means an alarm is set.
+        @Suppress("DEPRECATION")
+        val formatted = runCatching {
+            android.provider.Settings.System.getString(context.contentResolver, android.provider.Settings.System.NEXT_ALARM_FORMATTED)
+        }.getOrNull()
+        alarm = context.getSystemService(AlarmManager::class.java).nextAlarmClock != null || !formatted.isNullOrBlank()
     }
 
     private fun readNet() {
@@ -352,16 +359,42 @@ class StatusBarView(ctx: Context) : View(ctx) {
         var rx = (if (holeRightSide) holeL else width - sidePad) - tw
         clockLeft = rx; clockRight = rx + tw
         canvas.drawText(time, rx, baseline, clockPaint)
+        // Reserve [w] just left of what is already drawn; null when a centred hole leaves no room.
+        fun reserve(w: Float): Float? {
+            if (cut != null && !holeLeftSide && !holeRightSide && rx - px(GAP) - w < holeR) return null
+            rx -= px(GAP) + w
+            return rx
+        }
         fun drawLeftOf(res: Int) {
             val ink = ink(res)
-            val w = iconH * ink.width() / ink.height()
-            // Right items stop at a centred hole.
-            if (cut != null && !holeLeftSide && !holeRightSide && rx - px(GAP) - w < holeR) return
-            rx -= px(GAP) + w
-            drawCrop(bmp(res), ink, rx)
+            val x = reserve(iconH * ink.width() / ink.height()) ?: return
+            drawCrop(bmp(res), ink, x)
+        }
+        // Vibrate has no N9 status art of its own (the N9 showed the silent icon for both):
+        // a phone outline with vibration arcs, drawn in the same white line as the other icons.
+        fun drawVibrateLeftOf() {
+            val w = iconH * 0.95f
+            val x = reserve(w) ?: return
+            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = N9.COLOR_INVERTED_FOREGROUND; style = android.graphics.Paint.Style.STROKE
+                strokeWidth = px(1.6f); strokeCap = android.graphics.Paint.Cap.ROUND
+            }
+            val cx = x + w / 2f; val cy = iy + iconH / 2f
+            val pw = iconH * 0.34f; val ph = iconH * 0.72f
+            canvas.drawRoundRect(cx - pw / 2f, cy - ph / 2f, cx + pw / 2f, cy + ph / 2f, px(2f), px(2f), p)
+            for (side in intArrayOf(-1, 1)) {
+                val ax = cx + side * iconH * 0.30f
+                canvas.drawArc(android.graphics.RectF(ax - iconH * 0.16f, cy - iconH * 0.30f, ax + iconH * 0.16f, cy + iconH * 0.30f),
+                    if (side < 0) 110f else -70f, 140f, false, p)
+            }
+        }
+        // Left to right: notifier, alarm, ringer (vibrate/silent), clock — the alarm sits
+        // right beside the sound/vibrate/silent status icon.
+        when (ringerMode) {
+            AudioManager.RINGER_MODE_VIBRATE -> drawVibrateLeftOf()
+            AudioManager.RINGER_MODE_SILENT -> drawLeftOf(R.drawable.n9_status_silent)
         }
         if (alarm) drawLeftOf(R.drawable.n9_status_alarm)
-        if (silent) drawLeftOf(R.drawable.n9_status_silent)
         if (notifier) drawLeftOf(R.drawable.n9_status_notifier)
     }
 

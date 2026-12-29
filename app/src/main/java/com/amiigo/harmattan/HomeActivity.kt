@@ -438,6 +438,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        LiveIcons.start(this) // Clock hands + Maps north needle, only while home is on screen
         EventStore.ensureNotificationListener()
         // Interface scale changed in Home settings: rebuild everything at the new size.
         if (seenLayout == -1) seenLayout = Apps.layoutVersion
@@ -494,6 +495,7 @@ class HomeActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        LiveIcons.stop()
         resumed = false
         switcher.visibleNow = false
     }

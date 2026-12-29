@@ -51,6 +51,7 @@ class LauncherPanel(ctx: Context) : FrameLayout(ctx) {
         addView(pannable, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(toolbar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         Apps.addListener { grid.sync() }
+        Apps.addLiveListener { grid.invalidateLive() }
         EventStore.addBadgeListener { grid.invalidate() }
         grid.sync()
     }
@@ -378,6 +379,16 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
         b.item = i
         b.invalidate()
         return b
+    }
+
+    /** Redraw only the buttons showing a live icon (Clock hands, Maps needle), folder minis included. */
+    fun invalidateLive() {
+        for (b in mainButtons + folderButtons) {
+            val e = b.entry
+            val f = b.folder
+            if (e?.role == "clock" || e?.role == "maps" ||
+                f?.apps?.take(4)?.any { it.role == "clock" || it.role == "maps" } == true) b.invalidate()
+        }
     }
 
     fun sync() {
