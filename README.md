@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.17-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.18-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -117,7 +117,7 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
 
-## 1.0.17-beta — sections Actualité / Info sport supprimées, un seul ajout de flux RSS
+## 1.0.18-beta — sections Actualité / Info sport supprimées, un seul ajout de flux RSS
 
 - **Les sections Actualité et Info sport sont supprimées** des options du feed : plus d'interrupteurs ni de listes d'adresses en double, et l'option d'ajout de flux n'apparaît plus qu'**une seule fois**.
 - **Une seule liste « Flux RSS »** dans le menu Feed : tous les flux (actualité, info sport, podcasts, dont L'After Foot et les flux OPML) y sont réunis avec leur nom et leur état activé/masqué, migrés automatiquement une fois. Un flux supprimé de cette liste ne revient pas.

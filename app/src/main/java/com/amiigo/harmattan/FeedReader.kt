@@ -19,7 +19,6 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -163,45 +162,30 @@ object FeedReader {
         }
         card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // Boutons du bas : supprimer à gauche, écouter un podcast, ou ouvrir la page d'origine.
-        // La fermeture se fait par la croix en haut à droite.
-        val buttons = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(14), dp(10), dp(14), dp(22))
-        }
-        fun actionButton(text: String, primary: Boolean, delete: Boolean = false, action: () -> Unit) = Button(ctx).apply {
-            this.text = text
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = if (primary) N9.bold else N9.regular
-            background = GradientDrawable().apply {
-                setColor(when {
-                    delete -> 0xFF8E1F1F.toInt()
-                    primary -> 0xFF1565C0.toInt()
-                    else -> 0xFF262626.toInt()
-                })
-                cornerRadius = dp(16).toFloat()
-            }
-            setOnClickListener { action() }
-        }
-        buttons.addView(actionButton("Supprimer", false, delete = true) {
+        // Boutons du bas : la vraie barre AmiiGo (mêmes boutons sombres que
+        // Feed / Settings / Done), pour une fenêtre bien intégrée.
+        // Supprimer à gauche, écouter un podcast, ou ouvrir la page d'origine ;
+        // la fermeture se fait par la croix en haut à droite.
+        val actions = ArrayList<Pair<String, () -> Unit>>()
+        actions += "Supprimer" to {
             EventStore.markFeedItemRead(item)
             dialog.dismiss()
-        }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(8) })
+        }
         audioUrl(item)?.let { audio ->
-            buttons.addView(actionButton("▶ Écouter", true) {
+            actions += "Écouter" to {
                 dialog.dismiss()
                 EventStore.openLink(audio, item.pkg)
-            }, LinearLayout.LayoutParams(0, dp(54), 1.25f).apply { marginEnd = dp(8) })
+            }
         }
         articleUrl(item)?.let { article ->
-            buttons.addView(actionButton("Original", audioUrl(item) == null) {
+            actions += "Original" to {
                 dialog.dismiss()
                 EventStore.openLink(article, item.pkg)
-            }, LinearLayout.LayoutParams(0, dp(54), 1.1f))
+            }
         }
-        card.addView(buttons)
+        val toolbar = EditToolbar(ctx, actions, inRow = true)
+        card.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        toolbar.post { toolbar.show(true) }
 
         dialog.setContentView(card)
         dialog.setCanceledOnTouchOutside(false)

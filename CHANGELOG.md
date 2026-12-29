@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.18-beta — 29 December 2026
+
+- **Chosen apps' notifications reach the feed again**: group summaries with no child notification are kept as feed posts, social notifications that only fill the alternative title/text fields (big title, conversation title, inbox lines) are read, the notification listener is reconnected when access is granted but Android left it unbound after an update, and RSS headlines can no longer evict every app post from the persistent feed.
+- **Feed options say when notification access is missing** and offer reconnecting it, instead of silently showing chosen apps that can never post.
+- **The full-screen reader uses the real AmiiGo button bar** (the same dark Feed / Settings / Done pills), so Supprimer / Écouter / Original look integrated instead of red and blue buttons.
+
 ## 1.0.17-beta — 29 December 2026
 
 - **The News and Sport info sections are removed** from the feed options: no more duplicate switches, address lists, or add/search entries shown twice.

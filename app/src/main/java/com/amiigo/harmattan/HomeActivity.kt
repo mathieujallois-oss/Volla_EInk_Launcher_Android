@@ -437,6 +437,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        EventStore.ensureNotificationListener()
         // Interface scale changed in Home settings: rebuild everything at the new size.
         if (seenLayout == -1) seenLayout = Apps.layoutVersion
         else if (seenLayout != Apps.layoutVersion) {

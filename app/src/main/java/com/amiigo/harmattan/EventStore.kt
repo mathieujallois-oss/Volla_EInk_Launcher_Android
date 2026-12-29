@@ -3,6 +3,7 @@ package com.amiigo.harmattan
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -22,6 +23,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
 import org.json.JSONObject
@@ -99,7 +102,52 @@ object EventStore {
     fun setFeedApps(s: Set<String>) {
         prefs.edit().putStringSet("feed_apps", HashSet(s)).apply()
         prune()
+        // Les notifications déjà présentes des applications cochées entrent aussitôt.
+        ensureNotificationListener()
         refresh()
+    }
+
+    /** L'accès aux notifications est-il accordé à notre écouteur ? */
+    fun notificationAccessGranted(): Boolean {
+        if (!::app.isInitialized) return false
+        val enabled = Settings.Secure.getString(app.contentResolver, "enabled_notification_listeners")
+            ?: return false
+        val component = ComponentName(app, EventsListenerService::class.java)
+        return enabled.split(':').any {
+            it.equals(component.flattenToString(), true) ||
+                it.equals(component.flattenToShortString(), true)
+        }
+    }
+
+    private var listenerToggleTried = false
+
+    /**
+     * Après une mise à jour, Android peut laisser l'accès accordé mais l'écouteur
+     * non relié : les applications cochées ne postent alors plus rien dans le feed.
+     * On force la reconnexion, puis, si elle ne vient pas, un cycle
+     * désactiver/réactiver du composant, une seule fois par processus.
+     */
+    fun ensureNotificationListener() {
+        if (!::app.isInitialized || service != null || !notificationAccessGranted()) return
+        val component = ComponentName(app, EventsListenerService::class.java)
+        runCatching { NotificationListenerService.requestRebind(component) }
+        if (listenerToggleTried) return
+        listenerToggleTried = true
+        main.postDelayed({
+            if (service != null || !notificationAccessGranted()) return@postDelayed
+            runCatching {
+                val pm = app.packageManager
+                pm.setComponentEnabledSetting(component,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+                pm.setComponentEnabledSetting(component,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+            }
+            main.postDelayed({
+                if (service == null && notificationAccessGranted()) {
+                    runCatching { NotificationListenerService.requestRebind(component) }
+                }
+            }, 600)
+        }, 1_500)
     }
 
     fun init(ctx: Context) {
@@ -165,8 +213,16 @@ object EventStore {
         recountBadges()
         val items = ArrayList<EventItem>()
         val feedItems = ArrayList<EventItem>()
+        // Un résumé de groupe ne devient un post que s'il est seul : avec ses
+        // notifications filles, ce sont elles qui portent le contenu.
+        val childGroups = list.filter {
+            it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+        }.map { it.packageName + "|" + it.groupKey }.toSet()
         for (sbn in list) {
-            if (isFeed(sbn)) feedItem(sbn)?.let { feedItems += it } else toItem(sbn)?.let { items += it }
+            val summary = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+            if (isFeed(sbn) && !(summary && (sbn.packageName + "|" + sbn.groupKey) in childGroups)) {
+                feedItem(sbn)?.let { feedItems += it }
+            } else if (!isFeed(sbn)) toItem(sbn)?.let { items += it }
         }
         real = items.sortedByDescending { it.time }
         if (feedItems.isNotEmpty()) mergeFeed(feedItems) else changed()
@@ -175,7 +231,14 @@ object EventStore {
     fun onPosted(sbn: StatusBarNotification) {
         recountBadges()
         if (isFeed(sbn)) {
-            feedItem(sbn)?.let { unseen = true; mergeFeed(listOf(it)) }
+            // Résumé de groupe accompagné de ses filles : elles postent, pas lui.
+            val summary = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+            val hasChild = summary && runCatching { service?.activeNotifications }.getOrNull()
+                ?.any {
+                    it.packageName == sbn.packageName && it.groupKey == sbn.groupKey &&
+                        it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+                } == true
+            if (!hasChild) feedItem(sbn)?.let { unseen = true; mergeFeed(listOf(it)) }
             return
         }
         val item = toItem(sbn) ?: return
@@ -265,36 +328,57 @@ object EventStore {
 
     private fun isFeed(sbn: StatusBarNotification): Boolean {
         val n = sbn.notification
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
+        // Les résumés de groupe des applications cochées comptent aussi : certaines
+        // applications sociales ne postent que le résumé. setActive/onPosted
+        // écartent le résumé quand ses notifications filles sont là.
         return sbn.packageName in feedApps || (n.category == Notification.CATEGORY_SOCIAL && !prefs.contains("feed_apps"))
     }
 
     private fun skip(sbn: StatusBarNotification): Boolean {
         val n = sbn.notification
         if (sbn.packageName == app.packageName) return true
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return true
+        // Résumé de groupe : écarté des notifications, gardé comme post pour les
+        // applications du feed (filtré plus haut quand ses filles existent).
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0 && !isFeed(sbn)) return true
         // Media players are shown by the Now Playing row when that's on; otherwise as notifications.
         if (SHOW_NOW_PLAYING && (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) || n.category == Notification.CATEGORY_TRANSPORT)) return true
         // Ongoing ones (charging, USB, private tabs, downloads) only when chosen in settings.
         if (sbn.isOngoing && n.category != Notification.CATEGORY_CALL && !showOngoing) return true
-        if (n.extras.getCharSequence(Notification.EXTRA_TITLE).isNullOrBlank() &&
-            n.extras.getCharSequence(Notification.EXTRA_TEXT).isNullOrBlank()) return true
+        val (title, text) = texts(n)
+        if (title.isBlank() && text.isNullOrBlank()) return true
         // System placeholders that are only an internal name, like Samsung's "MediaOngoingActivity".
-        if (n.extras.getCharSequence(Notification.EXTRA_TEXT).isNullOrBlank() &&
-            Regex("^[A-Z][a-z]+([A-Z][a-z]+){2,}$").matches(n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty())) return true
+        if (text.isNullOrBlank() &&
+            Regex("^[A-Z][a-z]+([A-Z][a-z]+){2,}$").matches(title)) return true
         return false
     }
 
     private fun texts(n: Notification): Pair<String, String?> {
         val e = n.extras
-        val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        var text = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim()
+        fun extra(key: String) = e.getCharSequence(key)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        // Les applications sociales remplissent souvent les champs alternatifs
+        // (titre déplié, conversation, lignes de boîte de réception) sans le
+        // titre/texte de base : les lire tous, sinon le post est rejeté vide.
+        val title = extra(Notification.EXTRA_TITLE)
+            ?: extra(Notification.EXTRA_TITLE_BIG)
+            ?: extra(Notification.EXTRA_CONVERSATION_TITLE)
+            ?: extra(Notification.EXTRA_SUB_TEXT)
+            ?: ""
+        var text = extra(Notification.EXTRA_BIG_TEXT)
+            ?: extra(Notification.EXTRA_TEXT)
+            ?: extra(Notification.EXTRA_SUMMARY_TEXT)
+            ?: extra(Notification.EXTRA_INFO_TEXT)
+            ?: e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                ?.map { it?.toString()?.trim().orEmpty() }
+                ?.filter { it.isNotEmpty() }
+                ?.takeIf { it.isNotEmpty() }
+                ?.joinToString("\n")
         // MessagingStyle: use the latest message.
         @Suppress("DEPRECATION")
         val msgs = e.getParcelableArray(Notification.EXTRA_MESSAGES)
         if (msgs != null && msgs.isNotEmpty()) {
             (msgs.last() as? Bundle)?.getCharSequence("text")?.let { text = it.toString() }
         }
+        if (text == title) text = null
         return title to text?.takeIf { it.isNotEmpty() }
     }
 
@@ -588,7 +672,13 @@ object EventStore {
             EventItem(i.key, i.pkg, i.title, i.body, i.subtitle, i.time, icon, i.image, i.intent, i.link, i.source, i.clearable, i.origin, i.articleLink, i.audioLink, i.fullBody)
         } ?: i
         for (i in unread) byKey[i.key] = i
-        realFeed = byKey.values.sortedByDescending { it.time }.take(MAX_FEED)
+        val sorted = byKey.values.sortedByDescending { it.time }
+        val kept = sorted.take(MAX_FEED).toMutableList()
+        // Les titres RSS ne doivent pas évincer tous les posts des applications
+        // cochées : leurs 30 plus récents restent, même plus anciens.
+        val keptKeys = kept.map { it.key }.toHashSet()
+        kept += sorted.filter { it.origin == null && it.key !in keptKeys }.take(30)
+        realFeed = kept.sortedByDescending { it.time }
         changed()
         val snapshot = realFeed
         io.execute { saveFeed(snapshot) }
@@ -772,6 +862,7 @@ object EventStore {
 
     /** "Refresh": re-read active notifications and fetch the feed sources. */
     fun refresh(force: Boolean = false) {
+        if (service == null) ensureNotificationListener()
         service?.let { s -> runCatching { setActive(s.activeNotifications ?: emptyArray()) } }
         prune()
         if (refreshing && !force) return

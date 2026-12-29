@@ -856,6 +856,17 @@ class SettingsActivity : Activity() {
     }
 
     private fun feed() {
+        // Sans accès aux notifications, les applications cochées ne peuvent rien
+        // poster dans le feed : le dire ici, pas seulement dans Today.
+        if (!notificationsAllowed()) {
+            item("Allow notification access", "Needed for the chosen apps to post in the feed") {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+        } else if (EventStore.service == null) {
+            item("Reconnect notifications", "Access is allowed but Android has not reconnected the listener yet") {
+                EventStore.ensureNotificationListener(); EventStore.refresh()
+            }
+        }
         feedExtrasOptions()
         val feedApps = EventStore.feedApps
         val feedNames = Apps.installed.filter { it.pkg in feedApps }.map { it.label }.distinct()

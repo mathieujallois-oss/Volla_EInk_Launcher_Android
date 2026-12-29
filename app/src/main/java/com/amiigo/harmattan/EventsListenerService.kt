@@ -17,6 +17,8 @@ class EventsListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         if (EventStore.service === this) EventStore.service = null
+        // Accès toujours accordé mais écouteur dérelié (mise à jour…) : reconnecter.
+        EventStore.ensureNotificationListener()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) = EventStore.onPosted(sbn)
