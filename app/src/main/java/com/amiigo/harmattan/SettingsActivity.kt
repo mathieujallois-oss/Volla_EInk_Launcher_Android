@@ -760,13 +760,108 @@ class SettingsActivity : Activity() {
             dialog().setTitle("Signe").setItems(TodayExtras.SIGNS) { _, i -> TodayExtras.sign = i; build() }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
-        switchItem("Actualité", "Les titres franceinfo et Le Monde dans le feed, ouverts au toucher", TodayExtras.showNews) { TodayExtras.showNews = it }
+        switchItem("Actualité", "Les titres des adresses ci-dessous dans le feed, ouverts au toucher", TodayExtras.showNews) { TodayExtras.showNews = it }
+        feedUrlsOptions("news", "Adresses Actualité")
         switchItem("Sport", "Scores et actualités des 12 sports dans le feed ; toucher Sport ouvre le module complet", TodayExtras.showSport) { TodayExtras.showSport = it }
+        feedUrlsOptions("sport", "Adresses Sport")
         switchItem("Jeux", "Bibliothèque Game Boy et Game Boy Color dans le feed, image du jeu en cours, console noir OLED", TodayExtras.showGames) { TodayExtras.showGames = it }
         if (TodayExtras.showGames) item("Ouvrir les jeux", TodayExtras.lastGameTitle(this) ?: "Ajouter une ROM .gb ou .gbc") { TodayExtras.openGames(this) }
         group("Ordre du feed", labelled = true)
         val order = TodayExtras.feedOrder
         for ((i, id) in order.withIndex()) feedOrderRow(id, i, order.size)
+    }
+
+    /**
+     * Les adresses RSS/podcast d'un bloc du feed (Actualité ou Sport), toutes listées :
+     * toucher une adresse pour la modifier ou la supprimer, bouton pour en ajouter une.
+     */
+    private fun feedUrlsOptions(kind: String, title: String) {
+        group(title, labelled = true)
+        val urls = TodayExtras.urlsFor(kind)
+        if (urls.isEmpty()) note("Aucune adresse : ce bloc ne montrera aucun titre.")
+        for (url in urls) feedUrlRow(kind, url)
+        item("Ajouter une adresse RSS ou podcast", null) { editFeedUrl(kind, null) }
+        val defaults = if (kind == "sport") TodayExtras.DEFAULT_SPORT_URLS else TodayExtras.DEFAULT_NEWS_URLS
+        if (urls != defaults) item("Rétablir les adresses d'origine", defaults.joinToString("\n")) {
+            TodayExtras.resetUrls(kind); build()
+        }
+    }
+
+    /** Une adresse du feed : nom lisible et adresse entière ; toucher pour modifier/supprimer. */
+    private fun feedUrlRow(kind: String, url: String) {
+        val name = TodayExtras.URL_NAMES[url]
+            ?: runCatching { java.net.URL(url).host.removePrefix("www.") }.getOrDefault(url)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = N9.ipx(72)
+            setPadding(indent, N9.ipx(6), indent, N9.ipx(6))
+            background = pressedBg()
+            setOnClickListener { editFeedUrl(kind, url) }
+        }
+        row.addView(android.widget.ImageView(this).apply {
+            setImageBitmap(EventStore.masked(N9.bitmap(this@SettingsActivity, R.drawable.n9_app_rss)))
+        }, LinearLayout.LayoutParams(N9.ipx(48), N9.ipx(48)).apply { marginEnd = N9.ipx(16) })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(text(name, N9.FONT_DEFAULT, Color.WHITE).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        texts.addView(text(url, N9.FONT_XSMALL, N9.COLOR_INVERTED_SECONDARY_FOREGROUND).apply {
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        })
+        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(android.widget.ImageView(this).apply {
+            setImageBitmap(N9.bitmap(this@SettingsActivity, R.drawable.n9_drilldown))
+        }, LinearLayout.LayoutParams(N9.ipx(32), N9.ipx(32)).apply { marginStart = N9.ipx(8) })
+        list.addView(row, fullWidth())
+        lastRow = null
+    }
+
+    /** Ajoute ([old] nul) ou modifie une adresse RSS/podcast, vérifiée avant d'être gardée. */
+    private fun editFeedUrl(kind: String, old: String?) {
+        val bloc = if (kind == "sport") "Sport" else "Actualité"
+        val input = EditText(this).apply {
+            hint = "Adresse du flux RSS ou podcast"
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(old.orEmpty())
+            setSelection(text.length)
+        }
+        val box = LinearLayout(this).apply { setPadding(N9.ipx(24), N9.ipx(8), N9.ipx(24), 0); addView(input) }
+        val builder = dialog()
+            .setTitle(if (old == null) "Ajouter une adresse $bloc" else "Modifier l'adresse $bloc")
+            .setView(box)
+            .setPositiveButton(if (old == null) "Ajouter" else "Enregistrer") { _, _ ->
+                val v = input.text.toString().trim()
+                if (v.isEmpty() || v == old) return@setPositiveButton
+                Toast.makeText(this, "Vérification de l'adresse…", Toast.LENGTH_SHORT).show()
+                Rss.resolve(this, Rss.Kind.WEBSITE, v) { found ->
+                    runOnUiThread {
+                        val url = found.url
+                        when {
+                            url == null -> Toast.makeText(this, found.error, Toast.LENGTH_LONG).show()
+                            url != old && url in TodayExtras.urlsFor(kind) ->
+                                Toast.makeText(this, "Cette adresse est déjà dans $bloc", Toast.LENGTH_LONG).show()
+                            old == null -> {
+                                TodayExtras.addUrl(kind, url)
+                                Toast.makeText(this, "Adresse ajoutée à $bloc", Toast.LENGTH_SHORT).show(); build()
+                            }
+                            else -> {
+                                TodayExtras.replaceUrl(kind, old, url)
+                                Toast.makeText(this, "Adresse $bloc modifiée", Toast.LENGTH_SHORT).show(); build()
+                            }
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+        if (old != null) builder.setNeutralButton("Supprimer") { _, _ ->
+            dialog().setTitle("Supprimer cette adresse $bloc ?")
+                .setMessage(old)
+                .setPositiveButton("Supprimer") { _, _ -> TodayExtras.removeUrl(kind, old); build() }
+                .setNegativeButton(android.R.string.cancel, null).show()
+        }
+        builder.show()
     }
 
     /** Une ligne de l'ordre du feed : monter / descendre l'élément, effet immédiat. */
@@ -823,7 +918,7 @@ class SettingsActivity : Activity() {
             item("Reddit icons", if (EventStore.redditClientId != null) "On — subreddit and user icons come from Reddit"
                 else "Letters for now — tap to add a Reddit app ID for the real icons") { redditIcons() }
         }
-        item("Add a source", null) { addAccount() }
+        item("Add a source", "Flux RSS, podcast ou compte") { addAccount() }
     }
 
     // ---- dialogs ----
@@ -837,20 +932,23 @@ class SettingsActivity : Activity() {
             EventStore.feedApps, keyOf = { it.pkg }, dim = false) { EventStore.setFeedApps(it); build() }
     }
 
-    /** A feed source: its icon, name and address; tap to remove it (and its posts). */
+    /** A feed source: its icon, name and address; tap to edit its address or remove it. */
     private fun sourceRow(url: String) {
         val name = EventStore.sourceName(url)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = N9.ipx(72)
-            setPadding(0, N9.ipx(6), 0, N9.ipx(6))
             setPadding(indent, N9.ipx(6), indent, N9.ipx(6))
             background = pressedBg()
             setOnClickListener {
-                dialog().setTitle("Remove $name?")
-                    .setMessage("Its posts are removed from the feed too.")
-                    .setPositiveButton("Remove") { _, _ -> EventStore.removeSource(url); build() }
+                dialog().setTitle(name)
+                    .setItems(arrayOf("Modifier l'adresse RSS ou podcast", "Supprimer")) { _, i ->
+                        if (i == 0) editSource(url) else dialog().setTitle("Supprimer $name ?")
+                            .setMessage("Ses articles ou épisodes sont aussi retirés du feed.")
+                            .setPositiveButton("Supprimer") { _, _ -> EventStore.removeSource(url); build() }
+                            .setNegativeButton(android.R.string.cancel, null).show()
+                    }
                     .setNegativeButton(android.R.string.cancel, null).show()
             }
         }
@@ -865,6 +963,39 @@ class SettingsActivity : Activity() {
         })
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
         list.addView(row, fullWidth())
+    }
+
+    /** Modifie l'adresse d'une source RSS/podcast du feed, vérifiée avant d'être gardée. */
+    private fun editSource(old: String) {
+        val input = EditText(this).apply {
+            hint = "Adresse du flux RSS ou podcast"
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(old)
+            setSelection(text.length)
+        }
+        val box = LinearLayout(this).apply { setPadding(N9.ipx(24), N9.ipx(8), N9.ipx(24), 0); addView(input) }
+        dialog().setTitle("Modifier l'adresse").setView(box)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val v = input.text.toString().trim()
+                if (v.isEmpty() || v == old) return@setPositiveButton
+                Toast.makeText(this, "Vérification de l'adresse…", Toast.LENGTH_SHORT).show()
+                Rss.resolve(this, Rss.Kind.WEBSITE, v) { found ->
+                    runOnUiThread {
+                        val url = found.url
+                        when {
+                            url == null -> Toast.makeText(this, found.error, Toast.LENGTH_LONG).show()
+                            url != old && url in EventStore.rssSources ->
+                                Toast.makeText(this, "Cette adresse est déjà dans le feed", Toast.LENGTH_LONG).show()
+                            else -> {
+                                EventStore.replaceSource(old, url, found.title, found.feed?.items.orEmpty())
+                                Toast.makeText(this, "Adresse modifiée", Toast.LENGTH_SHORT).show(); build()
+                            }
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     /** Reddit only hands out community icons to its API: ask for the user's own (free) app ID. */

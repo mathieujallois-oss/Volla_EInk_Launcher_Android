@@ -264,14 +264,62 @@ object TodayExtras {
 
     // ---- actualité et sport (flux RSS, comme le reste du feed) ----
 
-    private val NEWS_URLS = listOf(
+    /** Les adresses d'origine, proposées au premier lancement et restaurables. */
+    val DEFAULT_NEWS_URLS = listOf(
         "https://www.francetvinfo.fr/titres.rss",
         "https://www.lemonde.fr/rss/une.xml",
     )
-    private val SPORT_URLS = listOf(
+    val DEFAULT_SPORT_URLS = listOf(
         "https://www.francetvinfo.fr/sports.rss",
         "https://www.lequipe.fr/rss/actu_rss.xml",
     )
+
+    /** Nom lisible des adresses d'origine, pour les reconnaître dans les options. */
+    val URL_NAMES = mapOf(
+        "https://www.francetvinfo.fr/titres.rss" to "franceinfo — titres",
+        "https://www.lemonde.fr/rss/une.xml" to "Le Monde — à la une",
+        "https://www.francetvinfo.fr/sports.rss" to "franceinfo — sport",
+        "https://www.lequipe.fr/rss/actu_rss.xml" to "L'Équipe — actualité",
+    )
+
+    /**
+     * Les adresses RSS/podcast d'un bloc ("news" ou "sport"), modifiables dans les
+     * options du feed. Tant que rien n'a été touché, ce sont les adresses d'origine ;
+     * une liste vidée à la main reste vide (pas de retour forcé aux origines).
+     */
+    fun urlsFor(kind: String): List<String> {
+        val key = if (kind == "sport") "sport_urls" else "news_urls"
+        if (!prefs.contains(key)) return if (kind == "sport") DEFAULT_SPORT_URLS else DEFAULT_NEWS_URLS
+        return prefs.getString(key, "").orEmpty().lines().map { it.trim() }
+            .filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()
+    }
+
+    val newsUrls: List<String> get() = urlsFor("news")
+    val sportUrls: List<String> get() = urlsFor("sport")
+
+    private var urlsGeneration = 0
+
+    /** Remplace les adresses d'un bloc, oublie ses titres et relit aussitôt. */
+    fun setUrls(kind: String, urls: List<String>) {
+        val clean = urls.map { it.trim() }
+            .filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()
+        val key = if (kind == "sport") "sport_urls" else "news_urls"
+        prefs.edit().putString(key, clean.joinToString("\n")).putLong("extras_update", 0L).apply()
+        urlsGeneration++
+        if (kind == "sport") sport = emptyList() else news = emptyList()
+        changed()
+        refresh(force = true)
+    }
+
+    fun addUrl(kind: String, url: String) = setUrls(kind, urlsFor(kind) + url)
+
+    fun removeUrl(kind: String, url: String) = setUrls(kind, urlsFor(kind).filter { it != url })
+
+    fun replaceUrl(kind: String, old: String, new: String) =
+        setUrls(kind, urlsFor(kind).map { if (it == old) new else it })
+
+    fun resetUrls(kind: String) =
+        setUrls(kind, if (kind == "sport") DEFAULT_SPORT_URLS else DEFAULT_NEWS_URLS)
 
     var news: List<EventItem> = emptyList()
         private set
@@ -286,13 +334,18 @@ object TodayExtras {
         if (!force && !stale && (news.isNotEmpty() || sport.isNotEmpty())) return
         if (!showNews && !showSport) return
         refreshing = true
+        val generation = urlsGeneration
+        val wantedNews = newsUrls
+        val wantedSport = sportUrls
         io.execute {
-            val freshNews = if (showNews) fetchAll(NEWS_URLS) else news
-            val freshSport = if (showSport) fetchAll(SPORT_URLS) else sport
+            val freshNews = if (showNews) fetchAll(wantedNews) else emptyList()
+            val freshSport = if (showSport) fetchAll(wantedSport) else emptyList()
             main.post {
                 refreshing = false
-                if (freshNews.isNotEmpty()) news = freshNews
-                if (freshSport.isNotEmpty()) sport = freshSport
+                // Les adresses ont changé pendant la lecture : on ne remet pas les anciens titres.
+                if (generation != urlsGeneration) { refresh(force = true); return@post }
+                if (freshNews.isNotEmpty() || wantedNews.isEmpty() || !showNews) news = freshNews
+                if (freshSport.isNotEmpty() || wantedSport.isEmpty() || !showSport) sport = freshSport
                 prefs.edit().putLong("extras_update", System.currentTimeMillis()).apply()
                 changed()
             }

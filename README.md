@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.8-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.9-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,12 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.9-beta — adresses RSS et podcast modifiables
+
+- Toutes les adresses actuelles du feed sont listées et modifiables dans les options : Actualité (franceinfo titres, Le Monde à la une) et Sport (franceinfo sport, L'Équipe), adresse entière affichée.
+- Toucher une adresse pour la modifier ou la supprimer, bouton pour ajouter une adresse RSS ou podcast dans Actualité ou Sport, et retour possible aux adresses d'origine. Chaque adresse est vérifiée avant d'être gardée et les titres sont relus aussitôt.
+- Les sources générales du feed (menu **Add a source**) sont aussi modifiables : toucher une source pour changer son adresse RSS/podcast ou la supprimer, articles et épisodes de l'ancienne adresse retirés.
 
 ## 1.0.8-beta — retour du feed d'origine pour actualité et sport
 

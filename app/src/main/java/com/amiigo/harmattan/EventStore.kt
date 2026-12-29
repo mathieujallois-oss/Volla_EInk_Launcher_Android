@@ -635,6 +635,19 @@ object EventStore {
         prune()
     }
 
+    /** Remplace l'adresse d'une source (RSS ou podcast) en gardant sa place dans la liste. */
+    fun replaceSource(old: String, new: String, name: String?, items: List<EventItem>) {
+        if (old == new) { name?.let { setSourceName(new, it) }; if (items.isNotEmpty()) mergeFeed(items); return }
+        prefs.edit().putString("rss", rssSources.map { if (it == old) new else it }.distinct().joinToString(NL)).apply()
+        val names = runCatching { JSONObject(prefs.getString("rss_names", "{}")!!) }.getOrDefault(JSONObject())
+        names.remove(old)
+        if (!name.isNullOrEmpty()) names.put(new, name)
+        prefs.edit().putString("rss_names", names.toString()).apply()
+        Rss.forgetIcon(app, old)
+        prune()
+        if (items.isNotEmpty()) mergeFeed(items) else refresh(force = true)
+    }
+
     var refreshing = false
         private set
 

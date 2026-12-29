@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.9-beta — 29 December 2026
+
+- **News and sport feed addresses are editable**: the current addresses (franceinfo headlines, Le Monde front page, franceinfo sport, L'Équipe) are listed in full in the feed options; tap one to edit or delete it, add another RSS or podcast address to News or Sport, or restore the original addresses. Addresses are checked before being kept and headlines reload straight away.
+- **General feed sources are editable too**: tap a source added through **Add a source** to change its RSS/podcast address or remove it; the old address's posts or episodes leave the feed.
+
 ## 1.0.8-beta — 29 December 2026
 
 - **News and sport return to the original feed**: headlines directly in the feed again, with separate News and Sport switches; the 1.0.7 News & Sport section is removed.
