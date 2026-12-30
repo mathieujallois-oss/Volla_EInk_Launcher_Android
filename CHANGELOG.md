@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.35-beta — 30 December 2026
+
+- **Compilation fix**: the live Calendar icon's page-curl shading called `Path.quadraticTo`, which does not exist on Android; it is `Path.quadTo`. Everything else from 1.0.34 is unchanged (live Clock/Maps/Calendar cut to the exact N9 icon silhouette, real day on Calendar). Verified by compiling all Kotlin sources locally against android.jar (API 34) with kotlinc 1.9.24.
+
 ## 1.0.34-beta — 30 December 2026
 
 - **Clock, Maps and Calendar live icons in the exact shape of the other icons**: the live Clock (real hands) and Maps (needle to real north) tiles were approximated rounded rectangles, visibly squarer than the original N9 squircle around them. All three live icons are now cut with the alpha silhouette of an original N9 icon, so outline, inset and corner curve match the neighbouring icons exactly, folder mini-icons included.

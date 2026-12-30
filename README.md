@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.34-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.35-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,10 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.35-beta — correction de compilation des icônes vivantes
+
+- **Erreur de compilation corrigée** : l'ombre de page cornée de l'icône Calendrier vivante appelait `Path.quadraticTo`, qui n'existe pas sur Android ; c'est `Path.quadTo`. Le reste de la 1.0.34 est inchangé : Horloge, GPS et Calendrier vivants découpés dans la forme exacte des autres icônes N9, jour réel sur le Calendrier.
 
 ## 1.0.34-beta — Horloge, GPS et Calendrier vivants, forme exacte des autres icônes
 

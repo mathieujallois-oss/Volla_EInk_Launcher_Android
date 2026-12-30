@@ -297,7 +297,7 @@ object LiveIcons : SensorEventListener {
         // Page curl shading at the lower right, kept inside the silhouette.
         val curl = Path().apply {
             moveTo(size * 0.72f, size.toFloat())
-            quadraticTo(size * 0.86f, size * 0.88f, size.toFloat(), size * 0.70f)
+            quadTo(size * 0.86f, size * 0.88f, size.toFloat(), size * 0.70f)
             lineTo(size.toFloat(), size.toFloat())
             close()
         }
