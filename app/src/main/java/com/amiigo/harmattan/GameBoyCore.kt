@@ -1252,8 +1252,13 @@ private class GameBoyApu {
         muted = m
         // Vider ce qui est déjà dans le tampon, sinon le son continue après la coupure.
         runCatching {
-            if (m) { audioTrack?.pause(); audioTrack?.flush() }
-            else if (!suspended) audioTrack?.play()
+            if (m) {
+                audioTrack?.pause()
+                audioTrack?.flush()
+            } else if (!suspended) {
+                audioTrack?.play()
+            }
+            Unit
         }
         pcmPos = 0
     }
