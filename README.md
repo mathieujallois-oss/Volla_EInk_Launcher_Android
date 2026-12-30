@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.27-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.28-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,12 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.28-beta — notifications LinkedIn dans le feed
+
+- **Le résumé de groupe LinkedIn n'est plus perdu** : il n'est écarté que si une de ses notifications filles devient réellement un post. Si les filles sont vides ou illisibles pour l'écouteur, le résumé (titres en lignes) poste à leur place — à l'arrivée comme à la relecture des notifications actives. Une erreur d'icône ou d'extras ne perd plus le post en silence, et chaque décision est tracée.
+- **Bloc Notifications des applications avant les flux RSS** (migration unique, ordre toujours modifiable) : un post d'application n'est plus enterré sous des dizaines de titres RSS.
+- **Ligne de suivi LinkedIn** dans Feed → Notifications des applications, comme Reddit et Amazon : cochée ou non, notifications actives, dernière reçue et ce qu'elle est devenue.
 
 ## 1.0.27-beta — correction compilation GameBoyCore
 

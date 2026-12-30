@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.28-beta — 30 December 2026
+
+- **LinkedIn group notifications reach the feed**: a group summary is only dropped when one of its child notifications actually becomes a feed post; when the children are empty or unreadable to the listener, the summary (its inbox lines carry the headlines) posts instead, both on arrival and when active notifications are re-read. Icon/extras failures no longer silently lose the post, and every decision is recorded for the diagnostic.
+- **App-notifications block before RSS** (one-time migration, order still editable): an app post is no longer buried under dozens of RSS headlines.
+- **LinkedIn tracking line** in Feed → Notifications des applications, like Reddit and Amazon: chosen or not, active count, last received and what became of it.
+
 ## 1.0.25-beta — 30 December 2026
 
 - **French interface and icon names** when the phone is in French: the names under the N9 icons (Téléphone, Recherche, Calendrier, Horloge, Appareil photo, Galerie, Musique, Vidéo, Boutique, Réglages, Calculatrice…), the Customize Applications menu (Échelle, Taille du texte, Taille des icônes, Icônes, Forme des icônes), settings sections, the Terminé button and the view names (Applications, Aperçu, Aujourd’hui), via `values-fr` resources and locale-aware role names. Other apps keep the name the phone already gives them; a hand-renamed app keeps its name.

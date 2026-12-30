@@ -1109,9 +1109,10 @@ class SettingsActivity : Activity() {
             else "Meego Update s'envoie une notification : si elle disparaît toute seule, la chaîne fonctionne") {
             runNotificationSelfTest()
         }
-        // Suivi par application, pour lever le doute sur Reddit et Amazon :
+        // Suivi par application, pour lever le doute sur LinkedIn, Reddit et Amazon :
         // cochée ou non, notifications actives, dernière reçue et son sort.
         for ((label, prefixes) in listOf(
+            "LinkedIn" to listOf("com.linkedin"),
             "Reddit" to listOf("com.reddit"),
             "Amazon" to listOf("com.amazon"))) {
             val pkgs = Apps.installed.map { it.pkg }.distinct()

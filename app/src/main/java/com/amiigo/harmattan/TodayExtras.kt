@@ -44,6 +44,26 @@ object TodayExtras {
         seedAfterFoot()
         seedAfterFootV13()
         migrateToUnifiedFeeds()
+        migrateAppsBlockBeforeRss()
+    }
+
+    /**
+     * 1.0.28 : le bloc Notifications des applications passe avant les flux
+     * RSS (une fois). Placé après, un post LinkedIn/Instagram était enterré
+     * sous des dizaines de titres RSS et semblait ne jamais arriver.
+     * L'ordre reste modifiable ensuite dans Ordre du feed.
+     */
+    private fun migrateAppsBlockBeforeRss() {
+        if (prefs.getBoolean("apps_block_before_rss_v28", false)) return
+        val order = feedOrder.toMutableList()
+        val appsAt = order.indexOf("apps")
+        val rssAt = order.indexOf("rss")
+        if (appsAt >= 0 && rssAt >= 0 && appsAt > rssAt) {
+            order.removeAt(appsAt)
+            order.add(order.indexOf("rss"), "apps")
+        }
+        prefs.edit().putString("feed_order", order.joinToString(","))
+            .putBoolean("apps_block_before_rss_v28", true).apply()
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
@@ -77,7 +97,7 @@ object TodayExtras {
 
     // ---- ordre des éléments du feed (modifiable dans les options de la vue) ----
 
-    val BLOCKS = listOf("quote", "epub", "horoscope", "espn", "games", "rss", "apps")
+    val BLOCKS = listOf("quote", "epub", "horoscope", "espn", "games", "apps", "rss")
     val BLOCK_LABELS = mapOf(
         "quote" to "Citation", "epub" to "Livre EPUB", "horoscope" to "Horoscope",
         "espn" to "Sport en direct (ESPN)", "games" to "Jeux",
@@ -100,12 +120,12 @@ object TodayExtras {
                 }
                 .filter { it in BLOCKS }.distinct()
             val reconciled = (saved + BLOCKS.filter { it !in saved }).toMutableList()
-            // Séparation 1.0.23 : les notifications des applications ont leur
-            // propre bloc, juste après les flux RSS, à la place qu'occupait
-            // l'ancien bloc mélangé — sans perdre l'ordre déjà choisi.
+            // Séparation 1.0.23, ordre 1.0.28 : les notifications des
+            // applications ont leur propre bloc, juste avant les flux RSS —
+            // après, elles étaient enterrées sous les titres RSS.
             if ("apps" !in saved && "rss" in saved) {
                 reconciled.remove("apps")
-                reconciled.add(reconciled.indexOf("rss") + 1, "apps")
+                reconciled.add(reconciled.indexOf("rss"), "apps")
             }
             return reconciled
         }

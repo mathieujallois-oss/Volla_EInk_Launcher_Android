@@ -147,7 +147,8 @@ object EventStore {
 
     /** Packages suivis même non cochés, pour dire s'ils postent et ce qu'on en fait. */
     private fun isWatched(pkg: String): Boolean =
-        pkg in feedApps || pkg.startsWith("com.reddit") || pkg.startsWith("com.amazon")
+        pkg in feedApps || pkg.startsWith("com.reddit") || pkg.startsWith("com.amazon") ||
+            pkg.startsWith("com.linkedin")
 
     private fun recordDecision(pkg: String, outcome: String) {
         if (!::prefs.isInitialized || !isWatched(pkg)) return
@@ -300,26 +301,77 @@ object EventStore {
         if (m != badgeCounts) { badgeCounts = m; main.post { badgeListeners.forEach { it() } } }
     }
 
+    /** feedItem sans qu'une erreur de lecture (icône, extras…) perde le post en silence. */
+    private fun tryFeedItem(sbn: StatusBarNotification): EventItem? = try {
+        feedItem(sbn)
+    } catch (e: Exception) {
+        recordDecision(sbn.packageName,
+            "écartée : erreur de lecture (" + e.javaClass.simpleName + ")")
+        null
+    }
+
+    /** Trace un post d'application nouveau (pas à chaque relecture des actives). */
+    private fun recordNewFeedPost(post: EventItem, pkg: String, outcome: String) {
+        if (realFeed.any { it.key == post.key }) return
+        recordDecision(pkg, outcome)
+        prefs.edit().putLong("last_feed_notif_time", System.currentTimeMillis())
+            .putString("last_feed_notif_app", post.source ?: pkg).apply()
+    }
+
     fun setActive(list: Array<StatusBarNotification>) {
         recountBadges()
         val items = ArrayList<EventItem>()
         val feedItems = ArrayList<EventItem>()
-        // Un résumé de groupe ne devient un post que s'il est seul : avec ses
-        // notifications filles, ce sont elles qui portent le contenu.
-        val childGroups = list.filter {
-            it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
-        }.map { it.packageName + "|" + it.groupKey }.toSet()
-        val superseded = ArrayList<StatusBarNotification>()
+        val summaries = ArrayList<StatusBarNotification>()
+        // Groupes dont au moins une fille est réellement devenue un post :
+        // c'est seulement là que le résumé est un doublon. LinkedIn poste un
+        // résumé (InboxStyle, les titres en lignes) plus des filles parfois
+        // illisibles ou vides pour l'écouteur : écarter le résumé sur la seule
+        // existence des filles perdait la notification entière.
+        val postedChildGroups = HashSet<String>()
+        val postedPkgs = HashSet<String>()
         for (sbn in list) {
             // Une notification illisible ne doit pas empêcher toutes les autres d'entrer.
-            runCatching {
+            try {
                 val summary = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
-                if (isFeed(sbn) && summary && (sbn.packageName + "|" + sbn.groupKey) in childGroups) {
-                    // Le résumé a pu poster avant ses filles : il ne doit pas rester en double.
-                    superseded += sbn
-                } else if (isFeed(sbn)) {
-                    feedItem(sbn)?.let { feedItems += it }
-                } else toItem(sbn)?.let { items += it }
+                when {
+                    isFeed(sbn) && summary -> summaries += sbn
+                    isFeed(sbn) -> {
+                        val post = tryFeedItem(sbn)
+                        if (post == null) {
+                            if (sbn.packageName !in postedPkgs) recordDecision(sbn.packageName,
+                                "écartée : contenu vide ou illisible")
+                        } else {
+                            postedPkgs += sbn.packageName
+                            feedItems += post
+                            postedChildGroups += sbn.packageName + "|" + sbn.groupKey
+                            recordNewFeedPost(post, sbn.packageName, "postée dans le feed")
+                        }
+                    }
+                    else -> toItem(sbn)?.let { items += it }
+                }
+            } catch (e: Exception) {
+                recordDecision(sbn.packageName,
+                    "écartée : erreur de lecture (" + e.javaClass.simpleName + ")")
+            }
+        }
+        val superseded = ArrayList<StatusBarNotification>()
+        for (sbn in summaries) {
+            if ((sbn.packageName + "|" + sbn.groupKey) in postedChildGroups) {
+                // Le résumé a pu poster avant ses filles : il ne doit pas rester en double.
+                superseded += sbn
+            } else {
+                // Aucune fille postée : le résumé porte les titres, il poste.
+                val post = tryFeedItem(sbn)
+                if (post == null) {
+                    if (sbn.packageName !in postedPkgs) recordDecision(sbn.packageName,
+                        "écartée : résumé de groupe au contenu vide ou illisible")
+                } else {
+                    postedPkgs += sbn.packageName
+                    feedItems += post
+                    recordNewFeedPost(post, sbn.packageName,
+                        "postée dans le feed (résumé de groupe, aucune fille lisible)")
+                }
             }
         }
         real = items.sortedByDescending { it.time }
@@ -340,35 +392,57 @@ object EventStore {
                 val summary = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
                 val active = runCatching { service?.activeNotifications }.getOrNull().orEmpty()
                 if (summary) {
-                    // Résumé accompagné de ses filles : elles postent, pas lui,
-                    // et un résumé posté plus tôt ne reste pas en double.
-                    val hasChild = active.any {
+                    // Résumé accompagné de ses filles : elles postent, pas lui —
+                    // mais seulement si une fille devient vraiment un post.
+                    // LinkedIn : filles parfois vides/illisibles pour l'écouteur,
+                    // le résumé (titres en lignes InboxStyle) doit alors poster,
+                    // sinon la notification disparaît entièrement du feed.
+                    val childPosts = active.filter {
                         it.packageName == sbn.packageName && it.groupKey == sbn.groupKey &&
                             it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
-                    }
-                    if (hasChild) {
+                    }.mapNotNull { tryFeedItem(it) }
+                    if (childPosts.isNotEmpty()) {
                         recordDecision(sbn.packageName, "résumé de groupe écarté, ses notifications filles postent")
-                        removeFeedPostFor(sbn); return@runCatching
+                        childPosts.forEach { recordNewFeedPost(it, sbn.packageName, "postée dans le feed") }
+                        unseen = true
+                        removeFeedPostFor(sbn)
+                        mergeFeed(childPosts)
+                        return@runCatching
                     }
-                } else {
-                    // Fille arrivée après le résumé : le résumé déjà dans le feed s'efface.
+                }
+                val post = tryFeedItem(sbn)
+                if (post == null) {
+                    recordDecision(sbn.packageName, "écartée : contenu vide ou illisible")
+                    // Fille illisible : le résumé du groupe, s'il est actif, poste à sa place.
+                    if (!summary) {
+                        active.firstOrNull {
+                            it.packageName == sbn.packageName && it.groupKey == sbn.groupKey &&
+                                it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+                        }?.let { sum ->
+                            tryFeedItem(sum)?.let { sumPost ->
+                                recordNewFeedPost(sumPost, sbn.packageName,
+                                    "postée dans le feed (résumé de groupe, fille illisible)")
+                                unseen = true
+                                mergeFeed(listOf(sumPost))
+                            }
+                        }
+                    }
+                    return@runCatching
+                }
+                if (!summary) {
+                    // Fille postée après le résumé : le résumé déjà dans le feed s'efface.
                     active.firstOrNull {
                         it.packageName == sbn.packageName && it.groupKey == sbn.groupKey &&
                             it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
                     }?.let { removeFeedPostFor(it) }
                 }
-                val post = feedItem(sbn)
-                if (post == null) {
-                    recordDecision(sbn.packageName, "écartée : contenu vide ou illisible")
-                    return@runCatching
-                }
-                post.let { post ->
-                    recordDecision(sbn.packageName, "postée dans le feed")
-                    unseen = true
-                    prefs.edit().putLong("last_feed_notif_time", System.currentTimeMillis())
-                        .putString("last_feed_notif_app", post.source ?: sbn.packageName).apply()
-                    mergeFeed(listOf(post))
-                }
+                recordDecision(sbn.packageName,
+                    if (summary) "postée dans le feed (résumé de groupe, aucune fille lisible)"
+                    else "postée dans le feed")
+                unseen = true
+                prefs.edit().putLong("last_feed_notif_time", System.currentTimeMillis())
+                    .putString("last_feed_notif_app", post.source ?: sbn.packageName).apply()
+                mergeFeed(listOf(post))
                 return@runCatching
             }
             if (isWatched(sbn.packageName)) {
@@ -505,7 +579,9 @@ object EventStore {
 
     private fun texts(n: Notification): Pair<String, String?> {
         val e = n.extras
-        fun extra(key: String) = e.getCharSequence(key)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        fun extra(key: String) = runCatching {
+            e.getCharSequence(key)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
         // Les applications sociales remplissent souvent les champs alternatifs
         // (titre déplié, conversation, lignes de boîte de réception) sans le
         // titre/texte de base : les lire tous, sinon le post est rejeté vide.
@@ -518,14 +594,16 @@ object EventStore {
             ?: extra(Notification.EXTRA_TEXT)
             ?: extra(Notification.EXTRA_SUMMARY_TEXT)
             ?: extra(Notification.EXTRA_INFO_TEXT)
-            ?: e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-                ?.map { it?.toString()?.trim().orEmpty() }
-                ?.filter { it.isNotEmpty() }
-                ?.takeIf { it.isNotEmpty() }
-                ?.joinToString("\n")
+            ?: runCatching {
+                e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                    ?.map { it?.toString()?.trim().orEmpty() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.joinToString("\n")
+            }.getOrNull()
         // MessagingStyle: use the latest message.
         @Suppress("DEPRECATION")
-        val msgs = e.getParcelableArray(Notification.EXTRA_MESSAGES)
+        val msgs = runCatching { e.getParcelableArray(Notification.EXTRA_MESSAGES) }.getOrNull()
         if (msgs != null && msgs.isNotEmpty()) {
             (msgs.last() as? Bundle)?.getCharSequence("text")?.let { text = it.toString() }
         }
@@ -753,9 +831,12 @@ object EventStore {
         val n = sbn.notification
         val (title, text) = texts(n)
         val e = n.extras
-        val avatar = n.getLargeIcon()?.let { loadIcon(it, sbn.packageName) }?.let { drawableBitmap(it, N9.ipx(64), N9.ipx(64)) }
+        val avatar = runCatching {
+            n.getLargeIcon()?.let { loadIcon(it, sbn.packageName) }
+                ?.let { drawableBitmap(it, N9.ipx(64), N9.ipx(64)) }
+        }.getOrNull()
         @Suppress("DEPRECATION")
-        var picture: Bitmap? = e.get(Notification.EXTRA_PICTURE) as? Bitmap
+        var picture: Bitmap? = runCatching { e.get(Notification.EXTRA_PICTURE) as? Bitmap }.getOrNull()
         if (picture == null && Build.VERSION.SDK_INT >= 31) {
             @Suppress("DEPRECATION")
             val ic = e.get(Notification.EXTRA_PICTURE_ICON) as? Icon
@@ -772,9 +853,11 @@ object EventStore {
             key = "n:" + sbn.key + ":" + time,
             pkg = sbn.packageName, title = title.ifEmpty { appLabel(sbn.packageName).orEmpty() }, body = text, subtitle = null,
             // The sender's picture with the app's badge; just the app's icon when there's no picture.
-            time = time, icon = if (avatar != null) withBadge(masked(avatar), appBadge(sbn.packageName) ?: appIcon)
-                else appIcon?.let { masked(it) } ?: runCatching { notificationIcon(sbn) }.getOrNull(),
-            image = picture?.let { scaleDown(it, N9.ipx(168)) },
+            time = time, icon = runCatching {
+                if (avatar != null) withBadge(masked(avatar), appBadge(sbn.packageName) ?: appIcon)
+                else appIcon?.let { masked(it) }
+            }.getOrNull() ?: runCatching { notificationIcon(sbn) }.getOrNull(),
+            image = picture?.let { runCatching { scaleDown(it, N9.ipx(168)) }.getOrNull() },
             intent = n.contentIntent, link = null, source = appLabel(sbn.packageName), clearable = true,
         )
     }
