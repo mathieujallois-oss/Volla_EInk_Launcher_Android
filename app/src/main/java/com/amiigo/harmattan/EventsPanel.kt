@@ -407,9 +407,9 @@ class EventsColumn(ctx: Context) : ViewGroup(ctx) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        // Landscape: a readable column centred on the wallpaper instead of
-        // lines running the whole width of the phone.
-        val inner = min(w - N9.ipx(PAD_L), N9.ipx(N9.contentWidthN9()))
+        // Feed and notifications use the whole screen width, landscape
+        // included, with the same left inset as portrait.
+        val inner = w - N9.ipx(PAD_L)
         var h = N9.px(PAD_T)
         for (r in rows.values) {
             r.measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
@@ -422,7 +422,7 @@ class EventsColumn(ctx: Context) : ViewGroup(ctx) {
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         var y = N9.px(PAD_T).toInt()
         val inner = rows.values.firstOrNull()?.measuredWidth ?: (width - N9.ipx(PAD_L))
-        val x = max(N9.ipx(PAD_L), (width - inner) / 2)
+        val x = N9.ipx(PAD_L)
         for (row in rows.values) {
             val oldTop = row.top + row.translationY
             val placed = row.isLaidOut && row.tag != "new"

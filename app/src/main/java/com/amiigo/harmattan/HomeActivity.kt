@@ -75,16 +75,25 @@ class HomeActivity : Activity() {
         search.open()
     }
 
-    /** Elegant fade of everything behind the dock to pure OLED black, and back. */
+    /**
+     * Transparency fade: everything behind the dock (wallpaper, panels,
+     * gradient, status bar) fades out to fully transparent over the pure
+     * OLED-black root while the dock fades/slides in, and fades back in
+     * when the dock goes away. No black sheet is laid over the home.
+     */
     private fun fadeDockBackdrop(on: Boolean) {
         if (!::dockBackdrop.isInitialized) return
         dockBackdrop.animate().cancel()
-        if (on) dockBackdrop.visibility = View.VISIBLE
-        dockBackdrop.animate().alpha(if (on) 1f else 0f)
-            .setDuration(if (on) 380 else 300)
-            .setInterpolator(Ease.inOutExpo)
-            .withEndAction { if (!dock.shown) dockBackdrop.visibility = View.INVISIBLE }
-            .start()
+        dockBackdrop.alpha = 0f
+        dockBackdrop.visibility = View.INVISIBLE
+        val behind = listOf(wallpaper, home, gradient, statusBar)
+        for (v in behind) {
+            v.animate().cancel()
+            v.animate().alpha(if (on) 0f else 1f)
+                .setDuration(if (on) 380 else 300)
+                .setInterpolator(Ease.inOutExpo)
+                .start()
+        }
     }
 
     // ---- the MeeGo dock: swipe down, then back (aller-retour) ----
@@ -406,9 +415,9 @@ class HomeActivity : Activity() {
         ).apply { visibility = View.GONE }
         root.addView(customize, FrameLayout.LayoutParams(-1, -1))
         // The MeeGo dock, over the views at the bottom (search and the tour cover it).
-        // While it is up, everything else fades away under a pure OLED-black
-        // backdrop: only the dock stays lit. The backdrop takes no touches —
-        // a tap outside the dock still dismisses it (trackDockGesture).
+        // While it is up, everything else fades to transparent over the
+        // pure OLED-black root: only the dock stays lit. A tap outside the
+        // dock still dismisses it (trackDockGesture).
         dockBackdrop = View(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
             alpha = 0f

@@ -38,7 +38,6 @@ class DockView(ctx: Context) : View(ctx) {
     private val labelPaint = TextPaint(N9.textPaint(N9.regular, N9.FONT_XSMALL, Color.WHITE))
     private val emptyPaint = TextPaint(N9.textPaint(N9.light, N9.FONT_SMALL, 0xFFC8C8C8.toInt()))
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8C8C8C.toInt() }
     private val pressedPaint = Paint().apply { color = 0x1AFFFFFF }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val countPaint = N9.textPaint(N9.bold, 16f, Color.WHITE)
@@ -98,10 +97,6 @@ class DockView(ctx: Context) : View(ctx) {
         barPaint.shader = null
         barPaint.color = Color.BLACK
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), barPaint)
-        // The little handle that says "swipe me back down".
-        val hw = N9.px(44f); val hh = N9.px(5f)
-        canvas.drawRoundRect(RectF(width / 2f - hw / 2f, N9.px(7f), width / 2f + hw / 2f, N9.px(7f) + hh),
-            hh / 2f, hh / 2f, handlePaint)
         if (apps.isEmpty()) {
             val french = java.util.Locale.getDefault().language == "fr"
             val text = if (french) "Aucune application — Réglages → Applications → Dock"

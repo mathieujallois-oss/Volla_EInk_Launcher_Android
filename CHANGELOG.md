@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.40-beta — 30 December 2026
+
+- **Dock transparency fade**: when the MeeGo dock comes up, everything behind it (wallpaper, panels, gradient, status bar) now fades out to fully transparent over the pure OLED-black root while the dock fades/slides in, instead of being covered by a black sheet; dismissing it fades the home back in. The little handle bar above the dock (between Messages and Web) is removed.
+- **Feed and notifications full width in landscape**: Today now uses the whole screen width in landscape, same left inset as portrait, instead of a centred readable column; the Today settings preview follows.
+
 ## 1.0.39-beta — 30 December 2026
 
 - **Dock on pure OLED black**: when the MeeGo dock comes up, everything else — panels, wallpaper, status bar — now fades away elegantly under a pure black backdrop, so only the dock's icons and labels stay lit. The dock bar itself is pure OLED black too (no gradient, no hairline), seamless with the backdrop. Dismissing it (same gesture, swipe down, tap outside, Back) fades the home back in as the dock slides away.

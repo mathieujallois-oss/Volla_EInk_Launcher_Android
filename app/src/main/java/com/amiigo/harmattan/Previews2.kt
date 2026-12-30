@@ -152,10 +152,10 @@ class TodayPreview(ctx: Context) : PanelPreview(ctx) {
         val t = N9.textScale
         top += 2f * u
         val now = Date()
-        text(c, android.text.format.DateFormat.format("EEEE", now).toString(), 2f * u + 14f * u0 + maxOf(0f, (width - N9.contentWidthN9() * u0) / 2f), top + 40f * u * t, 40f * u * t, N9.light, Color.WHITE)
-        text(c, android.text.format.DateFormat.format("d MMMM yyyy", now).toString(), 2f * u + 14f * u0 + maxOf(0f, (width - N9.contentWidthN9() * u0) / 2f), top + 80f * u * t, 32f * u * t, N9.light, 0xFF808080.toInt())
+        text(c, android.text.format.DateFormat.format("EEEE", now).toString(), 2f * u + 14f * u0, top + 40f * u * t, 40f * u * t, N9.light, Color.WHITE)
+        text(c, android.text.format.DateFormat.format("d MMMM yyyy", now).toString(), 2f * u + 14f * u0, top + 80f * u * t, 32f * u * t, N9.light, 0xFF808080.toInt())
         if (Weather.hasData) {
-            val r = RectF((width + minOf(width.toFloat(), N9.contentWidthN9() * u0)) / 2f - 14f * u0 - 120f * u, top + 4f * u, (width + minOf(width.toFloat(), N9.contentWidthN9() * u0)) / 2f - 14f * u0, top + 91f * u)
+            val r = RectF(width - 14f * u0 - 120f * u, top + 4f * u, width - 14f * u0, top + 91f * u)
             p.textSize = 16f * u
             text(c, Weather.city, r.centerX() - p.apply { typeface = N9.bold }.measureText(Weather.city).coerceAtMost(r.width()) / 2f, r.top + 19f * u, 16f * u, N9.bold, Color.WHITE, r.width())
             c.drawRect(r.left + 4f * u, r.top + 28f * u, r.right - 4f * u, r.top + 29f * u, line)
@@ -163,8 +163,7 @@ class TodayPreview(ctx: Context) : PanelPreview(ctx) {
             Weather.icon()?.let { c.drawBitmap(N9.bitmap(context, it), null, RectF(r.right - 52f * u, r.bottom - 52f * u, r.right - 4f * u, r.bottom - 4f * u), bmp) }
         }
         top += 96f * u
-        val colW = minOf(width.toFloat(), N9.contentWidthN9() * u0)
-        val left = (width - colW) / 2f + 14f * u0; val right = (width + colW) / 2f - 14f * u0
+        val left = 14f * u0; val right = width - 14f * u0
         val notes = EventStore.notifications
         if (notes.isNotEmpty()) {
             c.drawRect(left, top, right, top + maxOf(1f, u), line)

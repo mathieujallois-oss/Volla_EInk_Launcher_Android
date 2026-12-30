@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.39-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.40-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,11 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.40-beta — transparence du dock, feed pleine largeur en paysage
+
+- **Effet de transparence du dock** : quand le dock MeeGo apparaît, tout le reste (panneaux, fond d'écran, barre de statut) s'efface en fondu jusqu'à devenir transparent sur le noir OLED pur, pendant que le dock monte ; le renvoyer fait réapparaître l'accueil en fondu. La petite barre au-dessus du dock, entre Messages et Web, est retirée.
+- **Feed et notifications pleine largeur en paysage** : Aujourd'hui utilise toute la largeur de l'écran en paysage, comme en portrait, au lieu d'une colonne centrée.
 
 ## 1.0.39-beta — dock sur noir OLED, le reste disparaît
 
