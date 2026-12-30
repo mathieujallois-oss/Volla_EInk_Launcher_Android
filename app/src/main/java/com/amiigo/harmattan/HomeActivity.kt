@@ -47,6 +47,7 @@ class HomeActivity : Activity() {
     private lateinit var customize: CustomizeOverlay
     private lateinit var wallpaper: WallpaperView
     private lateinit var search: SearchOverlay
+    private lateinit var dock: DockView
 
     /** Off to one of home's own sheets (Feed): coming back is not a return from an app. */
     private var inOwnSheet = false
@@ -67,8 +68,101 @@ class HomeActivity : Activity() {
 
     fun openSearch() {
         if (customizing) return
+        if (::dock.isInitialized) dock.show(false)
         search.top0 = home.top
         search.open()
+    }
+
+    // ---- the MeeGo dock: swipe down, then back (aller-retour) ----
+    //
+    // A deliberate vertical aller-retour on home brings the bottom dock up:
+    // swipe down, then come back up to where the finger started (or, from the
+    // bottom, swipe up then come back down). Letting go at the bottom of the
+    // pull still opens search / quick settings (PannableView, on release);
+    // coming back cancels that and shows the dock instead.
+    private var dockDownX = 0f
+    private var dockDownY = 0f
+    private var dockDownAt = 0L
+    private var dockPhase = 0 // 0 waiting, 1 went down, 2 went up from the bottom, -1 given up
+    private var dockExtremeY = 0f
+    private var dockConsuming = false
+
+    /** Track the dock gesture; true when this event is the gesture's and goes no further. */
+    private fun trackDockGesture(ev: android.view.MotionEvent): Boolean {
+        if (!::dock.isInitialized || customizing || search.isOpen || tour.showing ||
+            launcher.inEditMode || switcher.inEditMode || launcher.folderOpen) {
+            dockPhase = -1
+            return false
+        }
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                dockConsuming = false
+                dockDownX = ev.rawX; dockDownY = ev.rawY; dockDownAt = ev.eventTime
+                dockExtremeY = ev.rawY
+                dockPhase = 0
+                if (dock.shown) {
+                    // A tap outside the dock puts it away and goes no further;
+                    // a touch on the dock itself is the dock's own.
+                    val dockTop = root.height - dock.height + dock.translationY
+                    if (ev.rawY < dockTop) {
+                        dock.show(false)
+                        dockConsuming = true
+                        dockPhase = -1
+                        return true
+                    }
+                    dockPhase = -1
+                } else if (ev.rawY < home.top) {
+                    // On the status bar itself, pulling down is the shade's.
+                    dockPhase = -1
+                }
+            }
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> dockPhase = -1
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (dockConsuming) return true
+                if (dockPhase < 0 || ev.pointerCount > 1) return false
+                if (ev.eventTime - dockDownAt > 1500) { dockPhase = -1; return false }
+                val dx = kotlin.math.abs(ev.rawX - dockDownX)
+                val dy = ev.rawY - dockDownY
+                if (dx > N9.px(64f) && dx > kotlin.math.abs(dy)) { dockPhase = -1; return false }
+                when (dockPhase) {
+                    0 -> when {
+                        dy >= N9.px(80f) && dy > dx * 1.2f -> { dockPhase = 1; dockExtremeY = ev.rawY }
+                        dy <= -N9.px(80f) && -dy > dx * 1.2f &&
+                            dockDownY > root.height - N9.px(240f) -> { dockPhase = 2; dockExtremeY = ev.rawY }
+                    }
+                    1 -> {
+                        dockExtremeY = maxOf(dockExtremeY, ev.rawY)
+                        if (dockExtremeY - dockDownY >= N9.px(80f) && ev.rawY <= dockDownY + N9.px(28f)) {
+                            dockPhase = -1; dockConsuming = true
+                            cancelTouch(ev)
+                            dock.toggle()
+                            return true
+                        }
+                    }
+                    2 -> {
+                        dockExtremeY = minOf(dockExtremeY, ev.rawY)
+                        if (dockDownY - dockExtremeY >= N9.px(80f) && ev.rawY >= dockDownY - N9.px(28f)) {
+                            dockPhase = -1; dockConsuming = true
+                            cancelTouch(ev)
+                            dock.toggle()
+                            return true
+                        }
+                    }
+                }
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                val was = dockConsuming
+                dockConsuming = false; dockPhase = -1
+                if (was) return true
+            }
+        }
+        return dockConsuming
+    }
+
+    /** Stop whatever the finger was doing under it (scroll, hold) without a tap. */
+    private fun cancelTouch(ev: android.view.MotionEvent) {
+        val c = android.view.MotionEvent.obtain(ev).apply { action = android.view.MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(c); c.recycle()
     }
 
     // Pinch in (two fingers together) anywhere on Applications or Today: the Home editor.
@@ -104,7 +198,7 @@ class HomeActivity : Activity() {
 
     /** Whether nothing takes a tap at screen point ([x], [y]) on home as it is now. */
     private fun emptyAt(x: Float, y: Float): Boolean {
-        if (customizing || search.isOpen) return false
+        if (customizing || search.isOpen || (::dock.isInitialized && dock.shown)) return false
         if (y < home.top) return true // the status bar
         fun local(v: View): Pair<Float, Float> {
             val loc = IntArray(2); v.getLocationOnScreen(loc)
@@ -149,6 +243,7 @@ class HomeActivity : Activity() {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (::tour.isInitialized && tour.showing) return super.dispatchTouchEvent(ev)
+        if (trackDockGesture(ev)) return true
         trackDoubleTap(ev)
         if (::search.isInitialized && !search.isOpen && !customizing && home.current != SWITCHER) {
             lastEvent = ev
@@ -172,6 +267,7 @@ class HomeActivity : Activity() {
         if (customizing) return
         if (search.isOpen) search.close(false)
         customizing = true
+        if (::dock.isInitialized) dock.show(false)
         launcher.exitEditMode(); switcher.exitEditMode(); events.hideToolbar()
         home.snapTo(page, false)
         home.pagingEnabled = false
@@ -291,6 +387,9 @@ class HomeActivity : Activity() {
             onAllSettings = { reopenCustomize = home.current; openHomeSettings(this) },
         ).apply { visibility = View.GONE }
         root.addView(customize, FrameLayout.LayoutParams(-1, -1))
+        // The MeeGo dock, over the views at the bottom (search and the tour cover it).
+        dock = DockView(this)
+        root.addView(dock, FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
         // Search sits over the views, under the status bar.
         search = SearchOverlay(this)
         root.addView(search, root.indexOfChild(statusBar), FrameLayout.LayoutParams(-1, -1))
@@ -302,6 +401,7 @@ class HomeActivity : Activity() {
         animator = LaunchAnimator(this, root, home)
         // The Search icon (Android's search app has the N9 Search role) opens the N9 search here.
         launcher.onOpen = { e, v, r -> if (Apps.isSearch(e)) openSearch() else animator.open(e, v, r) }
+        dock.onOpen = { e, v, r -> animator.open(e, v, r) }
         switcher.onOpen = { e, v -> animator.open(e, v, Rect(0, 0, v.width, v.height)) }
 
         SystemRecents.onPermissionResult { root.post { Apps.refreshSystemRecents() } }
@@ -383,12 +483,14 @@ class HomeActivity : Activity() {
             launcher.bottomInset = (bottom / Apps.appsScale).toInt()
             switcher.bottomInset = bottom
             events.bottomInset = (bottom / Apps.todayScale).toInt()
+            if (::dock.isInitialized) dock.bottomInset = bottom
             navInset = bottom
             insets
         }
     }
 
     private fun onPage(page: Int) {
+        if (::dock.isInitialized) dock.show(false)
         if (::tour.isInitialized) tour.onPage(page)
         if (customizing) customize.title = panelNames[page]
         if (page != LAUNCHER) launcher.exitEditMode()
@@ -495,6 +597,7 @@ class HomeActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        if (::dock.isInitialized) dock.show(false)
         LiveIcons.stop()
         resumed = false
         switcher.visibleNow = false
@@ -508,6 +611,7 @@ class HomeActivity : Activity() {
         Demo.handle(this, intent)
         if (intent?.hasCategory(Intent.CATEGORY_HOME) != true) return
         if (search.isOpen) { search.close(); return }
+        if (::dock.isInitialized) dock.show(false)
         val wasVisible = resumed && hasWindowFocus()
         if (customizing) { reopenCustomize = null; exitCustomize(wasVisible); return }
         launcher.exitEditMode(); switcher.exitEditMode()
@@ -521,6 +625,7 @@ class HomeActivity : Activity() {
     override fun onBackPressed() {
         when {
             tour.showing -> {} // the tour has its own Skip
+            dock.shown -> dock.show(false)
             search.isOpen -> search.close()
             customizing -> exitCustomize()
             launcher.folderOpen -> launcher.closeFolder()

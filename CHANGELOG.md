@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.37-beta — 30 December 2026
+
+- **Dedicated icons can be assigned to chosen apps** (Settings → Applications → Dedicated icons): the launcher's **Video, Music, Mail and Gallery** icons can each be given to any personal app from a searchable list — for example Melo takes the Music icon. The chosen app keeps its own name, only its icon changes, and the app that held the icon automatically gets its own icon and name back. **Automatic** hands the icon back to the usual app. One app carries one dedicated icon at most; choosing it for another icon moves it. An assigned icon stays the dedicated N9 artwork even when app icons or an icon pack are selected for everything else, and the choice is included in backups.
+- **MeeGo dock at the bottom**: swiping **down, then back up (aller-retour)** on home brings the dock menu up at the bottom of the screen (from the bottom, swiping up then back down works too); the same gesture, swiping the dock down, tapping outside it or Back sends it away. Pull-down search / quick settings now open on finger release, so coming back up cancels them and shows the dock instead. **Settings → Applications → Dock** chooses its apps with the small MeeGo switches in a searchable list, **5 at most**, in switch-on order; by default the dock is automatic (Phone, Messages, Web, Mail, Camera), and **Automatic dock** restores that. Notification badges follow the badge setting, and dock choices are included in backups.
+
 ## 1.0.36-beta — 30 December 2026
 
 - **Live icon shape fixed**: Calendar, Clock and Maps were left square and full-bleed by the previous alpha cut. They now go through the same mask path as every other shaped icon, using the exact silhouette of an original N9 icon (same inset and corner curve as Contacts, Phone, Notes…), folder mini-icons included.

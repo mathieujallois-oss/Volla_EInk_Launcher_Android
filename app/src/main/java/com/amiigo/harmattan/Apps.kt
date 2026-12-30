@@ -126,6 +126,126 @@ object Apps {
     fun roleName(role: String?): String? =
         if (Locale.getDefault().language == "fr") ROLE_NAME_FR[role] ?: ROLE_NAME[role] else ROLE_NAME[role]
 
+    // ---- dedicated N9 icons the user can give to the app of their choice ----
+
+    /** The dedicated icons offered in Settings → Applications, in the order shown there. */
+    val DEDICATED_ICON_ROLES = listOf("videos", "music", "email", "gallery")
+
+    /** The N9 artwork for a dedicated icon (for its row in Settings). */
+    fun dedicatedIconResource(role: String): Int = ROLE_ICON.getValue(role)
+
+    /** Saved dedicated-icon choices: role → app key. Absent role = automatic, as before. */
+    private fun dedicatedIconChoices(): org.json.JSONObject =
+        if (!::prefs.isInitialized) org.json.JSONObject()
+        else runCatching { org.json.JSONObject(prefs.getString("dedicated_icons", "{}")!!) }
+            .getOrDefault(org.json.JSONObject())
+
+    /** The saved app key for [role]'s dedicated icon, or null when it is automatic. */
+    fun dedicatedIconKey(role: String): String? =
+        dedicatedIconChoices().optString(role, "").ifEmpty { null }
+
+    /** Whether [e] is the app chosen for [role]'s dedicated icon. */
+    fun isDedicatedIconApp(role: String, e: AppEntry): Boolean {
+        val chosen = dedicatedIconKey(role) ?: return false
+        return chosen == e.key || pkgUser(chosen) == pkgUser(e.key)
+    }
+
+    /** The dedicated icon [e] was chosen for, if any (an app carries one at most). */
+    fun dedicatedIconRoleOf(e: AppEntry): String? =
+        DEDICATED_ICON_ROLES.firstOrNull { isDedicatedIconApp(it, e) }
+
+    /** The installed app chosen for [role]'s dedicated icon, or null (automatic / not installed). */
+    fun dedicatedIconApp(role: String): AppEntry? =
+        installed.firstOrNull { isDedicatedIconApp(role, it) }
+
+    /**
+     * Give [role]'s dedicated icon to the app with [key] (null: back to automatic).
+     * The chosen app keeps its own name — only the icon changes — and the app that
+     * had the icon automatically gets its own icon and name back. Choosing an app
+     * that already carries another dedicated icon moves that icon over.
+     */
+    fun setDedicatedIcon(role: String, key: String?) {
+        if (role !in DEDICATED_ICON_ROLES) return
+        val o = dedicatedIconChoices()
+        if (key == null) o.remove(role) else {
+            for (other in DEDICATED_ICON_ROLES) {
+                val current = o.optString(other, "")
+                if (other != role && current.isNotEmpty() && pkgUser(current) == pkgUser(key)) o.remove(other)
+            }
+            o.put(role, key)
+        }
+        prefs.edit().putString("dedicated_icons", o.toString()).apply()
+        reload()
+    }
+
+    // ---- the MeeGo dock (swipe down, then back: the bottom dock menu) ----
+
+    /** How many apps the dock holds at most. */
+    const val DOCK_MAX = 5
+
+    /** Roles the automatic dock is made of, left to right. */
+    private val DOCK_DEFAULT_ROLES = listOf("telephony", "conversation", "browser", "email", "camera")
+
+    /** Saved dock choices in dock order, or null when the dock is automatic. */
+    fun dockKeys(): List<String>? {
+        if (!::prefs.isInitialized) return null
+        val raw = prefs.getString("dock_apps", null) ?: return null
+        return runCatching {
+            val a = org.json.JSONArray(raw)
+            (0 until a.length()).map { a.getString(it) }
+        }.getOrNull()
+    }
+
+    /** Whether the dock apps were chosen by hand (else the automatic roles above). */
+    val dockIsCustom: Boolean get() = dockKeys() != null
+
+    /**
+     * The apps in the dock, left to right: the chosen ones, or automatically
+     * Phone, Messages, Web, Mail and Camera (the first app of each role).
+     * Professional apps drop out while the work profile is off, as in the grid.
+     */
+    fun dockApps(): List<AppEntry> {
+        val chosen = dockKeys()
+        val apps = if (chosen == null) {
+            DOCK_DEFAULT_ROLES.mapNotNull { role ->
+                installed.firstOrNull { it.role == role && !isWorkApp(it) }
+                    ?: installed.firstOrNull { roleOf(it.pkg) == role && !isWorkApp(it) }
+            }.distinctBy { it.key }
+        } else chosen.mapNotNull { key ->
+            installed.firstOrNull { it.key == key }
+                ?: installed.firstOrNull { pkgUser(it.key) == pkgUser(key) }
+        }.distinctBy { it.key }
+        return apps.filter { workAppsEnabled || !isWorkApp(it) }.take(DOCK_MAX)
+    }
+
+    /** Whether [e] is in the dock as it stands (automatic dock included). */
+    fun isDockApp(e: AppEntry): Boolean = dockApps().any { it.key == e.key }
+
+    /**
+     * Put [e] in the dock or take it out. The first hand-made change starts from
+     * the automatic dock, so choosing one app doesn't empty the rest. Returns
+     * false when the dock is already full ([DOCK_MAX] apps).
+     */
+    fun setDockApp(e: AppEntry, on: Boolean): Boolean {
+        val current = (dockKeys() ?: dockApps().map { it.key }).toMutableList()
+        val present = current.any { it == e.key || pkgUser(it) == pkgUser(e.key) }
+        if (on && !present) {
+            if (current.size >= DOCK_MAX) return false
+            current += e.key
+        } else if (!on && present) {
+            current.removeAll { it == e.key || pkgUser(it) == pkgUser(e.key) }
+        }
+        prefs.edit().putString("dock_apps", org.json.JSONArray(current).toString()).apply()
+        listeners.forEach { it() }
+        return true
+    }
+
+    /** Back to the automatic dock (Phone, Messages, Web, Mail, Camera). */
+    fun resetDockApps() {
+        prefs.edit().remove("dock_apps").apply()
+        listeners.forEach { it() }
+    }
+
     /**
      * A stand-in app with the N9's own icon and name for [role] ([res] and [name] for icons the
      * roles don't cover), for the demo grid.
@@ -339,15 +459,34 @@ object Apps {
         for (u in profiles) infos += launcherApps.getActivityList(null, u)
         // The user's default apps (dialer, SMS, browser, camera) claim their N9 icon first.
         infos.sortBy { if (dynamicRoles.containsKey(it.componentName.packageName)) 0 else 1 }
+        // Dedicated icons chosen in Settings (Video, Music, Mail, Gallery) win over
+        // the automatic role: resolve each saved choice to a personal-profile app
+        // (by exact key, else by package if its launcher activity changed).
+        val dedicatedByKey = HashMap<String, String>()
+        for (role in DEDICATED_ICON_ROLES) {
+            val chosen = dedicatedIconKey(role) ?: continue
+            val info = infos.firstOrNull {
+                it.user == Process.myUserHandle() && keyOf(it.componentName, it.user) == chosen
+            } ?: infos.firstOrNull {
+                it.user == Process.myUserHandle() && pkgUser(keyOf(it.componentName, it.user)) == pkgUser(chosen)
+            } ?: continue
+            dedicatedByKey[keyOf(info.componentName, info.user)] = role
+        }
+        val claimedDedicated = dedicatedByKey.values.toSet()
         val seenRoles = HashSet<String>()
         val pack = pack()
         val built = infos.mapNotNull { info ->
             if (info.componentName.packageName == app.packageName && info.componentName.className.endsWith(".HomeActivity")) return@mapNotNull null
-            var role = roleOf(info.componentName.packageName)
+            val key = keyOf(info.componentName, info.user)
+            val dedicatedRole = dedicatedByKey[key]
+            var role = dedicatedRole ?: roleOf(info.componentName.packageName)
             if (role != null && info.user != Process.myUserHandle()) role = null
+            // A dedicated icon given to another app leaves its automatic holder
+            // with its own icon again (e.g. Melo takes Music, YouTube Music reverts).
+            if (dedicatedRole == null && role in claimedDedicated) role = null
             // Only the first app of each role gets the N9 icon, so two browsers stay distinguishable.
             if (role != null && !seenRoles.add(role)) role = null
-            build(info, role, pack)
+            build(info, role, pack, dedicated = dedicatedRole != null && role == dedicatedRole)
         }
         installed = built + searchEntry()
         val hide = hidden
@@ -393,27 +532,31 @@ object Apps {
         reload()
     }
 
-    private fun build(info: LauncherActivityInfo, role: String?, pack: IconPacks.Loaded?): AppEntry {
+    private fun build(info: LauncherActivityInfo, role: String?, pack: IconPacks.Loaded?, dedicated: Boolean = false): AppEntry {
         // LauncherButtonStyle icon-size: 8mm, times the user's icon size setting.
         // Drawn at the Applications panel's size so a larger panel doesn't blur them.
         val size = N9.ipx(80f * iconScale * appsScale.coerceAtLeast(1f))
-        val (raw, useN9) = iconFor(info, role, pack, n9Icons, iconShape, size)
+        val (raw, useN9) = iconFor(info, role, pack, n9Icons, iconShape, size, dedicated)
         // Work-profile badge goes on after shaping.
         val badged = app.packageManager.getUserBadgedIcon(android.graphics.drawable.BitmapDrawable(app.resources, raw), info.user)
         val icon = if (badged is android.graphics.drawable.BitmapDrawable) badged.bitmap else render(badged, size)
+        // A dedicated icon changes the picture only: Melo keeps its name under
+        // the Music icon. Automatic role holders take the role's name, as before.
         val label = labelFor(keyOf(info.componentName, info.user))
-            ?: if (useN9) roleName(role) ?: info.label.toString() else info.label.toString()
+            ?: if (useN9 && !dedicated) roleName(role) ?: info.label.toString() else info.label.toString()
         val flags = info.applicationInfo.flags
         val removable = flags and ApplicationInfo.FLAG_SYSTEM == 0 || flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
         val e = AppEntry(info.componentName, info.user, label, icon, if (useN9) role else null, removable && info.componentName.packageName != app.packageName, averageColor(icon), info.applicationInfo.category)
-        sources[e.key] = info to role
+        sources[e.key] = Triple(info, role, dedicated)
         return e
     }
 
     /** The icon with the given options; second is whether the N9 original art was used. */
-    private fun iconFor(info: LauncherActivityInfo, role: String?, pack: IconPacks.Loaded?, n9: Boolean, shape: String, size: Int): Pair<Bitmap, Boolean> {
-        val packIcon = pack?.iconFor(info.componentName)
-        val useN9 = packIcon == null && n9 && role != null && ROLE_ICON.containsKey(role)
+    private fun iconFor(info: LauncherActivityInfo, role: String?, pack: IconPacks.Loaded?, n9: Boolean, shape: String, size: Int, dedicated: Boolean = false): Pair<Bitmap, Boolean> {
+        val packIcon = if (dedicated) null else pack?.iconFor(info.componentName)
+        // An explicitly assigned dedicated icon is always the N9 artwork, even
+        // when app icons or an icon pack are chosen for everything else.
+        val useN9 = role != null && ROLE_ICON.containsKey(role) && (dedicated || (packIcon == null && n9))
         val raw: Bitmap = when {
             // An icon pack's own icons are used as drawn.
             packIcon != null -> render(packIcon, size)
@@ -438,7 +581,7 @@ object Apps {
     }
 
     /** What each app was built from, so settings can preview other icon options. */
-    private val sources = HashMap<String, Pair<LauncherActivityInfo, String?>>()
+    private val sources = HashMap<String, Triple<LauncherActivityInfo, String?, Boolean>>()
     private val previewPacks = HashMap<String, IconPacks.Loaded?>()
 
     /**
@@ -446,10 +589,10 @@ object Apps {
      * and [shape]. Safe to call off the main thread.
      */
     fun previewIcon(e: AppEntry, style: String, shape: String, size: Int): Bitmap {
-        val (info, role) = sources[e.key] ?: return e.icon
+        val (info, role, dedicated) = sources[e.key] ?: return e.icon
         val pack = if (style == STYLE_N9 || style == STYLE_APP) null
             else synchronized(previewPacks) { previewPacks.getOrPut(style) { runCatching { IconPacks.Loaded(app, style) }.getOrNull() } }
-        return runCatching { iconFor(info, role, pack, style == STYLE_N9, shape, size).first }.getOrDefault(e.icon)
+        return runCatching { iconFor(info, role, pack, style == STYLE_N9, shape, size, dedicated).first }.getOrDefault(e.icon)
     }
 
     // ---- icon appearance settings ----

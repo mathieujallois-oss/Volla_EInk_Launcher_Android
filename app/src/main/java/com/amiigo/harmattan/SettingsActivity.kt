@@ -125,6 +125,13 @@ class SettingsActivity : Activity() {
     private var foldersPage = false
     private var editingFolderId: String? = null
 
+    /** Dedicated-icon manager opened from Applications options, and the icon being assigned. */
+    private var dedicatedIconsPage = false
+    private var editingDedicatedIcon: String? = null
+
+    /** Dock app chooser opened from Applications options. */
+    private var dockPage = false
+
     private fun feedMenuTitle(): String = when (feedPage) {
         "rss" -> "Flux RSS et podcasts"
         "apps" -> "Notifications des applications"
@@ -566,7 +573,10 @@ class SettingsActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        if (editingFolderId != null) { editingFolderId = null; build() }
+        if (editingDedicatedIcon != null) { editingDedicatedIcon = null; build() }
+        else if (dedicatedIconsPage) { dedicatedIconsPage = false; build() }
+        else if (dockPage) { dockPage = false; build() }
+        else if (editingFolderId != null) { editingFolderId = null; build() }
         else if (foldersPage) { foldersPage = false; build() }
         else if (feedPage != null && (panel == "feed" || page == "Feed")) openFeedPage(null)
         else if (panel != null) closeSheet()
@@ -737,7 +747,20 @@ class SettingsActivity : Activity() {
     private fun refreshAppsPreview() { appsPreview?.icons = Apps.visibleAll().take(28).map { it.icon to it.label }; appsPreview?.badges = Apps.visibleAll().take(28).map { EventStore.badgeCounts[it.pkg] ?: 0 } }
 
     private fun applications() {
+        if (dockPage) { dockManager(); return }
+        if (dedicatedIconsPage) { dedicatedIconManager(); return }
         if (foldersPage) { folderManager(); return }
+        // Dedicated N9 icons (Video, Music, Mail, Gallery) given to chosen apps.
+        item(t("Dedicated icons", "Icônes dédiées"),
+            t("Video · Music · Mail · Gallery", "Vidéo · Musique · Mail · Galerie")) {
+            dedicatedIconsPage = true; editingDedicatedIcon = null; build(); scroll.post { scroll.scrollTo(0, 0) }
+        }
+        // The MeeGo dock (swipe down, then back): which apps it holds.
+        item(t("Dock", "Dock"),
+            if (Apps.dockIsCustom) t("${Apps.dockApps().size}/${Apps.DOCK_MAX} chosen apps", "${Apps.dockApps().size}/${Apps.DOCK_MAX} applications choisies")
+            else t("Automatic — ${Apps.dockApps().size} apps", "Automatique — ${Apps.dockApps().size} applications")) {
+            dockPage = true; build(); scroll.post { scroll.scrollTo(0, 0) }
+        }
         // Folders, and the one-shot smart sort into family folders.
         item(t("Folders", "Dossiers"),
             t("${Apps.folders().size} folder(s) — add apps with switches, or sort them smartly",
@@ -792,6 +815,196 @@ class SettingsActivity : Activity() {
         }
     }
 
+
+    // ---- dedicated icons ----
+
+    /** Who carries [role]'s dedicated icon now, for its row in the manager. */
+    private fun dedicatedIconSummary(role: String): String {
+        Apps.dedicatedIconApp(role)?.let { return it.label }
+        if (Apps.dedicatedIconKey(role) != null)
+            return t("Not found — automatic", "Introuvable — automatique")
+        val holder = Apps.installed.firstOrNull { it.role == role }
+        val holderName = holder?.label?.takeIf { it != Apps.roleName(role) }
+        return if (holderName != null) t("Automatic — $holderName", "Automatique — $holderName")
+            else t("Automatic", "Automatique")
+    }
+
+    /** Video, Music, Mail and Gallery: give each dedicated icon to the app you want. */
+    private fun dedicatedIconManager() {
+        val editing = editingDedicatedIcon
+        if (editing != null) { dedicatedIconEditor(editing); return }
+        item(t("‹ Applications", "‹ Applications"), null, drill = false) { dedicatedIconsPage = false; build() }
+        label(t("Dedicated icons", "Icônes dédiées"))
+        note(t("Give the Video, Music, Mail or Gallery icon to the app of your choice. " +
+                "The app keeps its own name; only its icon changes.",
+              "Donne l’icône Vidéo, Musique, Mail ou Galerie à l’application de ton choix. " +
+                "L’application garde son nom ; seule son icône change."))
+        for (role in Apps.DEDICATED_ICON_ROLES) {
+            item(Apps.roleName(role) ?: role, dedicatedIconSummary(role), Apps.dedicatedIconResource(role)) {
+                editingDedicatedIcon = role; build(); scroll.post { scroll.scrollTo(0, 0) }
+            }
+        }
+        lastRow = null
+        note(t("One app carries one dedicated icon at most. Choosing an app that already has one moves it. " +
+                "Automatic gives the icon back to the usual app.",
+              "Une application porte une seule icône dédiée à la fois. Choisir une application qui en a déjà une la déplace. " +
+                "Automatique rend l’icône à l’application habituelle."))
+    }
+
+    /** One dedicated icon: Automatic, or any personal app from a searchable list. */
+    private fun dedicatedIconEditor(role: String) {
+        val iconName = Apps.roleName(role) ?: role
+        item(t("‹ Dedicated icons", "‹ Icônes dédiées"), null, drill = false) { editingDedicatedIcon = null; build() }
+        label(t("$iconName icon", "Icône $iconName"))
+        note(t("Tap the app that should carry this icon — for example Melo for Music. It keeps its name. " +
+                "The app that had the icon automatically gets its own icon back. Tap the chosen app again, " +
+                "or Automatic, to undo.",
+              "Touche l’application qui doit porter cette icône — par exemple Melo pour Musique. Elle garde son nom. " +
+                "L’application qui avait l’icône automatiquement retrouve la sienne. Retouche l’application choisie, " +
+                "ou Automatique, pour annuler."))
+        fun choose(key: String?) {
+            Apps.setDedicatedIcon(role, key)
+            editingDedicatedIcon = null
+            refreshAppsPreview(); build(); scroll.post { scroll.scrollTo(0, 0) }
+        }
+        fun choiceRow(host: LinearLayout, icon: android.graphics.Bitmap, title: String, subtitle: String?, selected: Boolean, onTap: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = N9.ipx(72); setPadding(indent, N9.ipx(6), indent, N9.ipx(6))
+                background = pressedBg(); setOnClickListener { onTap() }
+            }
+            row.addView(android.widget.ImageView(this).apply { setImageBitmap(icon) },
+                LinearLayout.LayoutParams(N9.ipx(52), N9.ipx(52)).apply { marginEnd = N9.ipx(14) })
+            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(text(title, 25f, Color.WHITE, bold = true).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            if (subtitle != null) texts.addView(text(subtitle, 20f, N9.COLOR_INVERTED_SECONDARY_FOREGROUND, light = true).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            if (selected) row.addView(text("✓", 30f, 0xFF35A7E8.toInt(), bold = true).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(N9.ipx(66), -2).apply { marginStart = N9.ipx(12) })
+            else row.addView(View(this), LinearLayout.LayoutParams(N9.ipx(66), 1).apply { marginStart = N9.ipx(12) })
+            host.addView(row, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = -indent; rightMargin = -indent })
+        }
+        choiceRow(list, N9.bitmap(this, Apps.dedicatedIconResource(role)), t("Automatic", "Automatique"),
+            t("The usual app keeps this icon", "L’application habituelle garde cette icône"),
+            Apps.dedicatedIconKey(role) == null) { choose(null) }
+        val search = folderField("", t("Search an app", "Rechercher une application"))
+        list.addView(search, LinearLayout.LayoutParams(-1, -2).apply { topMargin = N9.ipx(8); bottomMargin = N9.ipx(8) })
+        lastRow = null
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.addView(rows)
+        fun render(query: String) {
+            rows.removeAllViews()
+            val q = query.trim().lowercase()
+            val candidates = Apps.visibleAll()
+                .filter { !Apps.isSearch(it) && !Apps.isWorkApp(it) && it.pkg != packageName }
+                .filter { q.isEmpty() || q in it.label.lowercase() }
+                .sortedBy { it.label.lowercase() }
+            if (candidates.isEmpty()) rows.addView(text(t("No app found.", "Aucune application trouvée."), 22f, 0xFF8C8C8C.toInt(), light = true))
+            for (e in candidates) {
+                val selected = Apps.isDedicatedIconApp(role, e)
+                val other = Apps.dedicatedIconRoleOf(e)?.takeIf { it != role }
+                val subtitle = other?.let {
+                    t("Carries the ${Apps.roleName(it)} icon — it will move here",
+                      "Porte l’icône ${Apps.roleName(it)} — elle sera déplacée ici")
+                }
+                choiceRow(rows, e.icon, e.label, subtitle, selected) { choose(if (selected) null else e.key) }
+            }
+        }
+        render("")
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { render(s?.toString().orEmpty()) }
+        })
+    }
+
+    // ---- the MeeGo dock ----
+
+    /** Choose the dock's apps with MeeGo switches (5 at most, in switch-on order). */
+    private fun dockManager() {
+        item(t("‹ Applications", "‹ Applications"), null, drill = false) { dockPage = false; build() }
+        label(t("Dock", "Dock"))
+        note(t("Swipe down, then back up (aller-retour) on home to bring the dock up at the bottom; " +
+                "the same gesture, a swipe down on the dock, a tap outside it or Back sends it away. " +
+                "Choose up to ${Apps.DOCK_MAX} apps; they appear in the order you switch them on " +
+                "(switch one off and back on to move it to the end).",
+              "Glisse vers le bas, puis reviens vers le haut (aller-retour) sur l’accueil pour faire monter le dock en bas ; " +
+                "le même geste, un glisser vers le bas sur le dock, un toucher à côté ou Retour le renvoie. " +
+                "Choisis jusqu’à ${Apps.DOCK_MAX} applications ; elles apparaissent dans l’ordre où tu les actives " +
+                "(désactive puis réactive une application pour la mettre à la fin)."))
+        item((if (Apps.dockIsCustom) "" else "✓ ") + t("Automatic dock", "Dock automatique"),
+            t("Phone · Messages · Web · Mail · Camera", "Tél. · Messages · Web · Mail · Photo"),
+            drill = false) {
+            if (Apps.dockIsCustom) { Apps.resetDockApps(); build() }
+        }
+        val count = text("", 22f, N9.COLOR_INVERTED_SECONDARY_FOREGROUND, light = true)
+        fun refreshCount() {
+            val n = Apps.dockApps().size
+            count.text = if (Apps.dockIsCustom)
+                t("$n/${Apps.DOCK_MAX} apps in the dock.", "$n/${Apps.DOCK_MAX} applications dans le dock.")
+            else t("Automatic dock: $n apps. Switching one on or off makes it yours.",
+                "Dock automatique : $n applications. Activer ou désactiver une application le rend personnalisé.")
+        }
+        refreshCount()
+        list.addView(count.apply { setPadding(0, N9.ipx(8), 0, N9.ipx(8)) })
+        val search = folderField("", t("Search an app", "Rechercher une application"))
+        list.addView(search, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = N9.ipx(8) })
+        lastRow = null
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.addView(rows)
+        fun render(query: String) {
+            rows.removeAllViews()
+            val q = query.trim().lowercase()
+            val candidates = Apps.installed
+                .filter { !Apps.isSearch(it) && it.pkg != packageName }
+                .filter { q.isEmpty() || q in it.label.lowercase() }
+                .sortedBy { it.label.lowercase() }
+            if (candidates.isEmpty()) rows.addView(text(t("No app found.", "Aucune application trouvée."), 22f, 0xFF8C8C8C.toInt(), light = true))
+            for (e in candidates) {
+                val on = Apps.isDockApp(e)
+                val sw = N9Switch(this, on) { v ->
+                    if (!Apps.setDockApp(e, v)) {
+                        Toast.makeText(this,
+                            t("${Apps.DOCK_MAX} apps at most in the dock", "${Apps.DOCK_MAX} applications au maximum dans le dock"),
+                            Toast.LENGTH_SHORT).show()
+                        render(search.text.toString())
+                    } else refreshCount()
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = N9.ipx(72); setPadding(indent, N9.ipx(6), indent, N9.ipx(6))
+                    background = pressedBg(); setOnClickListener { sw.flip() }
+                }
+                row.addView(android.widget.ImageView(this).apply { setImageBitmap(e.icon) },
+                    LinearLayout.LayoutParams(N9.ipx(52), N9.ipx(52)).apply { marginEnd = N9.ipx(14) })
+                val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                texts.addView(text(e.label, 25f, Color.WHITE, bold = true).apply {
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                val tags = listOfNotNull(
+                    if (Apps.isWorkApp(e)) t("Professional", "Professionnelle") else null,
+                    if (e.key in Apps.hidden) t("Hidden in Applications", "Masquée dans Applications") else null,
+                )
+                if (tags.isNotEmpty()) texts.addView(text(tags.joinToString(" · "), 20f,
+                    N9.COLOR_INVERTED_SECONDARY_FOREGROUND, light = true).apply {
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(sw, LinearLayout.LayoutParams(N9.ipx(66), N9.ipx(42)).apply { marginStart = N9.ipx(12) })
+                rows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = -indent; rightMargin = -indent })
+            }
+        }
+        render("")
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { render(s?.toString().orEmpty()) }
+        })
+    }
 
     // ---- folders ----
 

@@ -1,0 +1,165 @@
+package com.amiigo.harmattan
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.text.TextPaint
+import android.text.TextUtils
+import android.view.MotionEvent
+import android.view.View
+
+/**
+ * The MeeGo dock: a bottom menu of chosen apps, brought up by swiping down and
+ * back (aller-retour) on home, and sent back down the same way, by swiping it
+ * down, tapping outside it, or Back. Its apps are chosen in
+ * Settings → Applications → Dock (automatic Phone/Messages/Web/Mail/Camera
+ * until then).
+ */
+@SuppressLint("ViewConstructor")
+class DockView(ctx: Context) : View(ctx) {
+    var onOpen: ((AppEntry, View, Rect) -> Unit)? = null
+    var bottomInset = 0
+        set(v) { field = v; requestLayout() }
+
+    var shown = false
+        private set
+    private var apps: List<AppEntry> = emptyList()
+    private var pressed = -1
+    private var downY = 0f
+    private var downIndex = -1
+
+    private val iconPaint = Apps.iconPaint()
+    private val labelPaint = TextPaint(N9.textPaint(N9.regular, N9.FONT_XSMALL, Color.WHITE))
+    private val emptyPaint = TextPaint(N9.textPaint(N9.light, N9.FONT_SMALL, 0xFFC8C8C8.toInt()))
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF505050.toInt() }
+    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8C8C8C.toInt() }
+    private val pressedPaint = Paint().apply { color = 0x1AFFFFFF }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val countPaint = N9.textPaint(N9.bold, 16f, Color.WHITE)
+    private val iconRect = RectF()
+
+    init {
+        visibility = INVISIBLE
+        alpha = 0f
+        contentDescription = "Dock"
+        Apps.addListener { if (shown) refresh() }
+        EventStore.addBadgeListener { if (shown) invalidate() }
+    }
+
+    /** Re-read the dock apps (chosen in Settings, or the automatic ones). */
+    fun refresh() {
+        apps = Apps.dockApps()
+        pressed = -1
+        invalidate()
+    }
+
+    fun show(on: Boolean) {
+        if (on == shown) return
+        shown = on
+        if (on) refresh()
+        animate().cancel()
+        val slide = N9.px(118f) + bottomInset
+        if (on) { visibility = VISIBLE; if (alpha == 0f) translationY = slide }
+        animate().alpha(if (on) 1f else 0f).translationY(if (on) 0f else slide)
+            .setDuration(250).setInterpolator(Ease.outExpo)
+            .withEndAction { if (!shown) visibility = INVISIBLE }
+            .start()
+    }
+
+    fun toggle() = show(!shown)
+
+    override fun onMeasure(w: Int, h: Int) =
+        setMeasuredDimension(MeasureSpec.getSize(w), N9.ipx(118) + bottomInset)
+
+    private fun cellWidth(): Float = if (apps.isEmpty()) width.toFloat() else width.toFloat() / apps.size
+
+    private fun indexAt(x: Float, y: Float): Int {
+        if (apps.isEmpty() || y < 0f || y > height - bottomInset) return -1
+        return (x / cellWidth()).toInt().coerceIn(0, apps.lastIndex)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val barH = (height - bottomInset).toFloat()
+        // Black MeeGo bar, a little lighter at the top, hairline above it.
+        barPaint.shader = android.graphics.LinearGradient(0f, 0f, 0f, barH,
+            intArrayOf(0xF21C1C1C.toInt(), 0xF5000000.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, width.toFloat(), barH, barPaint)
+        canvas.drawRect(0f, barH, width.toFloat(), height.toFloat(), Paint().apply { color = Color.BLACK })
+        linePaint.strokeWidth = maxOf(1f, N9.px(1f))
+        canvas.drawLine(0f, 0f, width.toFloat(), 0f, linePaint)
+        // The little handle that says "swipe me back down".
+        val hw = N9.px(44f); val hh = N9.px(5f)
+        canvas.drawRoundRect(RectF(width / 2f - hw / 2f, N9.px(7f), width / 2f + hw / 2f, N9.px(7f) + hh),
+            hh / 2f, hh / 2f, handlePaint)
+        if (apps.isEmpty()) {
+            val french = java.util.Locale.getDefault().language == "fr"
+            val text = if (french) "Aucune application — Réglages → Applications → Dock"
+                else "No app — Settings → Applications → Dock"
+            val shownText = TextUtils.ellipsize(text, emptyPaint, width - N9.px(24f), TextUtils.TruncateAt.END).toString()
+            val fm = emptyPaint.fontMetrics
+            canvas.drawText(shownText, (width - emptyPaint.measureText(shownText)) / 2f,
+                barH / 2f - (fm.ascent + fm.descent) / 2f, emptyPaint)
+            return
+        }
+        val cell = cellWidth()
+        val icon = minOf(N9.px(64f) * Apps.iconScale, cell - N9.px(14f), barH - N9.px(48f))
+        val iconTop = N9.px(18f)
+        for ((i, e) in apps.withIndex()) {
+            val left = i * cell
+            if (i == pressed) canvas.drawRect(left, 0f, left + cell, barH, pressedPaint)
+            val cx = left + cell / 2f
+            iconRect.set(cx - icon / 2f, iconTop, cx + icon / 2f, iconTop + icon)
+            canvas.drawBitmap(e.icon, null, iconRect, iconPaint)
+            val label = TextUtils.ellipsize(e.label, labelPaint, cell - N9.px(8f), TextUtils.TruncateAt.END).toString()
+            val fm = labelPaint.fontMetrics
+            canvas.drawText(label, cx - labelPaint.measureText(label) / 2f,
+                iconTop + icon + N9.px(6f) - fm.ascent, labelPaint)
+            val mode = Apps.badges
+            val n = EventStore.badgeCounts[e.pkg] ?: 0
+            if (mode != Apps.BADGES_OFF && n > 0)
+                drawAppBadge(canvas, iconRect.right - N9.px(4f), iconRect.top + N9.px(4f), n, mode, 0.8f, 255, dotPaint, countPaint)
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (!shown) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downY = e.y
+                downIndex = indexAt(e.x, e.y)
+                pressed = downIndex
+                invalidate()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                // Swiping the dock back down sends it away.
+                if (e.y - downY > N9.px(44f)) { pressed = -1; show(false); return true }
+                pressed = indexAt(e.x, e.y).takeIf { it == downIndex } ?: -1
+                invalidate()
+            }
+            MotionEvent.ACTION_UP -> {
+                val i = indexAt(e.x, e.y)
+                pressed = -1
+                invalidate()
+                if (i >= 0 && i == downIndex) {
+                    performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                    val entry = apps[i]
+                    val cell = cellWidth()
+                    val icon = minOf(N9.px(64f) * Apps.iconScale, cell - N9.px(14f))
+                    val cx = i * cell + cell / 2f
+                    val rect = Rect((cx - icon / 2f).toInt(), N9.ipx(18), (cx + icon / 2f).toInt(), N9.ipx(18) + icon.toInt())
+                    show(false)
+                    if (Apps.isSearch(entry)) (context as? HomeActivity)?.openSearch()
+                    else onOpen?.invoke(entry, this, rect)
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> { pressed = -1; invalidate() }
+        }
+        return true
+    }
+}

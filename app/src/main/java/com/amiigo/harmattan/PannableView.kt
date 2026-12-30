@@ -232,10 +232,11 @@ open class PannableView(ctx: Context) : ViewGroup(ctx) {
                     pos = -lim * (1f - kotlin.math.exp(-pullOver / (lim * 2f)))
                     if (pullOver <= 0f) pos = 0f
                     if (startedAtTop && !shadeOpened && pullOver > N9.px(SHADE_PULL) && Apps.pullDown != Apps.PULL_OFF) {
+                        // Armed, not opened yet: search / quick settings open on
+                        // release, so pulling down and back (aller-retour) can
+                        // bring up the dock instead (see HomeActivity).
                         shadeOpened = true
                         performHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE)
-                        if (Apps.pullDown == Apps.PULL_SEARCH) (context as? HomeActivity)?.openSearch()
-                        else expandShade(context, settings = true)
                     }
                 } else pos += if (pos < 0f || pos > maxS) diff * 0.5f else diff
                 lastMoveTime = System.currentTimeMillis()
@@ -245,6 +246,10 @@ open class PannableView(ctx: Context) : ViewGroup(ctx) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 track(ev)
                 pressed = false
+                // Pulled down past the threshold and let go there: search or
+                // quick settings. Coming back up first cancels it (dock gesture).
+                val openPull = ev.actionMasked == MotionEvent.ACTION_UP && dragging && startedAtTop &&
+                    shadeOpened && pullOver > N9.px(SHADE_PULL) && Apps.pullDown != Apps.PULL_OFF
                 if (dragging && pos < 0f && Apps.pullDown != Apps.PULL_OFF) {
                     vel = 0f; start() // spring back from the stretch
                 } else if (dragging) {
@@ -257,6 +262,10 @@ open class PannableView(ctx: Context) : ViewGroup(ctx) {
                 } else settleIfOutside()
                 dragging = false
                 tracker?.recycle(); tracker = null
+                if (openPull) {
+                    if (Apps.pullDown == Apps.PULL_SEARCH) (context as? HomeActivity)?.openSearch()
+                    else expandShade(context, settings = true)
+                }
             }
         }
         return true

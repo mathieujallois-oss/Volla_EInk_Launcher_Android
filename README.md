@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.36-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.37-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,11 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.37-beta — icônes dédiées affectables et dock MeeGo
+
+- **Réglages → Applications → Icônes dédiées** : les icônes **Vidéo, Musique, Mail et Galerie** du lanceur peuvent être données à l’application de ton choix, dans une liste cherchable — par exemple **Melo prend l’icône Musique**. L’application garde son nom, seule son icône change, et l’application qui avait l’icône automatiquement retrouve la sienne et son nom. **Automatique** rend l’icône à l’application habituelle. Une application porte une seule icône dédiée à la fois : la choisir pour une autre la déplace. L’icône affectée reste l’icône N9 dédiée même si les icônes des applications ou un pack d’icônes sont choisis pour le reste.
+- **Dock MeeGo en bas** : un **glisser vers le bas puis retour vers le haut (aller-retour)** sur l’accueil fait monter le dock en bas de l’écran (depuis le bas, glisser vers le haut puis retour vers le bas marche aussi) ; le même geste, un glisser vers le bas sur le dock, un toucher à côté ou Retour le renvoie. La recherche au glisser vers le bas s’ouvre maintenant au relâchement du doigt, pour laisser l’aller-retour au dock. **Réglages → Applications → Dock** choisit ses applications avec les petits interrupteurs MeeGo, dans une liste cherchable, **5 au maximum**, dans l’ordre d’activation ; par défaut le dock est automatique : Téléphone, Messages, Web, Mail, Appareil photo, et **Dock automatique** y revient.
 
 ## 1.0.36-beta — format des icônes vivantes corrigé
 
