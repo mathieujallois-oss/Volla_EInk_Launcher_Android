@@ -59,9 +59,9 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"
-            android:resizeableActivity="false"
+            android:resizeableActivity="true"
             android:resumeWhilePausing="true"
-            android:screenOrientation="portrait"
+            android:screenOrientation="user"
             android:stateNotNeeded="true"
             android:taskAffinity=""
             android:windowSoftInputMode="adjustNothing">
@@ -74,10 +74,11 @@
 
         <activity
             android:name=".SettingsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|smallestScreenSize"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/settings_name"
-            android:screenOrientation="portrait"
+            android:screenOrientation="user"
             android:taskAffinity="org.einklauncher.home.settings">
             <intent-filter>
                 <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
@@ -93,14 +94,14 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:label="Lecture EPUB"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="user" />
         <activity
             android:name=".GamesActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize"
             android:excludeFromRecents="true"
             android:exported="false"
             android:label="Jeux"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="user" />
 
         <!-- Shizuku hands its binder to this app through this provider (optional Recents mirroring). -->
         <provider

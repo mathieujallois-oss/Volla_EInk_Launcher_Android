@@ -23,13 +23,16 @@ abstract class PanelPreview(ctx: Context) : View(ctx) {
 
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
-        setMeasuredDimension(width, (width * HEIGHT).toInt())
+        // Landscape: the pinned preview must not eat the whole short screen.
+        val height = if (N9.landscape) minOf((width * HEIGHT).toInt(), N9.ipx(280f))
+            else (width * HEIGHT).toInt()
+        setMeasuredDimension(width, height)
     }
 
     override fun onDraw(c: Canvas) {
         c.save()
         c.clipRect(0f, 0f, width.toFloat(), height.toFloat())
-        drawPanel(c, width / 480f)
+        drawPanel(c, width / N9.widthN9)
         c.restore()
         fade.shader = LinearGradient(0f, height * 0.5f, 0f, height.toFloat(), 0x00000000, 0xFF000000.toInt(), Shader.TileMode.CLAMP)
         c.drawRect(0f, height * 0.5f, width.toFloat(), height.toFloat(), fade)
@@ -50,13 +53,15 @@ class RecentsPreview(ctx: Context) : PanelPreview(ctx) {
     override fun drawPanel(c: Canvas, u: Float) {
         val apps = Apps.recentApps()
         val large = apps.size <= largeMax
-        val cols = if (large) 2 else 3
         val tw = if (large) 216f else 138f
         val th = if (large) 368f else 235f
         val sp = if (large) 20f else 19f
+        val cols = maxOf(if (large) 2 else 3,
+            ((N9.widthN9 - 28f + sp) / (tw + sp)).toInt())
+        val padL = maxOf(14f, (N9.widthN9 - (cols * tw + (cols - 1) * sp)) / 2f)
         for ((i, e) in apps.withIndex()) {
             val col = i % cols; val row = i / cols
-            val x = (14f + col * (tw + sp)) * u
+            val x = (padL + col * (tw + sp)) * u
             val y = (24f + row * (th + sp)) * u
             if (y > height) break
             val r = RectF(x, y, x + tw * u, y + th * u)
@@ -147,10 +152,10 @@ class TodayPreview(ctx: Context) : PanelPreview(ctx) {
         val t = N9.textScale
         top += 2f * u
         val now = Date()
-        text(c, android.text.format.DateFormat.format("EEEE", now).toString(), 2f * u + 14f * u0, top + 40f * u * t, 40f * u * t, N9.light, Color.WHITE)
-        text(c, android.text.format.DateFormat.format("d MMMM yyyy", now).toString(), 2f * u + 14f * u0, top + 80f * u * t, 32f * u * t, N9.light, 0xFF808080.toInt())
+        text(c, android.text.format.DateFormat.format("EEEE", now).toString(), 2f * u + 14f * u0 + maxOf(0f, (width - N9.contentWidthN9() * u0) / 2f), top + 40f * u * t, 40f * u * t, N9.light, Color.WHITE)
+        text(c, android.text.format.DateFormat.format("d MMMM yyyy", now).toString(), 2f * u + 14f * u0 + maxOf(0f, (width - N9.contentWidthN9() * u0) / 2f), top + 80f * u * t, 32f * u * t, N9.light, 0xFF808080.toInt())
         if (Weather.hasData) {
-            val r = RectF(width - 14f * u0 - 120f * u, top + 4f * u, width - 14f * u0, top + 91f * u)
+            val r = RectF((width + minOf(width.toFloat(), N9.contentWidthN9() * u0)) / 2f - 14f * u0 - 120f * u, top + 4f * u, (width + minOf(width.toFloat(), N9.contentWidthN9() * u0)) / 2f - 14f * u0, top + 91f * u)
             p.textSize = 16f * u
             text(c, Weather.city, r.centerX() - p.apply { typeface = N9.bold }.measureText(Weather.city).coerceAtMost(r.width()) / 2f, r.top + 19f * u, 16f * u, N9.bold, Color.WHITE, r.width())
             c.drawRect(r.left + 4f * u, r.top + 28f * u, r.right - 4f * u, r.top + 29f * u, line)
@@ -158,7 +163,8 @@ class TodayPreview(ctx: Context) : PanelPreview(ctx) {
             Weather.icon()?.let { c.drawBitmap(N9.bitmap(context, it), null, RectF(r.right - 52f * u, r.bottom - 52f * u, r.right - 4f * u, r.bottom - 4f * u), bmp) }
         }
         top += 96f * u
-        val left = 14f * u0; val right = width - 14f * u0
+        val colW = minOf(width.toFloat(), N9.contentWidthN9() * u0)
+        val left = (width - colW) / 2f + 14f * u0; val right = (width + colW) / 2f - 14f * u0
         val notes = EventStore.notifications
         if (notes.isNotEmpty()) {
             c.drawRect(left, top, right, top + maxOf(1f, u), line)

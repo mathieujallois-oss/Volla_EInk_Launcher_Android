@@ -234,7 +234,7 @@ class HomePreview(ctx: Context) : PanelPreview(ctx) {
 
     override fun drawPanel(c: Canvas, u0: Float) {
         // The Applications view at its Scaling: the screen is 480/scaling N9 px wide.
-        val n9W = 480f / uiScale
+        val n9W = N9.widthN9 / uiScale
         val u = width / n9W
         val gm = LauncherGrid.metrics(1f, iconScale, textScale)
         val bw = gm.bw; val bh = gm.bh; val hs = gm.hs; val vs = gm.vs
@@ -328,7 +328,7 @@ fun pickApps(
     root.addView(count.apply { setPadding(N9.ipx(16), 0, N9.ipx(16), N9.ipx(12)) })
 
     val grid = GridView(ctx).apply {
-        numColumns = max(3, min(6, (N9.widthN9 / LauncherGrid.BW).toInt()))
+        numColumns = max(3, min(10, (N9.widthN9 / LauncherGrid.BW).toInt()))
         stretchMode = GridView.STRETCH_COLUMN_WIDTH
         selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         isVerticalScrollBarEnabled = false

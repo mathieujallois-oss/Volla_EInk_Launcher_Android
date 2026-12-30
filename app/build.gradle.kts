@@ -11,8 +11,8 @@ android {
         applicationId = "org.einklauncher.home"
         minSdk = 26
         targetSdk = 34
-        versionCode = 282
-        versionName = "1.0.37-beta"
+        versionCode = 283
+        versionName = "1.0.38-beta"
     }
 
     signingConfigs {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.38-beta — 30 December 2026
+
+- **Landscape mode, adapted to the interface**: the whole launcher now rotates with the phone (following the system auto-rotate setting) instead of staying locked in portrait. Icon and text sizes are exactly the portrait ones; the extra width is used, not stretched into.
+- **Applications**: more columns in landscape (about 8 on a typical phone instead of 4), folders included. **Recents**: same tile sizes, 4 large or 6 overview columns, centred. **Today** and **Settings**: a readable centred column instead of lines running the whole width; Settings keeps its open page and sub-menus across rotation, and its pinned previews no longer eat the short screen. **Search** is a centred sheet and the **MeeGo dock** groups its apps in the middle. The Home editor's zoomed panels keep a portrait-like width, and the camera/gesture-bar side insets are respected.
+- **Feed reader** and **EPUB reader**: centred reading column in landscape (the EPUB re-paginates at the new width, same chapter and paragraph). **Game Boy**: screen in the middle, D-pad on the left, B/A on the right, Select/Start under the screen; rotating mid-game keeps the game running. The games library is centred too.
+
 ## 1.0.37-beta — 30 December 2026
 
 - **Dedicated icons can be assigned to chosen apps** (Settings → Applications → Dedicated icons): the launcher's **Video, Music, Mail and Gallery** icons can each be given to any personal app from a searchable list — for example Melo takes the Music icon. The chosen app keeps its own name, only its icon changes, and the app that held the icon automatically gets its own icon and name back. **Automatic** hands the icon back to the usual app. One app carries one dedicated icon at most; choosing it for another icon moves it. An assigned icon stays the dedicated N9 artwork even when app icons or an icon pack are selected for everything else, and the choice is included in backups.

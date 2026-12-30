@@ -3,6 +3,7 @@ package com.amiigo.harmattan
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -40,6 +41,7 @@ class GamesActivity : Activity() {
     private var core: GameBoyCore? = null
     private var currentRom: Rom? = null
     private var running = false
+    private var loopGeneration = 0
     @Volatile private var activityPaused = false
     private var thread: Thread? = null
     private var screenView: GameBoyScreenView? = null
@@ -57,6 +59,15 @@ class GamesActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         showLibrary()
+    }
+
+    /** Rotation: same game, layout rebuilt for the new orientation; library re-centred. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        N9.init(this)
+        val rom = currentRom; val emulator = core
+        if (rom != null && emulator != null && screenView != null) buildConsole(rom, emulator)
+        else if (core == null) showLibrary()
     }
 
     override fun onPause() {
@@ -97,10 +108,12 @@ class GamesActivity : Activity() {
 
     private fun showLibrary() {
         stopCore()
+        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
+        val side = maxOf(16, ((widthDp - 760f) / 2f).toInt())
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
-            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setPadding(dp(side), dp(16), dp(side), dp(12))
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -304,7 +317,17 @@ class GamesActivity : Activity() {
         emulator.setMuted(muted)
         val sav = File(gamesDir(), rom.file.name + ".sav")
         if (sav.isFile) runCatching { emulator.importSaveRam(sav.readBytes()) }
+        buildConsole(rom, emulator)
+    }
 
+    /**
+     * Console layout for the current orientation. Portrait: screen on top,
+     * controls below, as the original. Landscape: screen in the middle,
+     * D-pad on the left, B/A on the right, Select/Start under the screen.
+     * Rebuilt on rotation around the same core, so the game keeps running.
+     */
+    private fun buildConsole(rom: Rom, emulator: GameBoyCore) {
+        val landscape = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK) // noir OLED
@@ -385,7 +408,7 @@ class GamesActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, 0)
         })
-        root.addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1.15f))
+        // Assembled below, per orientation.
 
         // Croix à gauche, B et A en diagonale rapprochés à droite.
         val controls = LinearLayout(this).apply {
@@ -400,7 +423,7 @@ class GamesActivity : Activity() {
             }
             layoutParams = LinearLayout.LayoutParams(0, dp(168), 1f)
         }
-        controls.addView(dpad)
+        if (!landscape) controls.addView(dpad)
         val abBox = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(168), 1f)
         }
@@ -416,8 +439,7 @@ class GamesActivity : Activity() {
             rightMargin = dp(10)
             topMargin = dp(18)
         })
-        controls.addView(abBox)
-        root.addView(controls, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (!landscape) controls.addView(abBox)
 
         // Select et Start : petites pastilles inclinées, centrées, comme l'originale.
         val pills = LinearLayout(this).apply {
@@ -428,14 +450,40 @@ class GamesActivity : Activity() {
         pills.addView(pillButton("SELECT", GameBoyCore.BTN_SELECT, emulator))
         pills.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(42), 1) })
         pills.addView(pillButton("START", GameBoyCore.BTN_START, emulator))
-        root.addView(pills)
-        root.addView(TextView(this).apply {
-            text = "╱╱╱╱╱╱"
-            textSize = 16f
-            setTextColor(Color.parseColor("#333333"))
-            gravity = Gravity.END
-            setPadding(0, 0, dp(18), 0)
-        })
+        if (landscape) {
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val leftBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            }
+            dpad.layoutParams = LinearLayout.LayoutParams(dp(190), dp(190))
+            leftBox.addView(dpad)
+            body.addView(leftBox, LinearLayout.LayoutParams(dp(210), -1))
+            val centre = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            centre.addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+            centre.addView(pills)
+            body.addView(centre, LinearLayout.LayoutParams(0, -1, 1f))
+            val rightBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            }
+            abBox.layoutParams = LinearLayout.LayoutParams(dp(190), dp(190))
+            rightBox.addView(abBox)
+            body.addView(rightBox, LinearLayout.LayoutParams(dp(210), -1))
+            root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        } else {
+            root.addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1.15f))
+            root.addView(controls, LinearLayout.LayoutParams(-1, 0, 1f))
+            root.addView(pills)
+            root.addView(TextView(this).apply {
+                text = "╱╱╱╱╱╱"
+                textSize = 16f
+                setTextColor(Color.parseColor("#333333"))
+                gravity = Gravity.END
+                setPadding(0, 0, dp(18), 0)
+            })
+        }
 
         setContentView(root)
         hideSystemBars()
@@ -506,11 +554,12 @@ class GamesActivity : Activity() {
 
     private fun startLoop(emulator: GameBoyCore, screen: GameBoyScreenView) {
         running = true
+        val generation = ++loopGeneration
         thread = Thread {
             var nextFrame = System.nanoTime()
             val frameNs = 1_000_000_000L / 60
             var frames = 0
-            while (running && core === emulator) {
+            while (running && core === emulator && generation == loopGeneration) {
                 if (activityPaused) {
                     runCatching { Thread.sleep(50) }
                     nextFrame = System.nanoTime()
@@ -564,6 +613,7 @@ class GamesActivity : Activity() {
         saveScreenshot()
         persistSram()
         running = false
+        loopGeneration++
         thread = null
         runCatching { core?.releaseAudio() }
         core = null

@@ -20,9 +20,18 @@ object N9 {
     /** Device pixels per N9 pixel. */
     var s = 1f
         private set
-    /** Screen width in N9 pixels: the N9's 480px layout always spans the screen. */
+    /** Screen width in N9 pixels: 480 in portrait, more in landscape (the scale stays portrait's). */
     var widthN9 = 480f
         private set
+    /** Screen height in N9 pixels: about 480 in landscape. */
+    var heightN9 = 854f
+        private set
+    /** True when the screen is wider than tall. */
+    var landscape = false
+        private set
+
+    /** A readable content column: full width in portrait, capped and centred in landscape. */
+    fun contentWidthN9(maxN9: Float = 720f): Float = min(widthN9, maxN9)
 
     lateinit var light: Typeface
     lateinit var regular: Typeface
@@ -36,7 +45,9 @@ object N9 {
         // The N9's 480px layout exactly fills the screen width. Home settings scale elements on their
         // own (spacing, icons, text), never the whole interface.
         s = min(dm.widthPixels, dm.heightPixels) / 480f
-        widthN9 = min(dm.widthPixels, dm.heightPixels) / s
+        widthN9 = dm.widthPixels / s
+        heightN9 = dm.heightPixels / s
+        landscape = dm.widthPixels > dm.heightPixels
         // Text size (Home settings): panel text.
         textScale = ctx.getSharedPreferences("home", Context.MODE_PRIVATE).getFloat("text_scale", 1f).coerceIn(0.7f, 1.5f)
         if (ready) return

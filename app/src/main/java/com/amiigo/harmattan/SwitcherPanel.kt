@@ -172,12 +172,24 @@ class SwitcherGrid(ctx: Context, private val panel: SwitcherPanel) : ViewGroup(c
     private val pendingIncoming = HashSet<String>()
     private var laidOut = false
 
+    // Landscape: the same tile sizes, as many columns as the wider screen
+    // fits (4 large / 6 overview on a typical phone), centred. Cached so
+    // mode identity (pinch, relayout animation) stays stable.
+    private var detailCache: Mode? = null
+    private var overviewCache: Mode? = null
+    private fun fitted(base: Mode): Mode {
+        val avail = if (width > 0 && unit > 0f) width / unit else N9.widthN9
+        val cols = max(base.cols, ((avail - 2 * M_L + base.spacingH) / (base.w + base.spacingH)).toInt())
+        return if (cols == base.cols) base else Mode(cols, base.w, base.h, base.spacingH, base.spacingV)
+    }
+    private fun detailMode(): Mode = fitted(DETAIL).also { detailCache = it }
+    private fun overviewMode(): Mode = fitted(OVERVIEW).also { overviewCache = it }
     private val mode: Mode
         get() {
             val u = userMode
             if (u != null && userModeCount == tiles.size) return u
             userMode = null
-            return if (tiles.size <= Apps.switcherLargeMax) DETAIL else OVERVIEW
+            return if (tiles.size <= Apps.switcherLargeMax) detailMode() else overviewMode()
         }
     private var lastMode: Mode? = null
 
@@ -220,22 +232,26 @@ class SwitcherGrid(ctx: Context, private val panel: SwitcherPanel) : ViewGroup(c
     }
 
     /**
-     * The switcher keeps the N9 proportions whatever the interface scale: its 480-px-wide layout
-     * always spans the screen width, so this is device pixels per N9 pixel for the tile grid.
+     * The switcher keeps the N9 proportions whatever the interface scale and
+     * orientation: device pixels per N9 pixel for the tile grid. In landscape
+     * the tiles keep their portrait size and more columns fit (see [fitted]).
      */
     private var unit = N9.s
     private fun u(v: Float) = v * unit
 
     private fun slot(i: Int, m: Mode): RectF {
         val col = i % m.cols; val row = i / m.cols
-        val x = u(M_L + col * (m.w + m.spacingH))
+        val avail = if (width > 0 && unit > 0f) width / unit else N9.widthN9
+        val total = m.cols * m.w + (m.cols - 1) * m.spacingH
+        val padL = max(M_L, (avail - total) / 2f)
+        val x = u(padL + col * (m.w + m.spacingH))
         val y = u(M_T + row * (m.h + m.spacingV))
         return RectF(x, y, x + u(m.w), y + u(m.h))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        if (w > 0) unit = w / 480f
+        unit = N9.s
         val m = mode
         for (t in tiles) { t.pxW = u(m.w).toInt(); t.pxH = u(m.h).toInt(); t.measure(0, 0) }
         val rows = ceil(tiles.size / m.cols.toFloat()).toInt()
@@ -360,10 +376,10 @@ class SwitcherGrid(ctx: Context, private val panel: SwitcherPanel) : ViewGroup(c
         override fun onScale(d: ScaleGestureDetector): Boolean { total *= d.scaleFactor; return true }
         override fun onScaleEnd(d: ScaleGestureDetector) {
             // SwitcherBaseStyle pinch-length 1.0: pinch in for the 3-column overview, out for detail.
-            if (total < 0.85f && (mode === OVERVIEW || tiles.isEmpty())) {
+            if (total < 0.85f && (mode.cols == overviewMode().cols || tiles.isEmpty())) {
                 (context as? HomeActivity)?.enterCustomize(HomeActivity.SWITCHER); return
             }
-            val target = when { total < 0.85f -> OVERVIEW; total > 1.15f -> DETAIL; else -> return }
+            val target = when { total < 0.85f -> overviewMode(); total > 1.15f -> detailMode(); else -> return }
             if (target !== mode && tiles.isNotEmpty()) { userMode = target; userModeCount = tiles.size; requestLayout() }
         }
     })

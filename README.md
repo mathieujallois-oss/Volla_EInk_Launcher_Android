@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.37-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.38-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,12 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.38-beta — mode paysage adapté à l'interface
+
+- **Le lanceur tourne avec le téléphone** (selon le réglage de rotation automatique du système), au lieu de rester bloqué en portrait. Les tailles d'icônes et de texte sont exactement celles du portrait : la largeur en plus est utilisée, pas étirée.
+- **Applications** : plus de colonnes en paysage (environ 8 au lieu de 4), dossiers compris. **Aperçu (récents)** : mêmes tailles de tuiles, 4 colonnes en grand ou 6 en aperçu, centrées. **Aujourd'hui** et **Réglages** : colonne lisible centrée au lieu de lignes sur toute la largeur ; les Réglages gardent leur page et leurs sous-menus à la rotation, et leurs aperçus épinglés ne mangent plus l'écran court. **Recherche** en feuille centrée, **dock MeeGo** regroupé au centre, éditeur d'accueil (panneaux zoomés) à largeur proche du portrait, marges caméra/barre de gestes latérales respectées.
+- **Mode lecture du feed** et **lecteur EPUB** : colonne de lecture centrée en paysage (l'EPUB re-pagine à la nouvelle largeur, même chapitre et même paragraphe). **Game Boy** : écran au centre, croix à gauche, B/A à droite, Select/Start sous l'écran ; tourner le téléphone en pleine partie ne la perd pas. Bibliothèque de jeux centrée aussi.
 
 ## 1.0.37-beta — icônes dédiées affectables et dock MeeGo
 

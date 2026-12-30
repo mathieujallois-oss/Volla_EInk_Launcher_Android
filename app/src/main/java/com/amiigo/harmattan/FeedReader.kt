@@ -122,7 +122,8 @@ object FeedReader {
             item.image?.let { setImageBitmap(it) }
             contentDescription = "Image de l'article"
         }
-        content.addView(image, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)).apply {
+        content.addView(image, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            if (ctx.resources.displayMetrics.widthPixels > ctx.resources.displayMetrics.heightPixels) dp(180) else dp(250)).apply {
             bottomMargin = dp(18)
         })
         content.addView(label(item.title, 26f, Color.WHITE, bold = true).apply {
@@ -178,6 +179,15 @@ object FeedReader {
                 EventStore.openLink(article, item.pkg)
             }
         }
+        // Landscape: article as a centred readable column; recomputed on
+        // every layout so rotating with the reader open follows.
+        fun applySidePadding() {
+            val wDp = card.width / density
+            val side = if (wDp > 0f) maxOf(22, ((wDp - 760f) / 2f).toInt()) else 22
+            header.setPadding(dp(side), dp(18), dp(maxOf(10, side - 12)), dp(10))
+            content.setPadding(dp(side), dp(18), dp(side), dp(28))
+        }
+        card.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applySidePadding() }
         val toolbar = EditToolbar(ctx, actions, inRow = true)
         card.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         toolbar.post { toolbar.show(true) }

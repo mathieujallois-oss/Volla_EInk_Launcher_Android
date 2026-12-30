@@ -76,11 +76,16 @@ class DockView(ctx: Context) : View(ctx) {
     override fun onMeasure(w: Int, h: Int) =
         setMeasuredDimension(MeasureSpec.getSize(w), N9.ipx(118) + bottomInset)
 
-    private fun cellWidth(): Float = if (apps.isEmpty()) width.toFloat() else width.toFloat() / apps.size
+    /** Landscape: the apps stay grouped in the middle (portrait-sized cells), bar full width. */
+    private fun contentWidth(): Float = minOf(width.toFloat(), N9.px(150f) * maxOf(1, apps.size))
+    private fun contentLeft(): Float = (width - contentWidth()) / 2f
+    private fun cellWidth(): Float = if (apps.isEmpty()) width.toFloat() else contentWidth() / apps.size
 
     private fun indexAt(x: Float, y: Float): Int {
         if (apps.isEmpty() || y < 0f || y > height - bottomInset) return -1
-        return (x / cellWidth()).toInt().coerceIn(0, apps.lastIndex)
+        val lx = x - contentLeft()
+        if (lx < 0f || lx >= contentWidth()) return -1
+        return (lx / cellWidth()).toInt().coerceIn(0, apps.lastIndex)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -110,7 +115,7 @@ class DockView(ctx: Context) : View(ctx) {
         val icon = minOf(N9.px(64f) * Apps.iconScale, cell - N9.px(14f), barH - N9.px(48f))
         val iconTop = N9.px(18f)
         for ((i, e) in apps.withIndex()) {
-            val left = i * cell
+            val left = contentLeft() + i * cell
             if (i == pressed) canvas.drawRect(left, 0f, left + cell, barH, pressedPaint)
             val cx = left + cell / 2f
             iconRect.set(cx - icon / 2f, iconTop, cx + icon / 2f, iconTop + icon)
@@ -151,7 +156,7 @@ class DockView(ctx: Context) : View(ctx) {
                     val entry = apps[i]
                     val cell = cellWidth()
                     val icon = minOf(N9.px(64f) * Apps.iconScale, cell - N9.px(14f))
-                    val cx = i * cell + cell / 2f
+                    val cx = contentLeft() + i * cell + cell / 2f
                     val rect = Rect((cx - icon / 2f).toInt(), N9.ipx(18), (cx + icon / 2f).toInt(), N9.ipx(18) + icon.toInt())
                     show(false)
                     if (Apps.isSearch(entry)) (context as? HomeActivity)?.openSearch()

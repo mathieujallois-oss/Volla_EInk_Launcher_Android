@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Rect
 
@@ -260,7 +261,9 @@ class HomeActivity : Activity() {
     private var zoom: android.animation.ValueAnimator? = null
     private val panelNames get() = arrayOf(getString(R.string.panel_apps), getString(R.string.panel_open), getString(R.string.panel_today))
     private val panelKeys = arrayOf("launcher", "switcher", "events")
-    private val ZOOM = 0.6f
+    /** Home-editor zoom: 0.6 in portrait; in landscape the centre panel keeps a portrait-like width. */
+    private fun zoomFactor(): Float =
+        if (N9.landscape) minOf(0.6f, 620f / N9.widthN9.coerceAtLeast(620f)) else 0.6f
 
     /** Zoom out to the three panels, [page] (default Today) in the middle. */
     fun enterCustomize(page: Int = EVENTS, animated: Boolean = true) {
@@ -271,7 +274,7 @@ class HomeActivity : Activity() {
         launcher.exitEditMode(); switcher.exitEditMode(); events.hideToolbar()
         home.snapTo(page, false)
         home.pagingEnabled = false
-        home.gap = N9.px(28f) / ZOOM
+        home.gap = N9.px(28f) / zoomFactor()
         home.showNeighbours = true
         home.pivotX = home.width / 2f; home.pivotY = home.height / 2f
         customize.visibility = View.VISIBLE
@@ -304,17 +307,19 @@ class HomeActivity : Activity() {
 
     /** Where the zoomed panels sit on screen, for the overlay's frames and taps. */
     private fun placeCustomize() {
-        val l = home.left + home.pivotX * (1 - ZOOM)
-        val t = home.top + home.pivotY * (1 - ZOOM)
-        customize.centre.set(l, t, l + home.width * ZOOM, t + home.height * ZOOM)
-        customize.step = (home.width + home.gap) * ZOOM
+        val z0 = zoomFactor()
+        val l = home.left + home.pivotX * (1 - z0)
+        val t = home.top + home.pivotY * (1 - z0)
+        val z = zoomFactor()
+        customize.centre.set(l, t, l + home.width * z, t + home.height * z)
+        customize.step = (home.width + home.gap) * z
     }
 
     private fun zoomTo(target: Float, animated: Boolean, end: () -> Unit = {}) {
         zoom?.cancel()
         val from = customize.shown
         fun set(f: Float) {
-            val k = 1f + (ZOOM - 1f) * f
+            val k = 1f + (zoomFactor() - 1f) * f
             home.scaleX = k; home.scaleY = k
             statusBar.alpha = 1f - f; gradient.alpha = 1f - f
             customize.shown = f
@@ -422,6 +427,24 @@ class HomeActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(dateReceiver, f, Context.RECEIVER_EXPORTED) else registerReceiver(dateReceiver, f)
     }
 
+    /** Rotation: same interface, wider — panels re-measure at the new width, nothing is recreated. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        N9.init(this)
+        if (::dock.isInitialized) dock.show(false)
+        if (::search.isInitialized) search.top0 = home.top
+        wallpaper.topH = statusBar.barHeight + N9.px(110f) * Apps.todayScale
+        wallpaper.refresh()
+        statusBar.refresh()
+        root.requestApplyInsets()
+        root.requestLayout()
+        if (customizing) {
+            home.gap = N9.px(28f) / zoomFactor()
+            home.pivotX = home.width / 2f; home.pivotY = home.height / 2f
+            root.post { placeCustomize(); zoomTo(1f, false) }
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         runCatching { unregisterReceiver(dateReceiver) }
@@ -476,9 +499,38 @@ class HomeActivity : Activity() {
             val sb = if (Apps.systemStatusBar && Build.VERSION.SDK_INT >= 30)
                 insets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
             else statusBar.barHeight
-            (home.layoutParams as FrameLayout.LayoutParams).topMargin = sb
-            (gradient.layoutParams as FrameLayout.LayoutParams).topMargin = sb
-            home.requestLayout(); gradient.requestLayout()
+            // Landscape: the camera and the gesture bar sit on the sides.
+            val leftInset: Int
+            val rightInset: Int
+            if (Build.VERSION.SDK_INT >= 30) {
+                val nav = insets.getInsets(WindowInsets.Type.navigationBars())
+                val cut = insets.getInsets(WindowInsets.Type.displayCutout())
+                leftInset = maxOf(nav.left, cut.left)
+                rightInset = maxOf(nav.right, cut.right)
+            } else {
+                @Suppress("DEPRECATION")
+                leftInset = insets.systemWindowInsetLeft
+                @Suppress("DEPRECATION")
+                rightInset = insets.systemWindowInsetRight
+            }
+            (home.layoutParams as FrameLayout.LayoutParams).apply {
+                topMargin = sb; leftMargin = leftInset; rightMargin = rightInset
+            }
+            (gradient.layoutParams as FrameLayout.LayoutParams).apply {
+                topMargin = sb; leftMargin = leftInset; rightMargin = rightInset
+            }
+            (statusBar.layoutParams as FrameLayout.LayoutParams).apply {
+                leftMargin = leftInset; rightMargin = rightInset
+            }
+            if (::dock.isInitialized) (dock.layoutParams as FrameLayout.LayoutParams).apply {
+                leftMargin = leftInset; rightMargin = rightInset
+            }
+            if (::search.isInitialized) (search.layoutParams as FrameLayout.LayoutParams).apply {
+                leftMargin = leftInset; rightMargin = rightInset
+            }
+            home.requestLayout(); gradient.requestLayout(); statusBar.requestLayout()
+            if (::dock.isInitialized) dock.requestLayout()
+            if (::search.isInitialized) search.requestLayout()
             // In the scaled panels' own (smaller) units.
             launcher.bottomInset = (bottom / Apps.appsScale).toInt()
             switcher.bottomInset = bottom

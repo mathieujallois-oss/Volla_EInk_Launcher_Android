@@ -3,6 +3,7 @@ package com.amiigo.harmattan
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -224,6 +225,17 @@ class EpubReaderActivity : Activity() {
         }.start()
     }
 
+    /** Rotation: re-paginate at the new width, same chapter and paragraph. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        N9.init(this)
+        lastMeasuredH = 0
+        if (::rootView.isInitialized) {
+            rootView.requestApplyInsets()
+            rootView.post { if (chapters.isNotEmpty()) renderReader() }
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) applyReaderFullscreen()
@@ -311,10 +323,14 @@ class EpubReaderActivity : Activity() {
             val left = cutout?.safeInsetLeft ?: 0
             val right = cutout?.safeInsetRight ?: 0
             val bottom = cutout?.safeInsetBottom ?: 0
+            // Landscape: a centred reading column (760dp at most), like a
+            // real book page, instead of lines across the whole phone.
+            val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
+            val sideExtra = maxOf(0, ((widthDp - 760f) / 2f).toInt())
             v.setPadding(
-                maxOf(0, left),
+                maxOf(0, left) + dp(sideExtra),
                 maxOf(dp(12), if (top > 0) top + dp(4) else 0),
-                maxOf(0, right),
+                maxOf(0, right) + dp(sideExtra),
                 maxOf(0, bottom))
             insets
         }

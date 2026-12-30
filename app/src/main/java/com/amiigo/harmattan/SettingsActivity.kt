@@ -3,6 +3,7 @@ package com.amiigo.harmattan
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -41,7 +42,8 @@ class SettingsActivity : Activity() {
             setContentView(scroll)
             scroll.setOnApplyWindowInsetsListener { v, insets ->
                 @Suppress("DEPRECATION")
-                v.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom); insets
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom); insets
             }
         } else {
             // The Customize sheet: Done floats at the bottom over a dark gradient, as Back to top does.
@@ -60,7 +62,8 @@ class SettingsActivity : Activity() {
             setContentView(frame)
             frame.setOnApplyWindowInsetsListener { _, insets ->
                 @Suppress("DEPRECATION")
-                column.setPadding(0, insets.systemWindowInsetTop, 0, 0)
+                column.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, 0)
                 @Suppress("DEPRECATION")
                 done.bottomInset = insets.systemWindowInsetBottom
                 insets
@@ -103,7 +106,8 @@ class SettingsActivity : Activity() {
     // headers (grey bold 18, line to their left), list items of SIZE_LIST 8mm with CommonTitleInverted
     // (bold 26 white) and CommonSubTitleInverted (light 22 #C8C8C8), the 6.4mm settings icons, the
     // drill-down arrow, the meegotouch switch, and the 10% white pressed highlight.
-    private val indent get() = N9.ipx(16)
+    /** Landscape: settings are a readable centred column (720 N9 px), not full-width rows. */
+    private val indent get() = N9.ipx(maxOf(16f, (N9.widthN9 - N9.contentWidthN9()) / 2f + 16f))
 
     private fun pressedBg() = android.graphics.drawable.StateListDrawable().apply {
         addState(intArrayOf(android.R.attr.state_pressed), android.graphics.drawable.ColorDrawable(0x1AFFFFFF))
@@ -505,9 +509,19 @@ class SettingsActivity : Activity() {
 
     private fun notificationsAllowed(): Boolean = EventStore.notificationAccessGranted()
 
+    /** Rotation keeps the open page/sub-menu; only the column width changes. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        N9.init(this)
+        pinned?.setPadding(indent, 0, indent, 0)
+        build()
+    }
+
     private fun build() {
         val y = scroll.scrollY
         list.removeAllViews()
+        pinned?.setPadding(indent, 0, indent, 0)
+        list.setPadding(indent, N9.ipx(24), indent, N9.ipx(24))
         val sheet = panel
         if (sheet != null) {
             list.setPadding(indent, N9.ipx(36), indent, N9.ipx(160))
@@ -2042,7 +2056,7 @@ class SettingsActivity : Activity() {
         searchAlert = alert
         alert.setOnShowListener {
             alert.window?.setLayout(
-                (resources.displayMetrics.widthPixels * 0.96f).toInt(),
+                minOf((resources.displayMetrics.widthPixels * 0.96f).toInt(), N9.ipx(760f)),
                 (resources.displayMetrics.heightPixels * 0.88f).toInt(),
             )
             input.requestFocus()

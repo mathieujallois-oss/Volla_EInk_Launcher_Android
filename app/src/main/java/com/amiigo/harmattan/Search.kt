@@ -81,7 +81,19 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         private set
     /** Where the sheet starts (under the status bar), set by home. */
     var top0 = 0
-        set(v) { field = v; (sheet.layoutParams as LayoutParams).topMargin = v; requestLayout() }
+        set(v) { field = v; (sheet.layoutParams as LayoutParams).topMargin = v; updateSheetMargins(); requestLayout() }
+
+    /** Landscape: the sheet is a centred column, not the whole width. */
+    private fun updateSheetMargins() {
+        if (width <= 0) return
+        val side = maxOf(0, (width - N9.ipx(N9.contentWidthN9(760f))) / 2)
+        (sheet.layoutParams as LayoutParams).apply { leftMargin = side; rightMargin = side }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateSheetMargins()
+    }
 
     init {
         visibility = GONE
