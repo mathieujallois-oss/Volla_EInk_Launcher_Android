@@ -603,6 +603,10 @@ class SettingsActivity : Activity() {
         if (Apps.showGesturePill) switchItem("Black bar behind the gesture pill", if (Apps.blackNavBar) "The pill sits on a black bar" else "The pill floats over home",
             Apps.blackNavBar) { Apps.setBlackNavBar(it) }
         pullDown()
+        switchItem(t("Black search, results by the keyboard", "Recherche noire, résultats près du clavier"),
+            t("Search opens black, best result just above the keyboard",
+              "La recherche s’ouvre en noir, meilleur résultat juste au-dessus du clavier"),
+            SearchOverlay.blackBottom(this)) { SearchOverlay.setBlackBottom(this, it) }
         switchItem("Scroll bars", "Shown while a view scrolls", Apps.showScrollbars) { Apps.setShowScrollbars(it) }
     }
 

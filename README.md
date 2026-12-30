@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.25-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.26-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,10 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.26-beta — recherche noire en option, résultats près du clavier
+
+- **Option « Recherche noire, résultats près du clavier »** (Réglages → Apparence, coupée par défaut) : activée, la fenêtre de recherche s'ouvre en noir OLED et les résultats sont ancrés juste au-dessus du clavier, le meilleur résultat en bas, au plus près du pouce — on fait défiler vers le haut pour les suivants. Coupée, la fenêtre claire d'origine, résultats en haut, est inchangée.
 
 ## 1.0.25-beta — interface et icônes en français, applications professionnelles
 

@@ -5,6 +5,7 @@ import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -33,6 +34,10 @@ import android.widget.ScrollView
  * (COLOR_BACKGROUND #E0E1E2, rounded corners, as its splash screen) with the search field in a
  * header strip (meegotouch-search-input-field-background) and results as a list, each an icon with
  * its name and kind ("Application"). Field: MTextEditStyle, FONT_FAMILY_LIGHT 24px, prompt #A6A8AB.
+ *
+ * Option "Recherche noire, résultats près du clavier" (Appearance settings, off by default):
+ * the sheet turns black (OLED) and the results are anchored just above the keyboard, best
+ * match lowest, so the thumb barely leaves the keys. Off: the original light sheet above.
  */
 @SuppressLint("ViewConstructor")
 class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
@@ -44,6 +49,19 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         private const val FG = 0xFF282828.toInt()            // COLOR_FOREGROUND
         private const val FG2 = 0xFF505050.toInt()           // COLOR_SECONDARY_FOREGROUND
         private const val BG = 0xFFE0E1E2.toInt()            // COLOR_BACKGROUND
+        private const val DARK_BG = 0xFF000000.toInt()       // black sheet (option)
+        private const val DARK_FIELD = 0xFF1C1C1E.toInt()
+        private const val DARK_STROKE = 0xFF3A3A3C.toInt()
+        private const val DARK_FG2 = 0xFFAAAAAA.toInt()
+
+        /** The black, results-near-the-keyboard search, as chosen in Appearance. */
+        fun blackBottom(ctx: Context): Boolean =
+            ctx.getSharedPreferences("home", Context.MODE_PRIVATE).getBoolean("search_black_bottom", false)
+
+        fun setBlackBottom(ctx: Context, on: Boolean) {
+            ctx.getSharedPreferences("home", Context.MODE_PRIVATE).edit()
+                .putBoolean("search_black_bottom", on).apply()
+        }
     }
 
     private val sheet = LinearLayout(home).apply {
@@ -51,10 +69,14 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         background = GradientDrawable().apply { setColor(BG); cornerRadius = N9.px(12f) }
         clipToOutline = true
     }
+    private val header = FrameLayout(home)
+    private val glass = ImageView(home)
     private val field = EditText(home)
     private val list = LinearLayout(home).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(home).apply { isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER }
     private var anim: android.animation.ValueAnimator? = null
+    private var darkBottom = false
+    private var firstRow: Row? = null
     var isOpen = false
         private set
     /** Where the sheet starts (under the status bar), set by home. */
@@ -65,16 +87,10 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         visibility = GONE
         setBackgroundColor(0xFF000000.toInt())
         isClickable = true
-        val header = FrameLayout(home).apply {
-            background = NineSlice(N9.bitmap(home, R.drawable.n9_search_header), 4, 4, 4, 4)
-        }
         field.apply {
-            background = NineSlice(N9.bitmap(home, R.drawable.n9_textedit_selected), 10, 10, 10, 10)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(24f))
             typeface = N9.light
-            setTextColor(FG)
             hint = home.getString(R.string.search)
-            setHintTextColor(0xFFA6A8AB.toInt())
             highlightColor = 0xFFA1BFFF.toInt()   // COLOR_SELECT
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -86,11 +102,11 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
                 override fun afterTextChanged(s: Editable?) { results() }
             })
             setOnEditorActionListener { _, id, _ ->
-                if (id == EditorInfo.IME_ACTION_SEARCH) { (list.getChildAt(0) as? Row)?.performTap(); true } else false
+                if (id == EditorInfo.IME_ACTION_SEARCH) { firstRow?.performTap(); true } else false
             }
         }
         header.addView(field, LayoutParams(-1, N9.ipx(52), Gravity.CENTER_VERTICAL).apply { leftMargin = N9.ipx(12); rightMargin = N9.ipx(12) })
-        val glass = ImageView(home).apply { setImageBitmap(N9.bitmap(home, R.drawable.n9_icon_search)); scaleType = ImageView.ScaleType.FIT_CENTER }
+        glass.apply { setImageBitmap(N9.bitmap(home, R.drawable.n9_icon_search)); scaleType = ImageView.ScaleType.FIT_CENTER }
         header.addView(glass, LayoutParams(N9.ipx(32), N9.ipx(32), Gravity.CENTER_VERTICAL or Gravity.END).apply { rightMargin = N9.ipx(24) })
         sheet.addView(header, LinearLayout.LayoutParams(-1, N9.ipx(HEADER_H)))
         scroll.addView(list, LayoutParams(-1, -2))
@@ -107,9 +123,40 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         }
     }
 
+    /** Light N9 sheet, or the black sheet with results by the keyboard, per the option. */
+    private fun applyStyle() {
+        darkBottom = blackBottom(home)
+        sheet.background = GradientDrawable().apply {
+            setColor(if (darkBottom) DARK_BG else BG); cornerRadius = N9.px(12f)
+        }
+        if (darkBottom) {
+            header.setBackgroundColor(DARK_BG)
+            field.background = GradientDrawable().apply {
+                setColor(DARK_FIELD); cornerRadius = N9.px(10f)
+                setStroke(N9.ipx(1).coerceAtLeast(1), DARK_STROKE)
+            }
+            field.setTextColor(Color.WHITE)
+            field.setHintTextColor(DARK_FG2)
+            glass.setColorFilter(Color.WHITE)
+        } else {
+            header.background = NineSlice(N9.bitmap(home, R.drawable.n9_search_header), 4, 4, 4, 4)
+            field.background = NineSlice(N9.bitmap(home, R.drawable.n9_textedit_selected), 10, 10, 10, 10)
+            field.setTextColor(FG)
+            field.setHintTextColor(0xFFA6A8AB.toInt())
+            glass.clearColorFilter()
+        }
+        if (Build.VERSION.SDK_INT >= 29) field.textCursorDrawable = GradientDrawable().apply {
+            setColor(if (darkBottom) Color.WHITE else FG); setSize(N9.ipx(2).coerceAtLeast(1), 0)
+        }
+        // Results hug the keyboard in the black mode; the light sheet keeps them at the top.
+        scroll.isFillViewport = darkBottom
+        list.gravity = if (darkBottom) Gravity.BOTTOM else Gravity.TOP
+    }
+
     fun open() {
         if (isOpen) return
         isOpen = true
+        applyStyle()
         field.setText("")
         results()
         visibility = VISIBLE
@@ -163,16 +210,22 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
                 }
             }.sortedWith(compareBy({ it.first }, { it.second.label.lowercase() })).map { it.second }
         }
-        for (e in shown.take(MAX_RESULTS)) list.addView(Row(home, e.icon, e.label, home.getString(R.string.search_kind_app)) {
+        val rows = ArrayList<Row>()
+        for (e in shown.take(MAX_RESULTS)) rows.add(Row(home, e.icon, e.label,
+            home.getString(R.string.search_kind_app), darkBottom) {
             close(false)
             Apps.launch(e, null, null)
-        }, LinearLayout.LayoutParams(-1, N9.ipx(ROW_H)))
-        if (q.isNotEmpty()) list.addView(Row(home, N9.bitmap(home, R.drawable.n9_app_browser),
-            home.getString(R.string.search_web, q), home.getString(R.string.search_kind_web)) {
+        })
+        if (q.isNotEmpty()) rows.add(Row(home, N9.bitmap(home, R.drawable.n9_app_browser),
+            home.getString(R.string.search_web, q), home.getString(R.string.search_kind_web), darkBottom) {
             close(false)
             searchWeb(q)
-        }, LinearLayout.LayoutParams(-1, N9.ipx(ROW_H)))
-        scroll.scrollTo(0, 0)
+        })
+        firstRow = rows.firstOrNull()
+        // Black mode: best match lowest, right above the keyboard; scroll up for the rest.
+        val display = if (darkBottom) rows.reversed() else rows
+        for (r in display) list.addView(r, LinearLayout.LayoutParams(-1, N9.ipx(ROW_H)))
+        if (darkBottom) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } else scroll.scrollTo(0, 0)
     }
 
     private fun searchWeb(q: String) {
@@ -191,11 +244,12 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
 
     /** One result: icon, name (FONT_DEFAULT, COLOR_FOREGROUND) and kind (FONT_SMALL, secondary). */
     private class Row(ctx: Context, private val icon: Bitmap, private val title: String, private val kind: String,
-                      private val onTap: () -> Unit) : View(ctx) {
+                      dark: Boolean, private val onTap: () -> Unit) : View(ctx) {
         private val iconPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-        private val titlePaint = N9.textPaint(N9.regular, 26f, FG)
-        private val kindPaint = N9.textPaint(N9.regular, 20f, FG2)
-        private val pressPaint = Paint().apply { color = 0x1F000000 }
+        private val titlePaint = N9.textPaint(N9.regular, 26f, if (dark) Color.WHITE else FG)
+        private val kindPaint = N9.textPaint(N9.regular, 20f, if (dark) DARK_FG2 else FG2)
+        private val pressPaint = Paint().apply { color = if (dark) 0x2FFFFFFF else 0x1F000000 }
+        private val dividerPaint = if (dark) Paint().apply { color = 0xFF222222.toInt() } else null
         private var pressed0 = false
             set(v) { field = v; invalidate() }
 
@@ -203,6 +257,7 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
 
         override fun onDraw(c: Canvas) {
             if (pressed0) c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), pressPaint)
+            dividerPaint?.let { c.drawRect(N9.px(16f), height - 1f, width - N9.px(16f), height.toFloat(), it) }
             val s = N9.px(ICON)
             val x = N9.px(16f)
             val y = (height - s) / 2f
