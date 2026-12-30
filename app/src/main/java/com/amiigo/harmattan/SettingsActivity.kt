@@ -121,6 +121,10 @@ class SettingsActivity : Activity() {
      */
     private var feedPage: String? = null
 
+    /** Folder manager opened from Applications options, and the folder being edited. */
+    private var foldersPage = false
+    private var editingFolderId: String? = null
+
     private fun feedMenuTitle(): String = when (feedPage) {
         "rss" -> "Flux RSS et podcasts"
         "apps" -> "Notifications des applications"
@@ -562,7 +566,9 @@ class SettingsActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        if (feedPage != null && (panel == "feed" || page == "Feed")) openFeedPage(null)
+        if (editingFolderId != null) { editingFolderId = null; build() }
+        else if (foldersPage) { foldersPage = false; build() }
+        else if (feedPage != null && (panel == "feed" || page == "Feed")) openFeedPage(null)
         else if (panel != null) closeSheet()
         else if (page != null) goTo(null)
         else @Suppress("DEPRECATION") super.onBackPressed()
@@ -731,6 +737,13 @@ class SettingsActivity : Activity() {
     private fun refreshAppsPreview() { appsPreview?.icons = Apps.visibleAll().take(28).map { it.icon to it.label }; appsPreview?.badges = Apps.visibleAll().take(28).map { EventStore.badgeCounts[it.pkg] ?: 0 } }
 
     private fun applications() {
+        if (foldersPage) { folderManager(); return }
+        // Folders, and the one-shot smart sort into family folders.
+        item(t("Folders", "Dossiers"),
+            t("${Apps.folders().size} folder(s) — add apps with switches, or sort them smartly",
+              "${Apps.folders().size} dossier(s) — ajoute les applications avec les interrupteurs, ou range-les en mode intelligent")) {
+            foldersPage = true; editingFolderId = null; build(); scroll.post { scroll.scrollTo(0, 0) }
+        }
         // Professional (work profile) apps: on, or paused and out of the grid.
         if (Apps.hasWorkProfile()) {
             val proCount = Apps.installed.count { Apps.isWorkApp(it) }
@@ -777,6 +790,123 @@ class SettingsActivity : Activity() {
                 Apps.visibleAll().sortedBy { it.label.lowercase() }, emptySet(),
                 keyOf = { it.key }, dim = false, one = { e -> renameApp(e) }) {}
         }
+    }
+
+
+    // ---- folders ----
+
+    /** A readable text field: opaque white, bold black text (never grey on black). */
+    private fun folderField(initial: String, hint: String) = EditText(this).apply {
+        setText(initial); setSelection(text.length); isSingleLine = true
+        setTextColor(Color.BLACK); setHintTextColor(0xFF666666.toInt())
+        highlightColor = 0xFFBFE3FF.toInt(); this.hint = hint
+        typeface = N9.bold
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(26f))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(Color.WHITE); cornerRadius = N9.px(10f)
+        }
+        setPadding(N9.ipx(18), N9.ipx(14), N9.ipx(18), N9.ipx(14))
+    }
+
+    private fun folderManager() {
+        val editing = editingFolderId?.let { id -> Apps.folders().firstOrNull { it.id == id } }
+        if (editing != null) { folderEditor(editing); return }
+        editingFolderId = null
+        item(t("‹ Applications", "‹ Applications"), null, drill = false) { foldersPage = false; build() }
+        label(t("Folders", "Dossiers"))
+        item(t("Smart folder mode", "Mode intelligent des dossiers"),
+            t("Creates Social, Multimedia, Office, Tools, Store, GPS navigation, Browsers and Web, Games — and files the matching apps in them",
+              "Crée Social, Multimédia, Bureau, Outils, Store, Navigation GPS, Navigateurs et Web, Jeux — et y range les applications associées")) {
+            dialog().setTitle(t("Smart folder mode", "Mode intelligent des dossiers"))
+                .setMessage(t("The family folders are created and the matching apps are moved into them, wherever they are now. " +
+                    "Unrecognised apps stay where they are. Afterwards nothing re-sorts by itself: you can move an app to another folder and it stays there.",
+                    "Les dossiers par famille sont créés et les applications associées y sont déplacées, où qu’elles soient maintenant. " +
+                    "Les applications non reconnues restent à leur place. Ensuite rien ne se re-range tout seul : tu peux remettre une application dans un autre dossier, elle y restera."))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(t("Sort now", "Ranger maintenant")) { _, _ ->
+                    val counts = Apps.smartSortFolders()
+                    val total = counts.values.sum()
+                    Toast.makeText(this, t("$total apps filed in ${counts.size} folders", "$total applications rangées dans ${counts.size} dossiers"), Toast.LENGTH_LONG).show()
+                    refreshAppsPreview(); build()
+                }.show()
+        }
+        item(t("New folder", "Nouveau dossier"), t("Name it, then switch its apps on", "Donne-lui un nom, puis active ses applications")) {
+            val f = Apps.createFolder(getString(R.string.qtn_home_launcher_folder_default_name))
+            editingFolderId = f.id; build(); scroll.post { scroll.scrollTo(0, 0) }
+        }
+        val folders = Apps.folders()
+        if (folders.isEmpty()) { lastRow = null; note(t("No folder yet.", "Aucun dossier pour le moment.")) }
+        for (f in folders) {
+            item(f.name, t("${f.apps.size} app(s) — tap to choose its apps", "${f.apps.size} application(s) — touche pour choisir ses applications")) {
+                editingFolderId = f.id; build(); scroll.post { scroll.scrollTo(0, 0) }
+            }
+        }
+        lastRow = null
+        note(t("An app lives in one folder at most: once filed, it no longer appears in the other folders’ lists. " +
+            "To move it, switch it off in its folder first, then switch it on in the new one.",
+            "Une application vit dans un seul dossier à la fois : une fois rangée, elle ne figure plus dans la liste des autres dossiers. " +
+            "Pour la déplacer, désactive-la d’abord dans son dossier, puis active-la dans le nouveau."))
+    }
+
+    /** One folder: its name (readable field), then every unfiled app with a MeeGo switch. */
+    private fun folderEditor(f: Folder) {
+        item(t("‹ Folders", "‹ Dossiers"), null, drill = false) { editingFolderId = null; build() }
+        label(t("Folder name", "Nom du dossier"))
+        val nameField = folderField(f.name, t("Folder name", "Nom du dossier"))
+        nameField.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { Apps.renameFolder(f.id, s?.toString().orEmpty()) }
+        })
+        list.addView(nameField, LinearLayout.LayoutParams(-1, -2).apply { topMargin = N9.ipx(6); bottomMargin = N9.ipx(10) })
+        lastRow = null
+        val count = text("", 22f, N9.COLOR_INVERTED_SECONDARY_FOREGROUND, light = true)
+        fun refreshCount() {
+            val n = Apps.folders().firstOrNull { it.id == f.id }?.apps?.size ?: 0
+            count.text = t("$n app(s) in this folder. Apps already in another folder are not shown.",
+                "$n application(s) dans ce dossier. Les applications déjà dans un autre dossier ne sont pas affichées.")
+        }
+        refreshCount()
+        list.addView(count.apply { setPadding(0, 0, 0, N9.ipx(8)) })
+        val search = folderField("", t("Search an app", "Rechercher une application"))
+        list.addView(search, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = N9.ipx(8) })
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.addView(rows)
+        fun render(query: String) {
+            rows.removeAllViews()
+            val q = query.trim().lowercase()
+            val candidates = Apps.visibleAll()
+                .filter { e -> val owner = Apps.folderOf(e.key); owner == null || owner.id == f.id }
+                .filter { q.isEmpty() || q in it.label.lowercase() }
+                .sortedBy { it.label.lowercase() }
+            if (candidates.isEmpty()) rows.addView(text(t("No app to add.", "Aucune application à ajouter."), 22f, 0xFF8C8C8C.toInt(), light = true))
+            for (e in candidates) {
+                val on = Apps.folderOf(e.key)?.id == f.id
+                val sw = N9Switch(this, on) { v -> Apps.setFolderApp(f.id, e, v); refreshCount(); refreshAppsPreview() }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = N9.ipx(72); setPadding(indent, N9.ipx(6), indent, N9.ipx(6))
+                    background = pressedBg(); setOnClickListener { sw.flip() }
+                }
+                row.addView(android.widget.ImageView(this).apply { setImageBitmap(e.icon) },
+                    LinearLayout.LayoutParams(N9.ipx(52), N9.ipx(52)).apply { marginEnd = N9.ipx(14) })
+                row.addView(text(e.label, 25f, Color.WHITE, bold = true).apply {
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(sw, LinearLayout.LayoutParams(N9.ipx(66), N9.ipx(42)).apply { marginStart = N9.ipx(12) })
+                rows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = -indent; rightMargin = -indent })
+            }
+        }
+        render("")
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { render(s?.toString().orEmpty()) }
+        })
+        if (f.apps.isEmpty()) item(t("Delete this folder", "Supprimer ce dossier"), null, drill = false) {
+            if (Apps.deleteFolder(f.id)) { editingFolderId = null; build() }
+        } else { lastRow = null; note(t("To delete this folder, switch all its apps off first.",
+            "Pour supprimer ce dossier, désactive d’abord toutes ses applications.")) }
     }
 
     private fun openApps() {

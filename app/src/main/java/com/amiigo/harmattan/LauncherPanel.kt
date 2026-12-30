@@ -347,13 +347,19 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
     private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF505050.toInt(); style = Paint.Style.STROKE }
     private val namePaint = TextPaint(N9.textPaint(N9.regular, N9.FONT_DEFAULT, Color.WHITE))
-    private val nameBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; alpha = (0.7f * 255).toInt() }
+    private val nameBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val nameEdit = EditText(ctx).apply {
         visibility = GONE
-        background = null
+        // Opaque white field, bold black text: the typed folder name stays
+        // readable over the black folder box (it was grey on translucent white).
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(Color.WHITE); cornerRadius = N9.px(8f)
+        }
         setTextColor(Color.BLACK)
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(N9.FONT_DEFAULT) * N9.textScale)
-        typeface = N9.regular
+        setHintTextColor(0xFF666666.toInt())
+        highlightColor = 0xFFBFE3FF.toInt()
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(N9.FONT_DEFAULT + 2f) * N9.textScale)
+        typeface = N9.bold
         setSingleLine()
         imeOptions = EditorInfo.IME_ACTION_DONE
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -746,9 +752,11 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
         val baseline = n.centerY() - (fm.ascent + fm.descent) / 2f
         if (editMode) {
             canvas.drawRoundRect(n, N9.px(8f), N9.px(8f), nameBgPaint)
+            namePaint.typeface = N9.bold
             namePaint.color = Color.BLACK
             canvas.drawText(f.name, n.left + N9.px(12f), baseline, namePaint)
         } else {
+            namePaint.typeface = N9.regular
             namePaint.color = Color.WHITE
             canvas.drawText(f.name, n.left, baseline, namePaint)
         }

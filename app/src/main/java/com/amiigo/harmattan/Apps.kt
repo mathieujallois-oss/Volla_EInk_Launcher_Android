@@ -49,6 +49,8 @@ class AppEntry(
     val removable: Boolean,
     /** Average icon colour, used to tint switcher tiles. */
     val tint: Int,
+    /** Android ApplicationInfo.category, for the smart folder sort (-1 when unknown). */
+    val category: Int = -1,
 ) {
     val key: String get() = Apps.keyOf(component, user)
     val pkg: String get() = component.packageName
@@ -397,7 +399,7 @@ object Apps {
             ?: if (useN9) roleName(role) ?: info.label.toString() else info.label.toString()
         val flags = info.applicationInfo.flags
         val removable = flags and ApplicationInfo.FLAG_SYSTEM == 0 || flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
-        val e = AppEntry(info.componentName, info.user, label, icon, if (useN9) role else null, removable && info.componentName.packageName != app.packageName, averageColor(icon))
+        val e = AppEntry(info.componentName, info.user, label, icon, if (useN9) role else null, removable && info.componentName.packageName != app.packageName, averageColor(icon), info.applicationInfo.category)
         sources[e.key] = info to role
         return e
     }
@@ -774,6 +776,162 @@ object Apps {
     }
 
     fun newFolder(): Folder = Folder("f" + System.currentTimeMillis().toString(36), app.getString(R.string.qtn_home_launcher_folder_default_name), mutableListOf())
+
+    // ---- folders: one app, one folder at most ----
+
+    fun folders(): List<Folder> = items.filterIsInstance<LItem.Dir>().map { it.f }
+
+    fun folderOf(key: String): Folder? = folders().firstOrNull { f -> f.apps.any { it.key == key } }
+
+    /** Create a folder at the end of Applications and save it straight away. */
+    fun createFolder(name: String): Folder {
+        val f = newFolder().also { it.name = name.trim().ifEmpty { it.name } }
+        setItems(items + LItem.Dir(f)); listeners.forEach { it() }
+        return f
+    }
+
+    fun renameFolder(id: String, name: String) {
+        val clean = name.trim(); if (clean.isEmpty()) return
+        val f = folders().firstOrNull { it.id == id } ?: return
+        if (f.name == clean) return
+        f.name = clean; setItems(items); listeners.forEach { it() }
+    }
+
+    /** Remove a folder only once it is empty (its apps are never lost with it). */
+    fun deleteFolder(id: String): Boolean {
+        val f = folders().firstOrNull { it.id == id } ?: return false
+        if (f.apps.isNotEmpty()) return false
+        setItems(items.filterNot { it is LItem.Dir && it.f.id == id }); listeners.forEach { it() }
+        return true
+    }
+
+    /**
+     * Put [e] in folder [id], or take it out. An app lives in one folder at
+     * most: switching it on removes it from the grid and from any other
+     * folder; switching it off puts it back in the grid, just after the folder.
+     */
+    fun setFolderApp(id: String, e: AppEntry, on: Boolean) {
+        val target = folders().firstOrNull { it.id == id } ?: return
+        val out = ArrayList<LItem>()
+        for (item in items) when (item) {
+            is LItem.App -> if (item.e.key != e.key) out += item
+            is LItem.Dir -> {
+                val kept = item.f.apps.filter { it.key != e.key }.toMutableList()
+                if (item.f.id == id && on) kept += e
+                out += LItem.Dir(Folder(item.f.id, item.f.name, kept))
+                if (item.f.id == id && !on) out += LItem.App(e)
+            }
+        }
+        if (on && out.none { it is LItem.Dir && it.f.id == id && it.f.apps.any { a -> a.key == e.key } }) return
+        setItems(out); listeners.forEach { it() }
+    }
+
+    /** The smart-sort families, in the order their folders are created. */
+    val SMART_FOLDERS = listOf("Social", "Multimédia", "Bureau", "Outils", "Store",
+        "Navigation GPS", "Navigateurs et Web", "Jeux")
+
+    /**
+     * One-shot smart sort: create (or reuse) the family folders and move every
+     * recognised app into its family, wherever it was before. Unrecognised
+     * apps and manual folders holding them stay where they are; a manual
+     * folder emptied by the sort is removed. Nothing re-sorts afterwards, so
+     * an app can then be moved by hand and stays where it was put.
+     * Returns how many apps each family received.
+     */
+    fun smartSortFolders(): Map<String, Int> {
+        val byFamily = LinkedHashMap<String, MutableList<AppEntry>>()
+        for (name in SMART_FOLDERS) byFamily[name] = mutableListOf()
+        val classified = HashSet<String>()
+        for (e in all) {
+            val family = smartFamily(e) ?: continue
+            byFamily.getValue(family) += e; classified += e.key
+        }
+        for (list in byFamily.values) list.sortBy { it.label.lowercase() }
+        val familyNames = SMART_FOLDERS.map { it.lowercase() }.toSet()
+        val kept = ArrayList<LItem>()
+        for (item in items) when (item) {
+            is LItem.App -> if (item.e.key !in classified) kept += item
+            is LItem.Dir -> {
+                if (item.f.name.trim().lowercase() in familyNames) Unit // rebuilt below
+                else {
+                    val rest = item.f.apps.filter { it.key !in classified }
+                    if (rest.isNotEmpty()) kept += LItem.Dir(Folder(item.f.id, item.f.name, rest.toMutableList()))
+                }
+            }
+        }
+        val counts = LinkedHashMap<String, Int>()
+        for ((name, apps) in byFamily) {
+            if (apps.isEmpty()) continue
+            val existing = folders().firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+            kept += LItem.Dir(Folder(existing?.id ?: newFolder().id, name, apps.toMutableList()))
+            counts[name] = apps.size
+        }
+        setItems(kept); listeners.forEach { it() }
+        return counts
+    }
+
+    /** Which smart family [e] belongs to, or null to leave it where it is. */
+    private fun smartFamily(e: AppEntry): String? {
+        if (isSearch(e)) return "Navigateurs et Web"
+        val pkg = e.pkg.lowercase()
+        val label = e.label.lowercase()
+        fun has(vararg words: String) = words.any { it in pkg || it in label }
+        // Shopping first: Amazon is a store, Prime Video is not.
+        if (has("fdroid", "f-droid", "aurora.store", "aptoide", "galaxy.store", "samsungapps",
+                "aliexpress", "cdiscount", "fnac", "ebay", "leboncoin", "vinted", "zalando",
+                "shein", "temu", "wish", "etsy", "backmarket", "darty", "boulanger", "carrefour",
+                "leclerc", "intermarche", "auchan", "lidl", "action.", "play store", "app store")
+            || (has("amazon") && !has("primevideo", "prime video", "music", "photos", "alexa", "kindle", "audible"))
+            || e.role == "store") return "Store"
+        if (e.role == "maps" || e.category == ApplicationInfo.CATEGORY_MAPS
+            || has("waze", "osmand", "maps.me", "herewego", "tomtom", "garmin", "citymapper",
+                "moovit", "transit", "sncf", "ratp", "navigo", "gps", "navigation", "itinéraire",
+                "itinerary", "boussole", "compass", "trafic", "traffic")) return "Navigation GPS"
+        if (e.role == "browser" || e.role == "firefox" || e.role == "rss"
+            || has("chrome", "firefox", "opera", "brave", "duckduckgo", "vivaldi", "edge",
+                "sbrowser", "browser", "navigateur", "protonvpn", "nordvpn", "expressvpn",
+                "surfshark", "vpn", "rss", "feedly", "inoreader", "pocket", "instapaper",
+                "adguard", "ublock", "torproject", "orbot", "webview", "downloader", "torrent",
+                "transmission", "libretorrent")) return "Navigateurs et Web"
+        if (e.category == ApplicationInfo.CATEGORY_SOCIAL || e.role == "facebook" || e.role == "twitter"
+            || e.role == "skype"
+            || has("facebook", "instagram", "threads", "twitter", "linkedin", "reddit", "tiktok",
+                "snapchat", "whatsapp", "telegram", "signal", "messenger", "discord", "skype",
+                "zoom", "teams", "mastodon", "bluesky", "pinterest", "twitch.chat", "bereal",
+                "strava", "meetup", "nextdoor")) return "Social"
+        if (e.category == ApplicationInfo.CATEGORY_GAME
+            || has("steam", "epicgames", "xbox", "playstation", "nintendo", "roblox", "minecraft",
+                "fortnite", "quiz", "game", "jeu", "games", "puzzle", "chess", "échecs", "sudoku",
+                "solitaire", "candy", "clash", "brawl", "pokemon", "pokémon", "emulator", "retroarch",
+                "dolphin", "ppsspp", "duckstation")) return "Jeux"
+        if (e.role in setOf("gallery", "camera", "music", "videos", "youtube")
+            || e.category == ApplicationInfo.CATEGORY_AUDIO || e.category == ApplicationInfo.CATEGORY_VIDEO
+            || e.category == ApplicationInfo.CATEGORY_IMAGE
+            || has("youtube", "spotify", "deezer", "netflix", "disney", "primevideo", "prime video",
+                "twitch", "vlc", "plex", "kodi", "molotov", "canal", "mycanal", "france.tv",
+                "arte", "podcast", "audible", "kindle", "photo", "galerie", "gallery", "camera",
+                "appareil photo", "musique", "music", "video", "vidéo", "player", "lecteur",
+                "radio", "tunein", "soundcloud", "shazam", "instagram.boomerang", "capcut",
+                "snapseed", "lightroom", "picsart", "canva", "trakt", "book", "livre", "ebook", "reader")) return "Multimédia"
+        if (e.role in setOf("email", "calendar", "documents", "notes")
+            || e.category == ApplicationInfo.CATEGORY_PRODUCTIVITY
+            || has("gmail", "outlook", "protonmail", "mail", "agenda", "calendar", "calendrier",
+                "docs", "sheets", "slides", "drive", "dropbox", "onedrive", "notion", "evernote",
+                "keep", "notes", "office", "word", "excel", "powerpoint", "pdf", "scanner",
+                "scan", "bank", "banque", "sumeria", "bourso", "revolut", "paypal", "wallet",
+                "impots", "impôts", "ameli", "doctolib", "santé", "health", "traducteur",
+                "translate", "dictionnaire", "dictionary")) return "Bureau"
+        if (e.role in setOf("settings", "calculator")
+            || has("settings", "réglages", "reglages", "calculator", "calculatrice", "termux",
+                "shizuku", "explorer", "fichiers", "files", "solid", "filemanager", "antivirus",
+                "security", "sécurité", "securite", "cleaner", "nettoyage", "backup", "sauvegarde",
+                "authenticator", "password", "mot de passe", "bitwarden", "1password", "keepass",
+                "torche", "flashlight", "lampe", "weather", "météo", "meteo", "clock", "horloge",
+                "alarm", "réveil", "reveil", "timer", "minuteur", "chronomètre", "saracroche",
+                "send files", "localsend", "partage", "qrcode", "qr code", "barcode", "code-barres",
+                "speedtest", "wifi", "bluetooth", "nfc")) return "Outils"
+        return null
+    }
 
     /** Start [e]. [bounds] is the icon/tile on screen, [opts] the window animation (see LaunchAnimator). */
     fun launch(e: AppEntry, bounds: Rect?, opts: android.os.Bundle?) {

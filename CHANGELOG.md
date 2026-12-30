@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.31-beta — 30 December 2026
+
+- **Readable folder names**: the folder name field (creating/renaming in the grid, and in settings) is now opaque white with bold black text, instead of grey on translucent white over the black folder box.
+- **Options → Applications → Folders**: create and rename folders, and choose a folder's apps from a searchable alphabetical list with the small MeeGo switches (icon, name, switch). Switching an app on files it in the folder; switching it off puts it back in the grid, just after the folder.
+- **One app, one folder**: an app already filed no longer appears in the other folders' lists. To move it, switch it off in its folder first, then on in the new one (dragging in the grid still works).
+- **Smart folder mode** (same menu): creates or reuses Social, Multimedia, Office, Tools, Store (online shops: Amazon, F-Droid…), GPS navigation, Browsers and Web, and Games folders, and files the matching apps into them (Android category, N9 role, recognised name/package), wherever they were. Unrecognised apps and manual folders holding them stay put; a manual folder emptied by the sort is removed. It is a one-shot sort: nothing re-sorts by itself afterwards, so an app moved by hand stays where it was put. The current folder look (icon, mini icons, black arrow box) is unchanged.
+
 ## 1.0.30-beta — 30 December 2026
 
 - **Feed posts can be erased with the small red cross**: holding Today now shows the same red ✕ badge on every feed post as on notifications — chosen apps' posts, RSS/podcast articles and episodes, and ESPN live scores. Tapping it removes the item at once, with the same slide-out animation.

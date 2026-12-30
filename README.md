@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.30-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.31-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,13 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.31-beta — dossiers lisibles, sélection par interrupteurs, mode intelligent
+
+- **Nom de dossier lisible** : le champ de saisie (création/renommage dans la grille, et dans le menu) est maintenant blanc opaque avec le texte en noir gras, au lieu de gris sur blanc translucide sur fond noir.
+- **Menu options → Applications → Dossiers** : créer un dossier, le renommer, et choisir ses applications dans une liste alphabétique cherchable avec les **petits interrupteurs MeeGo** (icône + nom + interrupteur). Activer range l'application dans le dossier, désactiver la remet dans la grille juste après le dossier.
+- **Une application, un seul dossier** : une application déjà rangée ne figure plus dans la liste des autres dossiers. Pour la déplacer, on la désactive d'abord dans son dossier, puis on l'active dans le nouveau (le glisser-déposer dans la grille marche toujours).
+- **Mode intelligent des dossiers** (même menu) : crée ou réutilise les dossiers **Social, Multimédia, Bureau, Outils, Store** (boutiques en ligne : Amazon, F-Droid…), **Navigation GPS, Navigateurs et Web, Jeux**, et y range les applications associées (catégorie Android, rôle N9, nom et paquet reconnus), où qu'elles soient. Les applications non reconnues et les dossiers manuels qui les contiennent restent à leur place ; un dossier manuel vidé par le rangement est retiré. C'est un rangement en une fois : ensuite rien ne se re-range tout seul, une application déplacée à la main reste où elle a été mise. La mise en forme actuelle des dossiers (icône, mini-icônes, boîte noire à flèche) est inchangée.
 
 ## 1.0.30-beta — effacer les éléments du feed à la croix rouge
 
