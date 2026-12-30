@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.29-beta — 30 December 2026
+
+- **Feed notifications back to the original AmiiGo path**: compared with the original project (where notifications work), the listener is no longer disabled/re-enabled to force a rebind (added in 1.0.18; on some phones that drops the binding, or the access itself, and chosen apps stop posting) — only `requestRebind` is asked, and the component is never touched. `isFeed`/`skip`/`onPosted` are the original ones again (group summaries excluded, child notifications post), with the diagnostic and self-test kept, plus one safety net: when no child of a group becomes a post, the summary posts instead on re-reading active notifications.
+- **App-notifications block first in the feed** (one-time migration, order still editable): as in the original, app posts arrive right under the Feed heading instead of after quote, EPUB, horoscope, ESPN and games, where a LinkedIn post looked like it never arrived.
+
 ## 1.0.28-beta — 30 December 2026
 
 - **LinkedIn group notifications reach the feed**: a group summary is only dropped when one of its child notifications actually becomes a feed post; when the children are empty or unreadable to the listener, the summary (its inbox lines carry the headlines) posts instead, both on arrival and when active notifications are re-read. Icon/extras failures no longer silently lose the post, and every decision is recorded for the diagnostic.

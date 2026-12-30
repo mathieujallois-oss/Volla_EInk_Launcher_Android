@@ -45,6 +45,7 @@ object TodayExtras {
         seedAfterFootV13()
         migrateToUnifiedFeeds()
         migrateAppsBlockBeforeRss()
+        migrateAppsBlockFirst()
     }
 
     /**
@@ -64,6 +65,21 @@ object TodayExtras {
         }
         prefs.edit().putString("feed_order", order.joinToString(","))
             .putBoolean("apps_block_before_rss_v28", true).apply()
+    }
+
+    /**
+     * 1.0.29 : le bloc Notifications des applications passe en tête du feed
+     * (une fois), comme dans le projet d'origine où les posts des applications
+     * arrivaient juste sous l'en-tête Feed. Placé après citation, EPUB,
+     * horoscope, ESPN et jeux, un post LinkedIn semblait ne jamais arriver.
+     * L'ordre reste modifiable ensuite dans Ordre du feed.
+     */
+    private fun migrateAppsBlockFirst() {
+        if (prefs.getBoolean("apps_block_first_v29", false)) return
+        val order = feedOrder.toMutableList()
+        if (order.remove("apps")) order.add(0, "apps")
+        prefs.edit().putString("feed_order", order.joinToString(","))
+            .putBoolean("apps_block_first_v29", true).apply()
     }
 
     fun addListener(l: () -> Unit) { listeners += l }
@@ -97,7 +113,7 @@ object TodayExtras {
 
     // ---- ordre des éléments du feed (modifiable dans les options de la vue) ----
 
-    val BLOCKS = listOf("quote", "epub", "horoscope", "espn", "games", "apps", "rss")
+    val BLOCKS = listOf("apps", "quote", "epub", "horoscope", "espn", "games", "rss")
     val BLOCK_LABELS = mapOf(
         "quote" to "Citation", "epub" to "Livre EPUB", "horoscope" to "Horoscope",
         "espn" to "Sport en direct (ESPN)", "games" to "Jeux",
