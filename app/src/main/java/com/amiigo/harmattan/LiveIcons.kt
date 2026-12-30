@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
@@ -157,23 +159,38 @@ object LiveIcons : SensorEventListener {
         return synchronized(shapeCache) {
             shapeCache.getOrPut(size) {
                 val reference = N9.bitmap(ctx, R.drawable.n9_app_contacts)
-                val scaled = if (reference.width == size && reference.height == size) reference
-                    else Bitmap.createScaledBitmap(reference, size, size, true)
-                scaled.extractAlpha()
+                if (reference.width == size && reference.height == size) reference
+                else Bitmap.createScaledBitmap(reference, size, size, true)
             }
         }
     }
 
-    /** Cut [b] to the exact N9 icon silhouette. */
-    private fun finish(b: Bitmap, c: Canvas): Bitmap {
-        val shape = exactShape(b.width)
+    /**
+     * Cut [b] to the exact N9 icon silhouette, through the same mask path as
+     * every other shaped icon (Apps.applyMask): draw the reference icon, then
+     * keep the live artwork only where its alpha is (SRC_IN). The previous
+     * DST_IN cut with an extractAlpha() bitmap left the tile square and
+     * full-bleed on the phone. Without a context, fall back to the same
+     * inset squircle instead of ever returning a square tile.
+     */
+    private fun finish(b: Bitmap): Bitmap {
+        val size = b.width
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val oc = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val shape = exactShape(size)
         if (shape != null) {
-            val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-            }
-            c.drawBitmap(shape, 0f, 0f, cut)
+            oc.drawBitmap(shape, null, Rect(0, 0, size, size), paint)
+        } else {
+            val inset = size / 80f
+            val rect = RectF(inset, inset, size - inset, size - inset)
+            paint.color = Color.BLACK
+            oc.drawRoundRect(rect, rect.width() * 0.24f, rect.width() * 0.24f, paint)
+            paint.color = Color.WHITE
         }
-        return b
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        oc.drawBitmap(b, 0f, 0f, paint)
+        return out
     }
 
     private fun tile(size: Int, top: Int, bottom: Int): Pair<Bitmap, Canvas> {
@@ -226,7 +243,7 @@ object LiveIcons : SensorEventListener {
         c.drawCircle(cx, cy, size * 0.032f, dot)
         dot.color = 0xFFF26522.toInt()
         c.drawCircle(cx, cy, size * 0.016f, dot)
-        return finish(b, c)
+        return finish(b)
     }
 
     /** The Maps icon with its needle pointing to real north for the phone's current heading. */
@@ -271,7 +288,7 @@ object LiveIcons : SensorEventListener {
         val ny = cy + dy * size * 0.385f
         val fm = label.fontMetrics
         c.drawText("N", nx, ny - (fm.ascent + fm.descent) / 2f, label)
-        return finish(b, c)
+        return finish(b)
     }
 
     /** The Calendar icon with the real day of the month, in the exact N9 shape. */
@@ -318,6 +335,6 @@ object LiveIcons : SensorEventListener {
         val fm = number.fontMetrics
         val cy = size * 0.605f
         c.drawText(text, size / 2f, cy - (fm.ascent + fm.descent) / 2f, number)
-        return finish(b, c)
+        return finish(b)
     }
 }
