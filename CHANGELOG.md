@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.30-beta — 30 December 2026
+
+- **Feed posts can be erased with the small red cross**: holding Today now shows the same red ✕ badge on every feed post as on notifications — chosen apps' posts, RSS/podcast articles and episodes, and ESPN live scores. Tapping it removes the item at once, with the same slide-out animation.
+- **Erased items do not come back**: erased app posts and RSS items are remembered like already-read articles (last 1,000), so neither refresh nor re-reading active notifications brings them back; an updated notification (new time) can post again. An erased ESPN score stays gone across refreshes too, other matches of the competition remain.
+- Personal blocks (Quote, EPUB book, Horoscope, Games) get no cross: they are still controlled by their options in the Feed menu.
+
 ## 1.0.29-beta — 30 December 2026
 
 - **Feed notifications back to the original AmiiGo path**: compared with the original project (where notifications work), the listener is no longer disabled/re-enabled to force a rebind (added in 1.0.18; on some phones that drops the binding, or the access itself, and chosen apps stop posting) — only `requestRebind` is asked, and the component is never touched. `isFeed`/`skip`/`onPosted` are the original ones again (group summaries excluded, child notifications post), with the diagnostic and self-test kept, plus one safety net: when no child of a group becomes a post, the summary posts instead on re-reading active notifications.

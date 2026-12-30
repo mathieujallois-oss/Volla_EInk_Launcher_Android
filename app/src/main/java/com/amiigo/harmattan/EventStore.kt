@@ -789,17 +789,22 @@ object EventStore {
         return out
     }
 
-    /** Cet article ou épisode du feed a-t-il déjà été ouvert en mode lecture ? */
+    /** Cet élément du feed a-t-il déjà été lu ou effacé (croix rouge, mode lecture) ? */
     fun isFeedItemRead(item: EventItem): Boolean =
-        item.origin != null && item.key in readFeedKeys()
+        item.key in readFeedKeys()
 
     /**
-     * Marque un article ou un épisode comme lu (ou supprimé depuis le mode
-     * lecture) : il quitte le feed aussitôt et les actualisations suivantes
-     * ne le remettent pas. Les 1 000 derniers lus sont mémorisés.
+     * Marque un élément du feed comme lu ou effacé : article ou épisode RSS
+     * ouvert en mode lecture, ou post effacé par la petite croix rouge en
+     * appui long sur Today (posts des applications cochées compris). Il
+     * quitte le feed aussitôt et les actualisations suivantes — relecture
+     * des notifications actives comprise — ne le remettent pas ; une
+     * notification mise à jour (nouvelle heure) peut, elle, reposter.
+     * Les 1 000 derniers éléments lus/effacés sont mémorisés.
      */
     fun markFeedItemRead(item: EventItem) {
-        if (item.origin == null || !::prefs.isInitialized) return
+        if (!::prefs.isInitialized) return
+        if (Demo.feed != null) { Demo.dismissFeed(item.key); changed(); return }
         val keys = readFeedKeys()
         keys.remove(item.key)
         keys += item.key
@@ -813,6 +818,9 @@ object EventStore {
         }
         changed()
     }
+
+    /** Efface un post du feed (petite croix rouge en appui long sur Today), sans le réafficher. */
+    fun removeFeedItem(item: EventItem) = markFeedItemRead(item)
 
     fun mergeFeed(items: List<EventItem>) {
         val unread = items.filter { !isFeedItemRead(it) }

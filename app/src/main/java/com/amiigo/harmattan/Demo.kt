@@ -70,6 +70,8 @@ object Demo {
 
     fun dismiss(key: String) { items = items?.filter { it.key != key } }
 
+    fun dismissFeed(key: String) { feed = feed?.filter { it.key != key } }
+
     private fun build(ctx: Context): List<EventItem> {
         val now = System.currentTimeMillis()
         val min = 60_000L

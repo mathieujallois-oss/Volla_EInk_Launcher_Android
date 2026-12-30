@@ -109,7 +109,7 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
         setEditing(true)
     }
 
-    /** Held: the toolbar, Today dimmed as Applications and Recents are, and ✕ on dismissable notifications. */
+    /** Held: the toolbar, Today dimmed as Applications and Recents are, and ✕ on dismissable notifications and feed posts. */
     private fun setEditing(on: Boolean) {
         toolbar.show(on)
         column.setEditing(on)
@@ -186,7 +186,7 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
                 val onButton = backToTop.inStrip(e.y)
                 editTap = false
                 if (toolbar.isUp && !onToolbar) {
-                    // Held Today: ✕ dismisses a notification; any other tap puts it back (scrolling still works).
+                    // Held Today: ✕ dismisses a notification or a feed post; any other tap puts it back (scrolling still works).
                     badgeDown = badgeAt(e.x, e.y)
                     if (badgeDown != null) return true
                     editTap = true
@@ -203,7 +203,14 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
                     badgeDown = null
                     if (e.actionMasked == MotionEvent.ACTION_UP && badgeAt(e.x, e.y) === r) {
                         performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-                        (r as? BannerRow)?.item?.let { item -> column.clearAll(setOf("n:" + item.key)) { EventStore.dismiss(item) } }
+                        when (r) {
+                            is BannerRow -> column.clearAll(setOf("n:" + r.item.key)) { EventStore.dismiss(r.item) }
+                            is FeedRow -> column.clearAll(setOf("f:" + r.item.key)) { EventStore.removeFeedItem(r.item) }
+                            is ExtraRow -> r.feedItem?.let { item ->
+                                column.clearAll(setOf("x:espn:" + item.key)) { TodayExtras.dismissEspn(item) }
+                            }
+                            else -> Unit
+                        }
                     }
                     return true
                 }
@@ -348,7 +355,7 @@ class EventsColumn(ctx: Context) : ViewGroup(ctx) {
     /** The [i]th feed post's row (0 = the newest). */
     fun feedRow(i: Int): Row? = rows.entries.filter { it.key.startsWith("f:") }.getOrNull(i)?.value
 
-    /** Today held: rows dim and dismissable notifications show their ✕. */
+    /** Today held: rows dim and dismissable notifications and feed posts show their ✕. */
     var editing = false
         private set
 
@@ -784,6 +791,16 @@ class FeedRow(ctx: Context, item: EventItem) : Row(ctx), ItemRow {
         // Article ou podcast du feed : mode lecture en fenêtre, sans la page du site.
         if (FeedReader.canRead(item)) FeedReader.show(context, item) else EventStore.open(item)
     }
+
+    // Appui long sur Today : la même petite croix rouge que les notifications,
+    // sur le coin de l'icône, pour effacer ce post du feed.
+    override val dismissable: Boolean get() = true
+
+    override fun badgeRect(): RectF {
+        val size = N9.px(34f)
+        val cx = N9.px(2f + 64f - 6f); val cy = N9.px(8f + 8f)
+        return RectF(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f)
+    }
 }
 
 /**
@@ -974,6 +991,19 @@ class ExtraRow(
         if (it != null && FeedReader.canRead(it)) FeedReader.show(context, it)
         else if (it != null) EventStore.open(it)
         else action?.invoke()
+    }
+
+    /** Le score ESPN de cette ligne, quand c'en est une (les blocs citation/EPUB/horoscope/jeux n'en ont pas). */
+    val feedItem: EventItem? get() = item
+
+    // Appui long sur Today : croix rouge sur les scores ESPN aussi, comme les
+    // autres éléments du feed. Les blocs personnels restent réglés par leurs options.
+    override val dismissable: Boolean get() = item != null
+
+    override fun badgeRect(): RectF {
+        val size = N9.px(34f)
+        val cx = N9.px(2f + 64f - 6f); val cy = N9.px(8f + 8f)
+        return RectF(cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f)
     }
 }
 

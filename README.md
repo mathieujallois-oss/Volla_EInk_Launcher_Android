@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.29-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.30-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,12 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.30-beta — effacer les éléments du feed à la croix rouge
+
+- **Appui long sur Today : la petite croix rouge efface aussi les éléments du feed**, comme elle effaçait déjà les notifications. Elle apparaît sur le coin de l'icône de chaque post du feed — notifications des applications cochées (Muse, LinkedIn…), articles et épisodes RSS/podcast, et scores ESPN en direct. Toucher la croix retire l'élément aussitôt, avec la même animation que les notifications.
+- **Un élément effacé ne revient pas** : les posts des applications et les articles RSS effacés sont mémorisés comme les articles déjà lus (1 000 derniers), donc ni l'actualisation ni la relecture des notifications actives ne les remettent ; une notification mise à jour (nouvelle heure) peut reposter. Un score ESPN effacé ne revient pas non plus aux actualisations suivantes ; les autres matchs de la compétition restent.
+- Les blocs personnels (Citation, Livre EPUB, Horoscope, Jeux) n'ont pas de croix : ils se règlent toujours par leurs options dans le menu Feed.
 
 ## 1.0.29-beta — notifications : retour au chemin du projet d'origine
 

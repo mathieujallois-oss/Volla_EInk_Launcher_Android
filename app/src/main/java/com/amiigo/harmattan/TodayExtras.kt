@@ -521,6 +521,21 @@ object TodayExtras {
 
     var espnLive: List<EventItem> = emptyList()
         private set
+
+    /** Scores ESPN effacés par la croix rouge : ils ne reviennent pas à l'actualisation. */
+    private fun espnDismissed(): LinkedHashSet<String> =
+        prefs.getString("espn_dismissed", "").orEmpty().lines()
+            .map { it.trim() }.filter { it.isNotEmpty() }.toCollection(LinkedHashSet())
+
+    /** Efface un score ESPN du feed (petite croix rouge en appui long sur Today). */
+    fun dismissEspn(item: EventItem) {
+        val keys = espnDismissed()
+        keys.remove(item.key); keys += item.key
+        while (keys.size > 200) keys.remove(keys.first())
+        prefs.edit().putString("espn_dismissed", keys.joinToString("\n")).apply()
+        espnLive = espnLive.filter { it.key != item.key }
+        changed()
+    }
     private var refreshing = false
     private var espnLoaded = false
 
@@ -580,8 +595,10 @@ object TodayExtras {
                         )
                     }
             }.filter { it.isNotEmpty() }
-        val guaranteed = perFollow.map { it.first() }
-        val rest = perFollow.flatten().filter { it !in guaranteed }
+        val dismissed = espnDismissed()
+        val visible = perFollow.map { list -> list.filter { it.key !in dismissed } }.filter { it.isNotEmpty() }
+        val guaranteed = visible.map { it.first() }
+        val rest = visible.flatten().filter { it !in guaranteed }
         return (guaranteed + rest).take(maxOf(12, guaranteed.size))
     }
 
