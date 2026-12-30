@@ -3,9 +3,11 @@ package com.amiigo.harmattan
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
@@ -26,6 +28,7 @@ import android.provider.MediaStore
 import android.provider.Telephony
 import android.telecom.TelecomManager
 import java.util.Calendar
+import java.util.Locale
 
 /** A launcher folder (SwipeLauncherFolder). Name defaults to qtn_home_launcher_folder_default_name. */
 class Folder(val id: String, var name: String, val apps: MutableList<AppEntry>)
@@ -107,6 +110,21 @@ object Apps {
         "youtube" to "YouTube", "skype" to "Skype", "firefox" to "Firefox",
     )
 
+    /** French names under the N9 icons when the phone is in French. */
+    private val ROLE_NAME_FR = mapOf(
+        "telephony" to "Téléphone", "contacts" to "Contacts", "search" to "Recherche", "browser" to "Web",
+        "conversation" to "Messages", "email" to "Mail", "calendar" to "Calendrier", "clock" to "Horloge",
+        "camera" to "Appareil photo", "gallery" to "Galerie", "music" to "Musique", "videos" to "Vidéo",
+        "maps" to "Maps", "store" to "Boutique", "facebook" to "Facebook", "twitter" to "Twitter",
+        "settings" to "Réglages", "calculator" to "Calculatrice", "notes" to "Notes",
+        "youtube" to "YouTube", "skype" to "Skype", "firefox" to "Firefox", "documents" to "Documents",
+        "rss" to "Flux RSS",
+    )
+
+    /** The name shown under a role's N9 icon, in the phone's language. */
+    fun roleName(role: String?): String? =
+        if (Locale.getDefault().language == "fr") ROLE_NAME_FR[role] ?: ROLE_NAME[role] else ROLE_NAME[role]
+
     /**
      * A stand-in app with the N9's own icon and name for [role] ([res] and [name] for icons the
      * roles don't cover), for the demo grid.
@@ -122,7 +140,7 @@ object Apps {
             }
         }
         return AppEntry(android.content.ComponentName(Demo.PKG, role), android.os.Process.myUserHandle(),
-            name ?: ROLE_NAME[role] ?: role, art, role, false, averageColor(art))
+            name ?: roleName(role) ?: role, art, role, false, averageColor(art))
     }
 
     /** /etc/xdg/meegotouchhome-nokia/launcherbuttons.data, by role. */
@@ -176,6 +194,18 @@ object Apps {
             override fun onPackagesAvailable(p: Array<out String>, user: UserHandle, r: Boolean) = reload()
             override fun onPackagesUnavailable(p: Array<out String>, user: UserHandle, r: Boolean) = reload()
         }, main)
+        // Work profile switched on/off (here or in Android settings): rebuild the grid.
+        runCatching {
+            val filter = IntentFilter().apply {
+                addAction("android.intent.action.MANAGED_PROFILE_AVAILABLE")
+                addAction("android.intent.action.MANAGED_PROFILE_UNAVAILABLE")
+                addAction("android.intent.action.PROFILE_AVAILABLE")
+                addAction("android.intent.action.PROFILE_UNAVAILABLE")
+            }
+            app.registerReceiver(object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) { reload() }
+            }, filter)
+        }
         reload()
     }
 
@@ -211,6 +241,70 @@ object Apps {
         }
         if (changed) liveListeners.forEach { it() }
     }
+
+    // ---- professional (work profile) apps ----
+
+    /** Profiles other than the personal one (the work profile, when there is one). */
+    private fun otherProfiles(): List<UserHandle> =
+        if (::userManager.isInitialized) userManager.userProfiles.filter { it != Process.myUserHandle() } else emptyList()
+
+    /** Whether this phone has a work profile at all. */
+    fun hasWorkProfile(): Boolean = otherProfiles().isNotEmpty()
+
+    fun isWorkApp(e: AppEntry): Boolean = e.user != Process.myUserHandle()
+
+    /** Whether Android has the work profile paused (quiet mode). */
+    fun workQuietMode(): Boolean = otherProfiles().any {
+        runCatching { userManager.isQuietModeEnabled(it) }.getOrDefault(false)
+    }
+
+    /**
+     * Professional apps shown and running. Off pauses the work profile itself
+     * (quiet mode: its apps don't run or notify) when Android lets the default
+     * launcher do it, and hides them from the grid and search either way.
+     */
+    val workAppsEnabled: Boolean
+        get() = (!::prefs.isInitialized || prefs.getBoolean("work_apps_enabled", true)) && !workQuietMode()
+
+    /**
+     * Turn professional apps on or off. Returns false when Android needs the
+     * user's credential before the profile can come back (it shows that screen
+     * itself), or when it refused the quiet-mode request — the apps then stay
+     * hidden here until switched back on.
+     */
+    fun setWorkAppsEnabled(on: Boolean): Boolean {
+        prefs.edit().putBoolean("work_apps_enabled", on).apply()
+        var accepted = true
+        for (u in otherProfiles()) {
+            val quiet = runCatching { userManager.isQuietModeEnabled(u) }.getOrDefault(false)
+            if (quiet == on) {
+                // Already in the wanted state, or needs changing: requestQuietModeEnabled
+                // takes the quiet flag, the opposite of [on].
+                val r = runCatching { userManager.requestQuietModeEnabled(!on, u) }
+                if (r.isFailure || r.getOrNull() == false) accepted = false
+            }
+        }
+        reload()
+        return accepted
+    }
+
+    /** Launcher items as shown: professional apps (and folders holding only them) drop out when off. */
+    fun visibleItems(): List<LItem> {
+        if (workAppsEnabled) return items
+        return items.mapNotNull { item ->
+            when (item) {
+                is LItem.App -> item.takeIf { !isWorkApp(it.e) }
+                is LItem.Dir -> {
+                    val kept = item.f.apps.filter { !isWorkApp(it) }
+                    if (kept.isEmpty() && item.f.apps.isNotEmpty()) null
+                    else LItem.Dir(Folder(item.f.id, item.f.name, kept.toMutableList()))
+                }
+            }
+        }
+    }
+
+    /** Apps as shown (grid, search, previews): no professional apps when they are off. */
+    fun visibleAll(): List<AppEntry> = if (workAppsEnabled) all else all.filter { !isWorkApp(it) }
 
     fun keyOf(c: ComponentName, u: UserHandle) = c.flattenToString() + "#" + userManager.getSerialNumberForUser(u)
 
@@ -270,7 +364,7 @@ object Apps {
         val shape = iconShape
         val icon = if (shape == SHAPE_N9 || shape == SHAPE_ORIGINAL) art else applyMask(art, shapeMask(shape, size))
         val c = ComponentName(app.packageName, SEARCH_CLASS)
-        return AppEntry(c, Process.myUserHandle(), labelFor(keyOf(c, Process.myUserHandle())) ?: "Search", icon, "search", false, averageColor(icon))
+        return AppEntry(c, Process.myUserHandle(), labelFor(keyOf(c, Process.myUserHandle())) ?: roleName("search") ?: "Search", icon, "search", false, averageColor(icon))
     }
 
     /** "package#user" of a launcher key, to find an app again after its activity changed. */
@@ -300,7 +394,7 @@ object Apps {
         val badged = app.packageManager.getUserBadgedIcon(android.graphics.drawable.BitmapDrawable(app.resources, raw), info.user)
         val icon = if (badged is android.graphics.drawable.BitmapDrawable) badged.bitmap else render(badged, size)
         val label = labelFor(keyOf(info.componentName, info.user))
-            ?: if (useN9) ROLE_NAME[role] ?: info.label.toString() else info.label.toString()
+            ?: if (useN9) roleName(role) ?: info.label.toString() else info.label.toString()
         val flags = info.applicationInfo.flags
         val removable = flags and ApplicationInfo.FLAG_SYSTEM == 0 || flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
         val e = AppEntry(info.componentName, info.user, label, icon, if (useN9) role else null, removable && info.componentName.packageName != app.packageName, averageColor(icon))
@@ -622,14 +716,17 @@ object Apps {
         }
         // Newly installed apps go to the end, like on the N9.
         list.filter { it.key !in used }.sortedBy { it.label.lowercase() }.forEach { out += LItem.App(it) }
-        setItems(out)
+        applyItems(out, persist = false)
         return all
     }
 
     /** Store a new launcher arrangement (apps and folders). Doesn't notify: the grid made the change. */
-    fun setItems(l: List<LItem>) {
+    fun setItems(l: List<LItem>) = applyItems(l, persist = true)
+
+    private fun applyItems(l: List<LItem>, persist: Boolean) {
         items = l.toList()
         all = items.flatMap { when (it) { is LItem.App -> listOf(it.e); is LItem.Dir -> it.f.apps } }
+        if (!persist) return
         val folders = org.json.JSONObject()
         for (i in items) if (i is LItem.Dir) folders.put(i.f.id, org.json.JSONObject().apply {
             put("name", i.f.name)
@@ -641,7 +738,42 @@ object Apps {
             .apply()
     }
 
-    fun newFolder(): Folder = Folder("f" + System.currentTimeMillis().toString(36), "Folder", mutableListOf())
+    /**
+     * Save an arrangement made on the visible grid. While professional apps are
+     * off they aren't in [visible], so they are put back at their old places
+     * (folder contents included) instead of being forgotten.
+     */
+    fun commitVisibleItems(visible: List<LItem>) {
+        if (workAppsEnabled) { setItems(visible); return }
+        val original = items
+        val visibleFolders = visible.filterIsInstance<LItem.Dir>().associateBy { it.f.id }
+        val merged = visible.map { item ->
+            if (item !is LItem.Dir) item else {
+                val orig = original.filterIsInstance<LItem.Dir>().firstOrNull { it.f.id == item.f.id }?.f
+                if (orig == null) item else {
+                    val keptKeys = item.f.apps.map { it.key }.toSet()
+                    val apps = orig.apps.filter { isWorkApp(it) || it.key in keptKeys }.toMutableList()
+                    for (a in item.f.apps) if (apps.none { it.key == a.key }) apps += a
+                    LItem.Dir(Folder(item.f.id, item.f.name, apps))
+                }
+            }
+        }.toMutableList()
+        // Reinsert what was only hidden: work apps, and folders holding nothing else.
+        original.forEachIndexed { index, item ->
+            val missing: List<LItem> = when (item) {
+                is LItem.App -> if (isWorkApp(item.e) && merged.none { it.key == item.key }) listOf(item) else emptyList()
+                is LItem.Dir -> when {
+                    item.f.id in visibleFolders -> emptyList()
+                    item.f.apps.isNotEmpty() && item.f.apps.all { isWorkApp(it) } -> listOf(item)
+                    else -> item.f.apps.filter { isWorkApp(it) }.map { LItem.App(it) }
+                }
+            }
+            for (m in missing) if (merged.none { it.key == m.key }) merged.add(index.coerceAtMost(merged.size), m)
+        }
+        setItems(merged)
+    }
+
+    fun newFolder(): Folder = Folder("f" + System.currentTimeMillis().toString(36), app.getString(R.string.qtn_home_launcher_folder_default_name), mutableListOf())
 
     /** Start [e]. [bounds] is the icon/tile on screen, [opts] the window animation (see LaunchAnimator). */
     fun launch(e: AppEntry, bounds: Rect?, opts: android.os.Bundle?) {
@@ -694,11 +826,11 @@ object Apps {
             return tasks.filter { it.component.packageName !in recentlyClosed }.mapNotNull { t ->
                 (byKey[keyOf(t.component, me)] ?: installed.firstOrNull { it.pkg == t.component.packageName && it.user == me })
                     ?.also { e -> if (e.key !in ids) ids[e.key] = t.id }
-            }.distinctBy { it.key }.also { taskIds = ids }
+            }.distinctBy { it.key }.filter { workAppsEnabled || !isWorkApp(it) }.also { taskIds = ids }
         }
         if (recents.isEmpty() && prefs.contains("recents")) recents = loadRecents()
         val byKey = installed.associateBy { it.key }
-        return recents.mapNotNull { byKey[it.key] }
+        return recents.mapNotNull { byKey[it.key] }.filter { workAppsEnabled || !isWorkApp(it) }
     }
 
     // ---- system Recents mirroring (Shizuku) ----

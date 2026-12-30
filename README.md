@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.23-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.25-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,16 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.25-beta — interface et icônes en français, applications professionnelles
+
+- **Interface en français** quand le téléphone est en français : noms sous les icônes N9 (Téléphone, Recherche, Calendrier, Horloge, Appareil photo, Galerie, Musique, Vidéo, Boutique, Réglages, Calculatrice…), menu Personnaliser Applications (Échelle, Taille du texte, Taille des icônes, Icônes, Forme des icônes), sections des réglages, bouton Terminé, noms des vues (Applications, Aperçu, Aujourd’hui). Les autres applications gardent le nom que le téléphone leur donne déjà en français, et un nom renommé à la main reste prioritaire.
+- **Applications professionnelles activables/désactivables** dans le menu Personnaliser Applications (et Réglages → Applications) : interrupteur « Applications professionnelles ». Désactivées, le profil professionnel est mis en pause par Android (mode silencieux du profil : ses applications ne tournent plus et ne notifient plus) et elles quittent la grille, la recherche et l’aperçu ; réactivées, elles reviennent à leur place, dossiers compris (Android peut demander le code du téléphone). Si Android refuse la pause, elles sont seulement masquées dans Meego Update et le menu le dit. L’ordre sauvegardé n’est plus réécrit au rechargement, donc masquer ou mettre en pause ne fait plus perdre leur place aux applications.
+
+## 1.0.24-beta — pause jeu silencieuse, auto-test notifications
+
+- **Pause d'un jeu silencieuse** : l'APU Game Boy gère désormais le volume maître (NR50), le routage gauche/droite (NR51), les compteurs de longueur et les enveloppes — c'est par là que les jeux coupent le son en pause (Tetris) ; une note ne sonne plus indéfiniment. Mettre l'application en arrière-plan arrête aussi la boucle et coupe le son, tampon vidé ; couper le son vide également le tampon.
+- **Notifications du feed : auto-test et suivi par application**. Dans Feed → Notifications des applications, « Tester les notifications du feed » envoie une notification que Meego Update s'adresse à lui-même : si l'écouteur la reçoit et l'efface, la chaîne entière fonctionne. Lignes de suivi Reddit et Amazon : cochée ou non pour le feed, notifications actives, dernière reçue et ce qu'elle est devenue (postée, écartée et pourquoi, ou reçue mais non cochée).
 
 ## 1.0.23-beta — menu Feed réorganisé, logo MeeGo
 

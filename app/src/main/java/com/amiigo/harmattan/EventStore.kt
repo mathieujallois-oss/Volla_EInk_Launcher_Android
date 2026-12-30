@@ -1,6 +1,8 @@
 package com.amiigo.harmattan
 
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.ComponentName
@@ -77,6 +79,8 @@ object EventStore {
         private set
 
     private const val MAX_FEED = 100
+    private const val SELF_TEST_EXTRA = "meego_feed_self_test"
+    private const val SELF_TEST_ID = 0x4D47
     /** SwipeEventFeedAreaStyle auto-update-default-interval: 60 (minutes). */
     const val AUTO_UPDATE_MS = 60 * 60_000L
     private const val RETRY_MS = 2 * 60_000L
@@ -138,6 +142,67 @@ object EventStore {
         val apps = feedApps
         return active.size to active.count { it.packageName in apps }
     }
+
+    // ---- diagnostic par application (Reddit, Amazon…) et auto-test ----
+
+    /** Packages suivis même non cochés, pour dire s'ils postent et ce qu'on en fait. */
+    private fun isWatched(pkg: String): Boolean =
+        pkg in feedApps || pkg.startsWith("com.reddit") || pkg.startsWith("com.amazon")
+
+    private fun recordDecision(pkg: String, outcome: String) {
+        if (!::prefs.isInitialized || !isWatched(pkg)) return
+        prefs.edit()
+            .putLong("diag_time_$pkg", System.currentTimeMillis())
+            .putString("diag_outcome_$pkg", outcome)
+            .apply()
+    }
+
+    /** Dernière notification reçue de ce package et ce qu'elle est devenue. */
+    fun lastNotificationFor(pkg: String): Pair<Long, String>? {
+        if (!::prefs.isInitialized) return null
+        val t = prefs.getLong("diag_time_$pkg", 0L)
+        return if (t > 0) t to (prefs.getString("diag_outcome_$pkg", null) ?: "reçue") else null
+    }
+
+    /** Notifications actives de ce package en ce moment, ou null si écouteur non relié. */
+    fun activeCountFor(pkg: String): Int? {
+        val active = runCatching { service?.activeNotifications }.getOrNull() ?: return null
+        return active.count { it.packageName == pkg }
+    }
+
+    /** Heure du dernier auto-test reçu par l'écouteur, ou 0. */
+    val lastSelfTestTime: Long
+        get() = if (::prefs.isInitialized) prefs.getLong("self_test_time", 0L) else 0L
+
+    /**
+     * Auto-test : Meego Update s'envoie une notification à lui-même. Si
+     * l'écouteur la reçoit (et l'efface aussitôt), toute la chaîne fonctionne ;
+     * si rien ne revient, c'est l'accès ou la liaison Android qui bloque,
+     * pas Reddit ou Amazon. Renvoie null si envoyée, sinon la raison.
+     */
+    fun sendSelfTestNotification(): String? {
+        if (!::app.isInitialized) return "application non initialisée"
+        val nm = app.getSystemService(NotificationManager::class.java)
+            ?: return "service de notifications indisponible"
+        if (!nm.areNotificationsEnabled()) return "notifications de Meego Update désactivées dans Android"
+        runCatching {
+            nm.createNotificationChannel(
+                NotificationChannel("feed_self_test", "Test du feed", NotificationManager.IMPORTANCE_LOW))
+        }
+        val n = Notification.Builder(app, "feed_self_test")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Test Meego Update")
+            .setContentText("Auto-test du feed : cette notification doit disparaître toute seule.")
+            .setAutoCancel(true)
+            .addExtras(Bundle().apply { putBoolean(SELF_TEST_EXTRA, true) })
+            .build()
+        return runCatching { nm.notify(SELF_TEST_ID, n) }
+            .fold({ null }, { "envoi refusé : " + (it.message ?: it.javaClass.simpleName) })
+    }
+
+    private fun isSelfTest(sbn: StatusBarNotification): Boolean =
+        sbn.packageName == app.packageName &&
+            sbn.notification.extras.getBoolean(SELF_TEST_EXTRA, false)
 
     /** Relit les notifications actives (retour sur Today, Refresh, choix des applications). */
     fun syncActiveNotifications() {
@@ -265,6 +330,12 @@ object EventStore {
     fun onPosted(sbn: StatusBarNotification) {
         recountBadges()
         runCatching {
+            if (isSelfTest(sbn)) {
+                prefs.edit().putLong("self_test_time", System.currentTimeMillis()).apply()
+                runCatching { service?.cancelNotification(sbn.key) }
+                changed()
+                return@runCatching
+            }
             if (isFeed(sbn)) {
                 val summary = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
                 val active = runCatching { service?.activeNotifications }.getOrNull().orEmpty()
@@ -275,7 +346,10 @@ object EventStore {
                         it.packageName == sbn.packageName && it.groupKey == sbn.groupKey &&
                             it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
                     }
-                    if (hasChild) { removeFeedPostFor(sbn); return@runCatching }
+                    if (hasChild) {
+                        recordDecision(sbn.packageName, "résumé de groupe écarté, ses notifications filles postent")
+                        removeFeedPostFor(sbn); return@runCatching
+                    }
                 } else {
                     // Fille arrivée après le résumé : le résumé déjà dans le feed s'efface.
                     active.firstOrNull {
@@ -283,13 +357,23 @@ object EventStore {
                             it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
                     }?.let { removeFeedPostFor(it) }
                 }
-                feedItem(sbn)?.let { post ->
+                val post = feedItem(sbn)
+                if (post == null) {
+                    recordDecision(sbn.packageName, "écartée : contenu vide ou illisible")
+                    return@runCatching
+                }
+                post.let { post ->
+                    recordDecision(sbn.packageName, "postée dans le feed")
                     unseen = true
                     prefs.edit().putLong("last_feed_notif_time", System.currentTimeMillis())
                         .putString("last_feed_notif_app", post.source ?: sbn.packageName).apply()
                     mergeFeed(listOf(post))
                 }
                 return@runCatching
+            }
+            if (isWatched(sbn.packageName)) {
+                recordDecision(sbn.packageName,
+                    "reçue, mais application non cochée pour le feed (visible dans Notifications)")
             }
             val item = toItem(sbn) ?: return@runCatching
             real = (listOf(item) + real.filter { it.key != item.key }).sortedByDescending { it.time }

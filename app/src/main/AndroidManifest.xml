@@ -3,6 +3,8 @@
 
     <!-- Feed (RSS/Atom sources) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Auto-test du feed : Meego Update s'envoie une notification à lui-même. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Customize Today → Wallpaper → Phone wallpaper too. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- Weather beside the date in Today, when "Where I am" is chosen. -->

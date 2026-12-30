@@ -40,6 +40,7 @@ class GamesActivity : Activity() {
     private var core: GameBoyCore? = null
     private var currentRom: Rom? = null
     private var running = false
+    @Volatile private var activityPaused = false
     private var thread: Thread? = null
     private var screenView: GameBoyScreenView? = null
     private var muted: Boolean
@@ -60,8 +61,17 @@ class GamesActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        // Pause réelle : la boucle s'arrête et le son est coupé, tampon vidé.
+        activityPaused = true
+        runCatching { core?.suspendAudio() }
         saveScreenshot()
         persistSram()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activityPaused = false
+        runCatching { core?.resumeAudio() }
     }
 
     override fun onDestroy() {
@@ -501,6 +511,11 @@ class GamesActivity : Activity() {
             val frameNs = 1_000_000_000L / 60
             var frames = 0
             while (running && core === emulator) {
+                if (activityPaused) {
+                    runCatching { Thread.sleep(50) }
+                    nextFrame = System.nanoTime()
+                    continue
+                }
                 emulator.runFrame()
                 screen.postFrame(emulator.framebuffer.copyOf())
                 frames++

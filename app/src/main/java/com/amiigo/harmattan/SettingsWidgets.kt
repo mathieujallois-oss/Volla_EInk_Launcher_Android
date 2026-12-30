@@ -358,7 +358,8 @@ fun pickApps(
 
     // Bottom bar: Cancel / Done side by side, the same toolbar as the switcher's Done / Close all.
     val toolbar = EditToolbar(ctx, if (one != null) listOf("Cancel" to { d.dismiss() })
-        else listOf("Cancel" to { d.dismiss() }, "Done" to { d.dismiss(); done(sel) }), inRow = one == null)
+        else listOf((if (java.util.Locale.getDefault().language == "fr") "Annuler" else "Cancel") to { d.dismiss() },
+            (if (java.util.Locale.getDefault().language == "fr") "Terminé" else "Done") to { d.dismiss(); done(sel) }), inRow = one == null)
     root.addView(toolbar, LinearLayout.LayoutParams(-1, -2))
     toolbar.post { toolbar.show(true) }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.25-beta — 30 December 2026
+
+- **French interface and icon names** when the phone is in French: the names under the N9 icons (Téléphone, Recherche, Calendrier, Horloge, Appareil photo, Galerie, Musique, Vidéo, Boutique, Réglages, Calculatrice…), the Customize Applications menu (Échelle, Taille du texte, Taille des icônes, Icônes, Forme des icônes), settings sections, the Terminé button and the view names (Applications, Aperçu, Aujourd’hui), via `values-fr` resources and locale-aware role names. Other apps keep the name the phone already gives them; a hand-renamed app keeps its name.
+- **Professional apps switch** in Customize Applications (and Settings → Applications): turning it off pauses the work profile itself through Android quiet mode (its apps stop running and notifying) and takes professional apps out of the grid, search, recents and previews; turning it back on brings them back where they were, folders included (Android may ask for the phone code). If Android refuses the pause, they are only hidden in Meego Update and the menu says so. Reloading no longer rewrites the saved launcher order, so hiding or pausing apps no longer loses their places.
+
 ## 1.0.23-beta — 30 December 2026
 
 - **Feed menu reorganised into clear sub-menus**: the one long mixed page is gone. The Feed menu now opens on a short main menu — **Flux RSS et podcasts**, **Notifications des applications**, **Contenu du feed**, **Sport en direct (ESPN)** and **Ordre du feed** — each opening its own sub-menu (Back returns to the main menu). RSS/podcast feeds and app notifications are no longer mixed in the same list: the RSS sub-menu holds the feed list and the single add/search/OPML entries, the app-notifications sub-menu holds access, chosen apps and the diagnostic. A feed added from search opens straight into the RSS sub-menu, highlighted as before. In the feed itself they are now two separate blocks in the feed order too ("Flux RSS et podcasts" and "Notifications des applications", the latter inserted just after the former, keeping the chosen order).

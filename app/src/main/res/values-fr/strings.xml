@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Meego Update</string>
+    <string name="settings_name">Réglages de l’accueil</string>
+    <string name="home_editor">Éditeur de l’accueil</string>
+    <string name="feeds">Feed</string>
+    <string name="settings">Réglages</string>
+    <string name="sleep_service_label">Meego Update : double toucher pour éteindre</string>
+    <string name="sleep_service_description">Permet à Meego Update d’éteindre l’écran au double toucher sur une partie vide de l’accueil. Il ne lit rien à l’écran.</string>
+    <string name="search">Recherche</string>
+    <string name="search_kind_app">Application</string>
+    <string name="search_kind_web">Web</string>
+    <string name="search_web">Rechercher « %1$s » sur le web</string>
+    <string name="qtn_home_launcher_folder_default_name">Dossier</string>
+    <string name="qtn_home_launcher_new_folder">Nouveau dossier</string>
+    <string name="qtn_home_events_empty">Aucune notification ni flux</string>
+    <string name="qtn_home_events_feed_refresh">Actualiser</string>
+    <string name="qtn_home_events_feed_title">Feed</string>
+    <string name="done">Terminé</string>
+    <string name="customize">Personnaliser</string>
+    <string name="all_settings">Tous les réglages</string>
+    <string name="panel_apps">Applications</string>
+    <string name="panel_open">Aperçu</string>
+    <string name="panel_today">Aujourd’hui</string>
+    <string name="qtn_home_recents_close_all">Tout fermer</string>
+    <string name="qtn_home_recents_empty">Rien d’ouvert</string>
+    <string name="qtn_noti_clear">Effacer</string>
+    <string name="qtn_noti_title">Notifications</string>
+    <string name="latest_prefix">Dernier :</string>
+</resources>

@@ -262,8 +262,13 @@ class GameBoyCore(romBytes: ByteArray) {
     }
 
     fun setMuted(muted: Boolean) {
-        apu.muted = muted
+        apu.setMuted(muted)
     }
+
+    /** Pause (activité en arrière-plan) : plus aucun son, tampon vidé. */
+    fun suspendAudio() = apu.suspend()
+
+    fun resumeAudio() = apu.resume()
 
     fun releaseAudio() {
         apu.release()
@@ -1238,6 +1243,31 @@ class GameBoyCore(romBytes: ByteArray) {
 private class GameBoyApu {
     @Volatile
     var muted: Boolean = false
+        private set
+
+    @Volatile
+    private var suspended: Boolean = false
+
+    fun setMuted(m: Boolean) {
+        muted = m
+        // Vider ce qui est déjà dans le tampon, sinon le son continue après la coupure.
+        runCatching {
+            if (m) { audioTrack?.pause(); audioTrack?.flush() }
+            else if (!suspended) audioTrack?.play()
+        }
+        pcmPos = 0
+    }
+
+    fun suspend() {
+        suspended = true
+        pcmPos = 0
+        runCatching { audioTrack?.pause(); audioTrack?.flush() }
+    }
+
+    fun resume() {
+        suspended = false
+        if (!muted) runCatching { audioTrack?.play() }
+    }
 
     private val sampleRate = 22050
     private val cyclesPerSample = 4194304.0 / sampleRate
@@ -1263,6 +1293,51 @@ private class GameBoyApu {
     private var ch2On = false; private var ch2Freq = 0; private var ch2Vol = 0; private var ch2Duty = 2
     private var ch3On = false; private var ch3Freq = 0; private var ch3VolShift = 4
     private var ch4On = false; private var ch4Vol = 0; private var ch4ClockHz = 1000.0
+
+    // NR50 (volume maître) et NR51 (routage gauche/droite) : c'est par là que
+    // les jeux coupent le son en pause (Tetris met le routage ou le volume à 0).
+    private var masterVol = 7
+    private var panning = 0xFF
+    private fun routed(ch: Int): Boolean {
+        val left = 0x10 shl (ch - 1)
+        val right = 0x01 shl (ch - 1)
+        return panning and (left or right) != 0
+    }
+
+    // Compteurs de longueur et enveloppes : sans eux, une note déclenchée
+    // sonne indéfiniment, y compris pendant la pause du jeu.
+    private var len1 = 0; private var len2 = 0; private var len3 = 0; private var len4 = 0
+    private var lenOn1 = false; private var lenOn2 = false; private var lenOn3 = false; private var lenOn4 = false
+    private var envPeriod1 = 0; private var envUp1 = false; private var envTimer1 = 0
+    private var envPeriod2 = 0; private var envUp2 = false; private var envTimer2 = 0
+    private var envPeriod4 = 0; private var envUp4 = false; private var envTimer4 = 0
+    private var frameSeqCycles = 0
+    private var frameSeqStep = 0
+
+    private fun clockLength() {
+        if (lenOn1 && len1 > 0 && --len1 == 0) ch1On = false
+        if (lenOn2 && len2 > 0 && --len2 == 0) ch2On = false
+        if (lenOn3 && len3 > 0 && --len3 == 0) ch3On = false
+        if (lenOn4 && len4 > 0 && --len4 == 0) ch4On = false
+    }
+
+    private fun clockEnvelope() {
+        if (envPeriod1 > 0 && --envTimer1 <= 0) {
+            envTimer1 = envPeriod1
+            ch1Vol = if (envUp1) minOf(15, ch1Vol + 1) else maxOf(0, ch1Vol - 1)
+            if (ch1Vol == 0 && !envUp1) ch1On = false
+        }
+        if (envPeriod2 > 0 && --envTimer2 <= 0) {
+            envTimer2 = envPeriod2
+            ch2Vol = if (envUp2) minOf(15, ch2Vol + 1) else maxOf(0, ch2Vol - 1)
+            if (ch2Vol == 0 && !envUp2) ch2On = false
+        }
+        if (envPeriod4 > 0 && --envTimer4 <= 0) {
+            envTimer4 = envPeriod4
+            ch4Vol = if (envUp4) minOf(15, ch4Vol + 1) else maxOf(0, ch4Vol - 1)
+            if (ch4Vol == 0 && !envUp4) ch4On = false
+        }
+    }
 
     private fun ensureTrack(): AudioTrack? {
         audioTrack?.let { return it }
@@ -1301,72 +1376,117 @@ private class GameBoyApu {
     fun reset() {
         ch1On = false; ch2On = false; ch3On = false; ch4On = false
         ch1Vol = 0; ch2Vol = 0; ch4Vol = 0; pcmPos = 0
+        // NR50/NR51 gardent leurs valeurs : un jeu qui ne les réécrit pas après
+        // un reset ne doit pas rester muet (le silence NR26 est géré dans step).
+        runCatching { audioTrack?.pause(); audioTrack?.flush() }
+        if (!muted && !suspended) runCatching { audioTrack?.play() }
     }
 
     fun onRegWrite(addr: Int, v: Int, io: ByteArray) {
         when (addr) {
-            0xFF11 -> ch1Duty = (v ushr 6) and 3
-            0xFF12 -> { ch1Vol = (v ushr 4) and 0x0F; if (ch1Vol == 0) ch1On = false }
+            0xFF11 -> { ch1Duty = (v ushr 6) and 3; len1 = 64 - (v and 0x3F) }
+            0xFF12 -> {
+                ch1Vol = (v ushr 4) and 0x0F; envUp1 = v and 0x08 != 0; envPeriod1 = v and 0x07
+                if (v and 0xF8 == 0) ch1On = false
+            }
             0xFF13, 0xFF14 -> {
                 ch1Freq = (io[0x13].toInt() and 0xFF) or ((io[0x14].toInt() and 0x07) shl 8)
-                if (addr == 0xFF14 && (v and 0x80) != 0) {
-                    ch1Vol = ((io[0x12].toInt() and 0xFF) ushr 4) and 0x0F
-                    ch1On = ch1Vol > 0
+                if (addr == 0xFF14) {
+                    lenOn1 = v and 0x40 != 0
+                    if (v and 0x80 != 0) {
+                        ch1Vol = ((io[0x12].toInt() and 0xFF) ushr 4) and 0x0F
+                        envTimer1 = envPeriod1
+                        if (len1 == 0) len1 = 64
+                        ch1On = io[0x12].toInt() and 0xF8 != 0
+                    }
                 }
             }
-            0xFF16 -> ch2Duty = (v ushr 6) and 3
-            0xFF17 -> { ch2Vol = (v ushr 4) and 0x0F; if (ch2Vol == 0) ch2On = false }
+            0xFF16 -> { ch2Duty = (v ushr 6) and 3; len2 = 64 - (v and 0x3F) }
+            0xFF17 -> {
+                ch2Vol = (v ushr 4) and 0x0F; envUp2 = v and 0x08 != 0; envPeriod2 = v and 0x07
+                if (v and 0xF8 == 0) ch2On = false
+            }
             0xFF18, 0xFF19 -> {
                 ch2Freq = (io[0x18].toInt() and 0xFF) or ((io[0x19].toInt() and 0x07) shl 8)
-                if (addr == 0xFF19 && (v and 0x80) != 0) {
-                    ch2Vol = ((io[0x17].toInt() and 0xFF) ushr 4) and 0x0F
-                    ch2On = ch2Vol > 0
+                if (addr == 0xFF19) {
+                    lenOn2 = v and 0x40 != 0
+                    if (v and 0x80 != 0) {
+                        ch2Vol = ((io[0x17].toInt() and 0xFF) ushr 4) and 0x0F
+                        envTimer2 = envPeriod2
+                        if (len2 == 0) len2 = 64
+                        ch2On = io[0x17].toInt() and 0xF8 != 0
+                    }
                 }
             }
             0xFF1A -> if ((v and 0x80) == 0) ch3On = false
+            0xFF1B -> len3 = 256 - v
             0xFF1C -> ch3VolShift = when ((v ushr 5) and 3) { 1 -> 0; 2 -> 1; 3 -> 2; else -> 4 }
             0xFF1D, 0xFF1E -> {
                 ch3Freq = (io[0x1D].toInt() and 0xFF) or ((io[0x1E].toInt() and 0x07) shl 8)
-                if (addr == 0xFF1E && (v and 0x80) != 0 && ((io[0x1A].toInt() and 0x80) != 0)) {
-                    ch3On = true
+                if (addr == 0xFF1E) {
+                    lenOn3 = v and 0x40 != 0
+                    if (v and 0x80 != 0 && io[0x1A].toInt() and 0x80 != 0) {
+                        if (len3 == 0) len3 = 256
+                        ch3On = true
+                    }
                 }
             }
-            0xFF21 -> { ch4Vol = (v ushr 4) and 0x0F; if (ch4Vol == 0) ch4On = false }
+            0xFF20 -> len4 = 64 - (v and 0x3F)
+            0xFF21 -> {
+                ch4Vol = (v ushr 4) and 0x0F; envUp4 = v and 0x08 != 0; envPeriod4 = v and 0x07
+                if (v and 0xF8 == 0) ch4On = false
+            }
             0xFF22 -> {
                 val shift = (v ushr 4) and 0x0F
                 val divCode = v and 0x07
                 val div = if (divCode == 0) 0.5 else divCode.toDouble()
                 ch4ClockHz = (524288.0 / div) / (1 shl (shift + 1))
             }
-            0xFF23 -> if ((v and 0x80) != 0) {
-                ch4Vol = ((io[0x21].toInt() and 0xFF) ushr 4) and 0x0F
-                ch4On = ch4Vol > 0
-                lfsr = 0x7FFF
+            0xFF23 -> {
+                lenOn4 = v and 0x40 != 0
+                if (v and 0x80 != 0) {
+                    ch4Vol = ((io[0x21].toInt() and 0xFF) ushr 4) and 0x0F
+                    envTimer4 = envPeriod4
+                    if (len4 == 0) len4 = 64
+                    ch4On = io[0x21].toInt() and 0xF8 != 0
+                    lfsr = 0x7FFF
+                }
             }
+            0xFF24 -> masterVol = maxOf((v ushr 4) and 0x07, v and 0x07)
+            0xFF25 -> panning = v
             0xFF26 -> if ((v and 0x80) == 0) reset()
         }
     }
 
     fun step(tCycles: Int, io: ByteArray) {
-        if (muted || (io[0x26].toInt() and 0x80) == 0) return
+        if (suspended) return
+        // Séquenceur 512 Hz : longueur à 256 Hz, enveloppes à 64 Hz.
+        frameSeqCycles += tCycles
+        while (frameSeqCycles >= 8192) {
+            frameSeqCycles -= 8192
+            frameSeqStep = (frameSeqStep + 1) and 7
+            if (frameSeqStep % 2 == 0) clockLength()
+            if (frameSeqStep == 7) clockEnvelope()
+        }
+        if (muted || (io[0x26].toInt() and 0x80) == 0 || masterVol == 0) return
         cycleAccum += tCycles
         while (cycleAccum >= cyclesPerSample) {
             cycleAccum -= cyclesPerSample
             var mix = 0.0
 
-            if (ch1On && ch1Vol > 0 && ch1Freq < 2048) {
+            if (ch1On && routed(1) && ch1Vol > 0 && ch1Freq < 2048) {
                 val hz = 131072.0 / (2048 - ch1Freq)
                 ch1Phase = (ch1Phase + hz / sampleRate) % 1.0
                 val hi = dutyPatterns[ch1Duty][(ch1Phase * 8.0).toInt().coerceIn(0, 7)]
                 mix += (if (hi) 1.0 else -1.0) * (ch1Vol / 15.0) * 0.25
             }
-            if (ch2On && ch2Vol > 0 && ch2Freq < 2048) {
+            if (ch2On && routed(2) && ch2Vol > 0 && ch2Freq < 2048) {
                 val hz = 131072.0 / (2048 - ch2Freq)
                 ch2Phase = (ch2Phase + hz / sampleRate) % 1.0
                 val hi = dutyPatterns[ch2Duty][(ch2Phase * 8.0).toInt().coerceIn(0, 7)]
                 mix += (if (hi) 1.0 else -1.0) * (ch2Vol / 15.0) * 0.25
             }
-            if (ch3On && ch3VolShift < 4 && ch3Freq < 2048) {
+            if (ch3On && routed(3) && ch3VolShift < 4 && ch3Freq < 2048) {
                 val hz = 65536.0 / (2048 - ch3Freq)
                 ch3Phase = (ch3Phase + hz / sampleRate) % 1.0
                 val step = (ch3Phase * 32.0).toInt().coerceIn(0, 31)
@@ -1375,7 +1495,7 @@ private class GameBoyApu {
                 val sample = ((nibble ushr ch3VolShift) - (8 ushr ch3VolShift)) / 8.0
                 mix += sample * 0.28
             }
-            if (ch4On && ch4Vol > 0) {
+            if (ch4On && routed(4) && ch4Vol > 0) {
                 ch4Accum += ch4ClockHz / sampleRate
                 while (ch4Accum >= 1.0) {
                     ch4Accum -= 1.0
@@ -1385,7 +1505,7 @@ private class GameBoyApu {
                 mix += (if ((lfsr and 1) == 0) 1.0 else -1.0) * (ch4Vol / 15.0) * 0.16
             }
 
-            pcmBuf[pcmPos++] = (mix.coerceIn(-1.0, 1.0) * 20000.0).toInt().toShort()
+            pcmBuf[pcmPos++] = (mix * (masterVol / 7.0)).coerceIn(-1.0, 1.0).let { (it * 20000.0).toInt().toShort() }
             if (pcmPos == pcmBuf.size) {
                 pcmPos = 0
                 try {

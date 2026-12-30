@@ -88,6 +88,10 @@ class SettingsActivity : Activity() {
 
     // ---- building blocks ----
 
+    /** Interface in the phone's language: French labels when the phone is in French. */
+    private val french: Boolean get() = java.util.Locale.getDefault().language == "fr"
+    private fun t(en: String, fr: String): String = if (french) fr else en
+
     private fun text(s: String, size: Float, color: Int, bold: Boolean = false, light: Boolean = false) = TextView(this).apply {
         text = s
         setTextColor(color)
@@ -332,41 +336,44 @@ class SettingsActivity : Activity() {
     /** Appearance: a picture of the Applications view, with each option shown as it will look. */
     private fun appearance() {
         val preview = appsPreview
-        label("Scaling")
+        label(t("Scaling", "Échelle"))
         sizeSlider("scale_apps", Apps.appsScale, StepSlider.Glyph.ICON) { preview?.uiScale = it }
 
-        label("Text size")
+        label(t("Text size", "Taille du texte"))
         val texts = listOf(0.7f, 0.8f, 0.9f, 1f, 1.1f, 1.2f, 1.3f)
         list.addView(StepSlider(this, texts.size, closeTo(texts, Apps.textScale).let { if (it < 0) 3 else it }, StepSlider.Glyph.TEXT,
             onMove = { i -> preview?.textScale = texts[i] }, onPick = { i -> Apps.setTextScale(texts[i]) }))
 
-        label("Icon size")
+        label(t("Icon size", "Taille des icônes"))
         val sizes = listOf(0.7f, 0.8f, 0.9f, 1f, 1.1f, 1.2f, 1.3f)
         list.addView(StepSlider(this, sizes.size, closeTo(sizes, Apps.iconScale).let { if (it < 0) 3 else it }, StepSlider.Glyph.ICON,
             onMove = { i -> preview?.iconScale = sizes[i] },
             onPick = { i ->
                 // Rebuilding every icon takes a moment: only once the finger lets go.
                 Apps.setIconScale(sizes[i])
-                preview?.icons = Apps.all.take(28).map { it.icon to it.label }; preview?.badges = Apps.all.take(28).map { EventStore.badgeCounts[it.pkg] ?: 0 }
+                preview?.icons = Apps.visibleAll().take(28).map { it.icon to it.label }; preview?.badges = Apps.visibleAll().take(28).map { EventStore.badgeCounts[it.pkg] ?: 0 }
             }))
 
         // Icons, then their shape: camera-scene style grids, each tile showing the icon it gives.
-        val sample = Apps.all.firstOrNull { Apps.roleOf(it.pkg) == "telephony" } ?: Apps.all.firstOrNull { !Apps.isSearch(it) }
+        val sample = Apps.visibleAll().firstOrNull { Apps.roleOf(it.pkg) == "telephony" } ?: Apps.visibleAll().firstOrNull { !Apps.isSearch(it) }
         // Shapes shown on an ordinary app (N9 artwork keeps the N9 squircle in some shapes).
-        val shapeSample = Apps.all.firstOrNull { Apps.roleOf(it.pkg) == null && !Apps.isSearch(it) } ?: sample
+        val shapeSample = Apps.visibleAll().firstOrNull { Apps.roleOf(it.pkg) == null && !Apps.isSearch(it) } ?: sample
         val tileIcon = N9.ipx(46f)
-        label("Icons")
+        label(t("Icons", "Icônes"))
         val packs = IconPacks.installed(this)
-        val styles = listOf(Apps.STYLE_N9 to "N9", Apps.STYLE_APP to "App icons") + packs.map { it.pkg to it.label }
+        val styles = listOf(Apps.STYLE_N9 to "N9", Apps.STYLE_APP to t("App icons", "Icônes des applications")) + packs.map { it.pkg to it.label }
         val styleGrid = IconChoices(this, styles.map { it.second }, styles.indexOfFirst { it.first == Apps.iconStyle }.coerceAtLeast(0)) { i ->
             Apps.setIconStyle(styles[i].first)
             refreshAppsPreview()
         }
         list.addView(styleGrid, LinearLayout.LayoutParams(-1, -2).apply { topMargin = N9.ipx(6) })
-        label("Icon shape")
+        label(t("Icon shape", "Forme des icônes"))
         val shapes = Apps.SHAPES.entries.toList()
+        val shapeName = { key: String, en: String -> if (!french) en else when (key) {
+            Apps.SHAPE_CIRCLE -> "Cercle"; Apps.SHAPE_ROUNDED -> "Arrondie"; Apps.SHAPE_SQUARE -> "Carrée"
+            Apps.SHAPE_TEARDROP -> "Goutte"; Apps.SHAPE_ORIGINAL -> "Celle de l’application"; else -> en } }
         lateinit var shapeGrid: IconChoices
-        shapeGrid = IconChoices(this, shapes.map { it.value }, shapes.indexOfFirst { it.key == Apps.iconShape }.coerceAtLeast(0)) { i ->
+        shapeGrid = IconChoices(this, shapes.map { shapeName(it.key, it.value) }, shapes.indexOfFirst { it.key == Apps.iconShape }.coerceAtLeast(0)) { i ->
             Apps.setIconShape(shapes[i].key)
             refreshAppsPreview()
             // The style tiles show icons in the new shape.
@@ -459,11 +466,11 @@ class SettingsActivity : Activity() {
 
     private val sections: List<Section> by lazy { listOf(
         Section("Permissions", R.drawable.n9_settings_passcode, { permissionsSummary() }) { permissions() },
-        Section("Appearance", R.drawable.n9_settings_personalize, { "Sizes, icons, gesture bar" }) { appearancePage() },
+        Section("Appearance", R.drawable.n9_settings_personalize, { t("Sizes, icons, gesture bar", "Tailles, icônes, barre de gestes") }) { appearancePage() },
         Section("Status bar", R.drawable.n9_settings_battery, { if (Apps.systemStatusBar) "Android's status bar" else "N9 status bar" }) { statusBar() },
         Section("Applications", R.drawable.n9_settings_applications, {
             val n = Apps.hidden.count { k -> Apps.installed.any { it.key == k } }
-            if (n == 0) "No hidden apps" else "$n hidden apps" }) { applications() },
+            if (n == 0) t("No hidden apps", "Aucune application masquée") else t("$n hidden apps", "$n application(s) masquée(s)") }) { applications() },
         Section("Overview", R.drawable.n9_settings_overview, {
             if (SystemRecents.granted()) "Matches the system's recent apps" else "Follows the apps you open" }) { openApps() },
         Section("Today", R.drawable.n9_settings_time_date, {
@@ -472,6 +479,12 @@ class SettingsActivity : Activity() {
             "${EventStore.enabledRssSources.size} flux RSS · ${EventStore.feedApps.size} applications" }) { feed() },
         Section("About", R.drawable.n9_settings_description, { "Version $version" }) { about() },
     ) }
+
+    private fun sectionTitle(name: String): String = if (!french) name else when (name) {
+        "Permissions" -> "Autorisations"; "Appearance" -> "Apparence"; "Status bar" -> "Barre de statut"
+        "Applications" -> "Applications"; "Overview" -> "Aperçu"; "Today" -> "Aujourd’hui"
+        "Feed" -> "Feed"; "About" -> "À propos"; else -> name
+    }
 
     private fun permissionsSummary(): String {
         val isHome = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
@@ -504,7 +517,7 @@ class SettingsActivity : Activity() {
             val pv: View = when (sheet) {
                 "launcher" -> HomePreview(this).apply {
                     uiScale = Apps.appsScale; iconScale = Apps.iconScale; textScale = Apps.textScale
-                    icons = Apps.all.take(28).map { it.icon to it.label }; badges = Apps.all.take(28).map { EventStore.badgeCounts[it.pkg] ?: 0 }
+                    icons = Apps.visibleAll().take(28).map { it.icon to it.label }; badges = Apps.visibleAll().take(28).map { EventStore.badgeCounts[it.pkg] ?: 0 }
                 }.also { appsPreview = it }
                 "switcher" -> RecentsPreview(this).also { recentsPreview = it }
                 else -> TodayPreview(this).also { todayPreview = it }
@@ -519,9 +532,9 @@ class SettingsActivity : Activity() {
         if (p == null) {
             header(getString(R.string.settings_name))
             list.addView(View(this), LinearLayout.LayoutParams(1, N9.ipx(8)))
-            for (sec in sections) item(sec.name, sec.summary(), sec.icon) { goTo(sec.name) }
+            for (sec in sections) item(sectionTitle(sec.name), sec.summary(), sec.icon) { goTo(sec.name) }
         } else {
-            header(if (p.name == "Feed") feedMenuTitle() else p.name)
+            header(if (p.name == "Feed") feedMenuTitle() else sectionTitle(p.name))
             p.content()
         }
         list.addView(View(this), LinearLayout.LayoutParams(1, N9.ipx(40)))
@@ -610,9 +623,9 @@ class SettingsActivity : Activity() {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, N9.px(24f))
         }
         val box = android.widget.FrameLayout(this).apply { setPadding(N9.ipx(20), N9.ipx(8), N9.ipx(20), 0); addView(field) }
-        dialog().setTitle("Rename ${e.label}").setView(box)
+        dialog().setTitle(t("Rename ${e.label}", "Renommer ${e.label}")).setView(box)
             .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton("Original name") { _, _ -> Apps.setLabel(e.key, null); build(); refreshAppsPreview() }
+            .setNeutralButton(t("Original name", "Nom d’origine")) { _, _ -> Apps.setLabel(e.key, null); build(); refreshAppsPreview() }
             .setPositiveButton(android.R.string.ok) { _, _ -> Apps.setLabel(e.key, field.text.toString()); build(); refreshAppsPreview() }
             .show().also { field.requestFocus(); it.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE) }
     }
@@ -711,29 +724,53 @@ class SettingsActivity : Activity() {
         return false
     }
 
-    private fun refreshAppsPreview() { appsPreview?.icons = Apps.all.take(28).map { it.icon to it.label }; appsPreview?.badges = Apps.all.take(28).map { EventStore.badgeCounts[it.pkg] ?: 0 } }
+    private fun refreshAppsPreview() { appsPreview?.icons = Apps.visibleAll().take(28).map { it.icon to it.label }; appsPreview?.badges = Apps.visibleAll().take(28).map { EventStore.badgeCounts[it.pkg] ?: 0 } }
 
     private fun applications() {
+        // Professional (work profile) apps: on, or paused and out of the grid.
+        if (Apps.hasWorkProfile()) {
+            val proCount = Apps.installed.count { Apps.isWorkApp(it) }
+            switchItem(t("Professional apps", "Applications professionnelles"),
+                t("Off pauses the work profile (its apps stop running and notifying) and takes them out of Applications and search. On brings them back where they were.",
+                  "Désactivées, le profil professionnel est mis en pause (ses applications ne tournent plus et ne notifient plus) et elles quittent Applications et la recherche. Réactivées, elles reviennent à leur place."),
+                Apps.workAppsEnabled) { on ->
+                val accepted = Apps.setWorkAppsEnabled(on)
+                refreshAppsPreview()
+                if (!accepted) Toast.makeText(this,
+                    if (on) t("Android asks for your code to bring the work profile back", "Android demande ton code pour réactiver le profil professionnel")
+                    else t("Android refused the pause: professional apps are only hidden here", "Android a refusé la pause : les applications professionnelles sont seulement masquées ici"),
+                    Toast.LENGTH_LONG).show()
+            }
+            note(t("$proCount professional apps on this phone.", "$proCount applications professionnelles sur ce téléphone."))
+        }
         val hiddenCount = Apps.hidden.count { k -> Apps.installed.any { it.key == k } }
-        item("Hidden apps", if (hiddenCount == 0) "None — tap to choose apps to hide" else "$hiddenCount hidden — tap to change") {
-            pickApps(this, "Hidden apps", "tap apps to hide them from Applications",
-                Apps.installed.filter { it.pkg != packageName }.sortedBy { it.label.lowercase() }, Apps.hidden,
+        item(t("Hidden apps", "Applications masquées"),
+            if (hiddenCount == 0) t("None — tap to choose apps to hide", "Aucune — touche pour choisir les applications à masquer")
+            else t("$hiddenCount hidden — tap to change", "$hiddenCount masquée(s) — touche pour modifier")) {
+            pickApps(this, t("Hidden apps", "Applications masquées"),
+                t("tap apps to hide them from Applications", "touche les applications à masquer dans Applications"),
+                Apps.installed.filter { it.pkg != packageName && (Apps.workAppsEnabled || !Apps.isWorkApp(it)) }
+                    .sortedBy { it.label.lowercase() }, Apps.hidden,
                 keyOf = { it.key }, dim = true) { Apps.setHidden(it); build() }
         }
         // Dots or counts for apps with notifications (the N9 had neither).
         val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, N9.ipx(12), 0, N9.ipx(12)) }
-        row.addView(text("Notification badges", 26f, Color.WHITE, bold = true))
+        row.addView(text(t("Notification badges", "Badges de notification"), 26f, Color.WHITE, bold = true))
         val modes = listOf(Apps.BADGES_OFF, Apps.BADGES_DOT, Apps.BADGES_COUNT)
-        row.addView(Segments(this, listOf("Off", "Dot", "Count"), modes.indexOf(Apps.badges).coerceAtLeast(0), fit = true) { i ->
+        row.addView(Segments(this, listOf(t("Off", "Non"), t("Dot", "Point"), t("Count", "Nombre")), modes.indexOf(Apps.badges).coerceAtLeast(0), fit = true) { i ->
             Apps.setBadges(modes[i])
             appsPreview?.badgeMode = modes[i]
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = N9.ipx(10) })
         list.addView(row)
         lastRow = null
-        if (!notificationsAllowed()) note("Badges need notification access (Permissions).")
+        if (!notificationsAllowed()) note(t("Badges need notification access (Permissions).", "Les badges demandent l’accès aux notifications (Autorisations)."))
         val renamed = Apps.installed.count { Apps.labelFor(it.key) != null }
-        item("Rename apps", if (renamed == 0) "Tap an app to give it your own name" else "$renamed renamed") {
-            pickApps(this, "Rename apps", "tap an app to rename it", Apps.all.sortedBy { it.label.lowercase() }, emptySet(),
+        item(t("Rename apps", "Renommer les applications"),
+            if (renamed == 0) t("Tap an app to give it your own name", "Touche une application pour lui donner ton nom")
+            else t("$renamed renamed", "$renamed renommée(s)")) {
+            pickApps(this, t("Rename apps", "Renommer les applications"),
+                t("tap an app to rename it", "touche une application pour la renommer"),
+                Apps.visibleAll().sortedBy { it.label.lowercase() }, emptySet(),
                 keyOf = { it.key }, dim = false, one = { e -> renameApp(e) }) {}
         }
     }
@@ -1059,6 +1096,54 @@ class SettingsActivity : Activity() {
             else -> "Notifications du feed : écouteur relié, ${counts.first} notification(s) active(s) " +
                 "dont ${counts.second} des applications choisies, $lastText."
         })
+        // Auto-test : prouve la chaîne entière sans attendre Reddit ou Amazon.
+        val testTime = EventStore.lastSelfTestTime
+        item("Tester les notifications du feed",
+            if (testTime > 0) "Dernier test reçu par l'écouteur à " +
+                android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(testTime)) +
+                " — la chaîne fonctionne"
+            else "Meego Update s'envoie une notification : si elle disparaît toute seule, la chaîne fonctionne") {
+            runNotificationSelfTest()
+        }
+        // Suivi par application, pour lever le doute sur Reddit et Amazon :
+        // cochée ou non, notifications actives, dernière reçue et son sort.
+        for ((label, prefixes) in listOf(
+            "Reddit" to listOf("com.reddit"),
+            "Amazon" to listOf("com.amazon"))) {
+            val pkgs = Apps.installed.map { it.pkg }.distinct()
+                .filter { pkg -> prefixes.any { pkg.startsWith(it) } }
+            if (pkgs.isEmpty()) {
+                note("$label : application non installée (ou non visible) sur ce téléphone.")
+            }
+            for (pkg in pkgs) {
+                val lastForApp = EventStore.lastNotificationFor(pkg)
+                val activeForApp = EventStore.activeCountFor(pkg)
+                note("$label : " +
+                    (if (pkg in feedApps) "cochée pour le feed" else "NON cochée pour le feed") +
+                    (if (activeForApp != null) ", $activeForApp notification(s) active(s) en ce moment" else "") +
+                    (if (lastForApp == null) ", aucune notification reçue depuis la mise à jour."
+                     else ", dernière reçue à " +
+                         android.text.format.DateFormat.getTimeFormat(this)
+                             .format(java.util.Date(lastForApp.first)) +
+                         " : " + lastForApp.second + "."))
+            }
+        }
+    }
+
+    /** Envoie la notification d'auto-test, permission Android 13+ demandée au passage. */
+    private fun runNotificationSelfTest() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF_TEST)
+            return
+        }
+        val error = EventStore.sendSelfTestNotification()
+        Toast.makeText(this,
+            error ?: "Test envoyé : il doit disparaître tout seul, puis la ligne ci-dessus dira « reçu »",
+            Toast.LENGTH_LONG).show()
+        // Laisser l'écouteur recevoir et effacer, puis réafficher le diagnostic.
+        list.postDelayed({ build() }, 1_200)
     }
 
     // ---- dialogs ----
@@ -1322,6 +1407,17 @@ class SettingsActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIF_TEST) {
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                runNotificationSelfTest()
+            } else {
+                Toast.makeText(this,
+                    "Sans permission de notification, l'auto-test ne peut pas partir",
+                    Toast.LENGTH_LONG).show()
+                build()
+            }
+            return
+        }
         if (requestCode != REQ_LOCATION) return
         if (Weather.hasLocationPermission()) Weather.useLocation()
         else Toast.makeText(this, "Without location access, choose a city instead", Toast.LENGTH_LONG).show()
@@ -1335,6 +1431,7 @@ class SettingsActivity : Activity() {
         private const val REQ_RESTORE = 0x81
         private const val REQ_EPUB = 0x82
         private const val REQ_OPML = 0x83
+        private const val REQ_NOTIF_TEST = 0x84
         const val EXTRA_PANEL = "panel"
     }
 

@@ -392,7 +392,7 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
     }
 
     fun sync() {
-        items.clear(); items += Demo.apps(Apps.items)
+        items.clear(); items += Demo.apps(Apps.visibleItems())
         val openId = openFolder?.id
         openFolder = items.filterIsInstance<LItem.Dir>().firstOrNull { it.f.id == openId }?.f
         rebuildButtons()
@@ -419,7 +419,7 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
 
     private fun commit() {
         if (Demo.items != null) return // the demo grid is a filtered view: never save it
-        Apps.setItems(items)
+        Apps.commitVisibleItems(items)
         mainButtons.forEach { it.invalidate() }
     }
 
