@@ -27,7 +27,6 @@ import android.os.UserManager
 import android.provider.MediaStore
 import android.provider.Telephony
 import android.telecom.TelecomManager
-import java.util.Calendar
 import java.util.Locale
 
 /** A launcher folder (SwipeLauncherFolder). Name defaults to qtn_home_launcher_folder_default_name. */
@@ -43,7 +42,7 @@ class AppEntry(
     val component: ComponentName,
     val user: UserHandle,
     val label: String,
-    /** Mutable: the Clock and Maps icons are live (real hands, real north — see LiveIcons). */
+    /** Mutable: Clock, Maps and Calendar icons are live (real time, north and day — see LiveIcons). */
     var icon: Bitmap,
     val role: String?,
     val removable: Boolean,
@@ -136,8 +135,9 @@ object Apps {
         val art = when {
             res == null && role == "clock" -> LiveIcons.clockIcon(size)
             res == null && role == "maps" -> LiveIcons.mapsIcon(size)
+            res == null && role == "calendar" -> LiveIcons.calendarIcon(size)
             else -> {
-                val r = res ?: (if (role == "calendar") calendarIcon() else ROLE_ICON[role]) ?: return null
+                val r = res ?: ROLE_ICON[role] ?: return null
                 Bitmap.createScaledBitmap(N9.bitmap(app, r), size, size, true)
             }
         }
@@ -185,6 +185,7 @@ object Apps {
     fun init(ctx: Context) {
         if (::app.isInitialized) return
         app = ctx.applicationContext
+        LiveIcons.init(app) // exact N9 silhouette for the live Clock/Maps/Calendar icons
         prefs = app.getSharedPreferences("home", Context.MODE_PRIVATE)
         launcherApps = app.getSystemService(LauncherApps::class.java)
         userManager = app.getSystemService(UserManager::class.java)
@@ -224,17 +225,18 @@ object Apps {
 
     fun addListener(l: () -> Unit) { listeners += l }
     fun addRecentListener(l: () -> Unit) { recentListeners += l }
-    /** The Clock/Maps icon bitmaps changed in place: redraw just their buttons. */
+    /** The Clock/Maps/Calendar icon bitmaps changed in place: redraw just their buttons. */
     fun addLiveListener(l: () -> Unit) { liveListeners += l }
 
-    /** Regenerate the live Clock (real hands) and/or Maps (needle to real north) icons. */
-    fun updateLiveIcons(clock: Boolean, maps: Boolean) {
+    /** Regenerate the live Clock (real hands), Maps (needle to real north) and/or Calendar (real day) icons. */
+    fun updateLiveIcons(clock: Boolean, maps: Boolean, calendar: Boolean = false) {
         if (!::prefs.isInitialized) return
         var changed = false
         for (e in installed) {
             val art = when {
                 clock && e.role == "clock" -> LiveIcons.clockIcon(e.icon.width)
                 maps && e.role == "maps" -> LiveIcons.mapsIcon(e.icon.width)
+                calendar && e.role == "calendar" -> LiveIcons.calendarIcon(e.icon.width)
                 else -> null
             } ?: continue
             val shape = iconShape
@@ -321,6 +323,10 @@ object Apps {
         resolve(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))?.let { m[it] = "camera" }
         // The phone's own clock (whatever its package): the status bar time opens it.
         resolve(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))?.let { m[it] = "clock" }
+        // The phone's own calendar and maps apps, whatever their packages, get
+        // the live day / north icons too.
+        resolve(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR))?.let { m[it] = "calendar" }
+        resolve(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MAPS))?.let { m[it] = "maps" }
         return m
     }
 
@@ -412,14 +418,13 @@ object Apps {
             // An icon pack's own icons are used as drawn.
             packIcon != null -> render(packIcon, size)
             useN9 -> {
-                // Clock and Maps are live icons: real hands, needle to real north.
+                // Clock, Maps and Calendar are live icons (real time, north and
+                // day), all cut to the exact silhouette of the other N9 icons.
                 val art = when (role) {
                     "clock" -> LiveIcons.clockIcon(size)
                     "maps" -> LiveIcons.mapsIcon(size)
-                    else -> {
-                        val res = if (role == "calendar") calendarIcon() else ROLE_ICON.getValue(role!!)
-                        Bitmap.createScaledBitmap(N9.bitmap(app, res), size, size, true)
-                    }
+                    "calendar" -> LiveIcons.calendarIcon(size)
+                    else -> Bitmap.createScaledBitmap(N9.bitmap(app, ROLE_ICON.getValue(role!!)), size, size, true)
                 }
                 // N9 art is already the N9 squircle; any other chosen shape cuts it to that shape.
                 if (shape == SHAPE_N9 || shape == SHAPE_ORIGINAL) art else applyMask(art, shapeMask(shape, size))
@@ -445,12 +450,6 @@ object Apps {
         val pack = if (style == STYLE_N9 || style == STYLE_APP) null
             else synchronized(previewPacks) { previewPacks.getOrPut(style) { runCatching { IconPacks.Loaded(app, style) }.getOrNull() } }
         return runCatching { iconFor(info, role, pack, style == STYLE_N9, shape, size).first }.getOrDefault(e.icon)
-    }
-
-    private fun calendarIcon(): Int {
-        val day = Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
-        return app.resources.getIdentifier("n9_app_calendar_%02d".format(day), "drawable", app.packageName)
-            .takeIf { it != 0 } ?: R.drawable.n9_app_calendar
     }
 
     // ---- icon appearance settings ----

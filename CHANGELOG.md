@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.34-beta — 30 December 2026
+
+- **Clock, Maps and Calendar live icons in the exact shape of the other icons**: the live Clock (real hands) and Maps (needle to real north) tiles were approximated rounded rectangles, visibly squarer than the original N9 squircle around them. All three live icons are now cut with the alpha silhouette of an original N9 icon, so outline, inset and corner curve match the neighbouring icons exactly, folder mini-icons included.
+- **Live Calendar day**: the Calendar icon is drawn live with the real day of the month (orange header, binder holes, big orange number), refreshed when home is shown and at midnight while home is on screen. The phone's own calendar and maps apps are recognised whatever their package, so they get the live day / north icons too.
+
 ## 1.0.33-beta — 30 December 2026
 
 - **Every folder can be renamed again**: the smart sort created its family folders within the same millisecond and they shared one id (the timestamp), so opening any of them in Settings → Applications → Dossiers always edited the first, Social, and the saved store (keyed by id) kept only the last. Folder ids are now unique (UUID), duplicates are repaired whenever the arrangement is saved, and a saved layout already carrying duplicate folder ids is rebuilt once on load — family folders recreated with the short names (Social, Média, Bureau, Outils, Store, GPS, Web, Jeux) and their apps re-filed, so each category opens and renames on its own.

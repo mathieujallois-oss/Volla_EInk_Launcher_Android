@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.33-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.34-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -115,6 +115,12 @@ Project AmiiGo is a fan project. It isn't affiliated with or endorsed by Nokia, 
 The Nokia Pure fonts, the Blanco theme artwork and the other firmware material in this repository belong to Nokia; see [`app/NOKIA_PURE_NOTICE.txt`](app/NOKIA_PURE_NOTICE.txt). They're included for personal, non-commercial use and preservation. Nokia, N9 and MeeGo are trademarks of their respective owners.
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
+
+
+## 1.0.34-beta — Horloge, GPS et Calendrier vivants, forme exacte des autres icônes
+
+- **Même format, même forme que les autres icônes** : l'Horloge (aiguilles à l'heure réelle) et Maps/GPS (aiguille vers le nord réel) étaient dessinées en rectangle arrondi approché, visiblement plus carré que le squircle N9 des icônes voisines. Les trois icônes vivantes sont maintenant découpées avec la silhouette alpha d'une icône N9 d'origine : contour, marge et courbe des coins identiques aux autres icônes, mini-icônes des dossiers comprises.
+- **Calendrier au jour réel** : l'icône Calendrier est dessinée en direct avec le vrai jour du mois (bandeau orange, trous de reliure, grand numéro orange), rafraîchie à l'affichage de l'accueil et à minuit quand l'accueil est à l'écran. Les applications calendrier et cartes du téléphone sont reconnues quel que soit leur paquet, pour recevoir aussi les icônes jour / nord vivantes.
 
 
 ## 1.0.33-beta — chaque dossier se renomme
