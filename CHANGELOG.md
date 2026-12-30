@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.33-beta — 30 December 2026
+
+- **Every folder can be renamed again**: the smart sort created its family folders within the same millisecond and they shared one id (the timestamp), so opening any of them in Settings → Applications → Dossiers always edited the first, Social, and the saved store (keyed by id) kept only the last. Folder ids are now unique (UUID), duplicates are repaired whenever the arrangement is saved, and a saved layout already carrying duplicate folder ids is rebuilt once on load — family folders recreated with the short names (Social, Média, Bureau, Outils, Store, GPS, Web, Jeux) and their apps re-filed, so each category opens and renames on its own.
+
+## 1.0.32-beta — 30 December 2026
+
+- **Black display bug fixed**: after the smart sort (or a folder edit in Settings), the grid could stay dimmed around a black, empty folder box with a big void under the folders. Folders are now matched by id (their objects are rebuilt by the sort), an open folder whose contents changed elsewhere closes cleanly, and button opacities always settle back to their resting value even if an animation was interrupted.
+- **Short, intuitive smart-folder names**: Social, **Média**, Bureau, Outils, Store, **GPS**, **Web**, Jeux. Folders already created under the long names (Multimédia, Navigation GPS, Navigateurs et Web) are renamed automatically, without re-running the smart sort.
+
 ## 1.0.31-beta — 30 December 2026
 
 - **Readable folder names**: the folder name field (creating/renaming in the grid, and in settings) is now opaque white with bold black text, instead of grey on translucent white over the black folder box.

@@ -399,10 +399,23 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
 
     fun sync() {
         items.clear(); items += Demo.apps(Apps.visibleItems())
-        val openId = openFolder?.id
-        openFolder = items.filterIsInstance<LItem.Dir>().firstOrNull { it.f.id == openId }?.f
+        val open = openFolder
+        if (open != null) {
+            val now = items.filterIsInstance<LItem.Dir>().firstOrNull { it.f.id == open.id }?.f
+            val sameContents = now != null &&
+                now.apps.map { it.key } == open.apps.map { it.key }
+            if (sameContents) openFolder = now else {
+                // The open folder was rebuilt or emptied elsewhere (smart sort,
+                // Settings): close it outright instead of leaving the grid
+                // dimmed around a black, empty box.
+                folderAnim?.cancel(); folderAnim = null
+                folderP = 0f; openFolder = null
+                nameEdit.visibility = GONE
+            }
+        }
         rebuildButtons()
         requestLayout()
+        invalidate()
     }
 
     private fun rebuildButtons() {
@@ -421,6 +434,11 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
             else if (!want && (b.badge > 0f || b.badgeAlpha > 0f)) b.animateBadge(false) { invalidate() }
         }
         updateOpacities()
+        // Snap to the resting opacity when no folder animation is running, so a
+        // cancelled animation can't leave buttons invisible or half-dimmed.
+        if (folderAnim?.isRunning != true && (folderP <= 0.001f || folderP >= 0.999f)) {
+            for (b in mainButtons + folderButtons) if (b !== dragged) b.alpha = b.targetOpacity
+        }
     }
 
     private fun commit() {
@@ -453,7 +471,7 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
     private fun slotX(i: Int) = N9.px(padL + (i % cols) * (BW + HS))
     private fun slotY(i: Int) = N9.px(PAD_T + (i / cols) * (BH + VS))
 
-    private val openIdx: Int get() = openFolder?.let { f -> items.indexOfFirst { it is LItem.Dir && it.f === f } } ?: -1
+    private val openIdx: Int get() = openFolder?.let { f -> items.indexOfFirst { it is LItem.Dir && it.f.id == f.id } } ?: -1
 
     private fun folderRows() = max(1, ceil((openFolder?.apps?.let { Demo.folderApps(it).size } ?: 0) / cols.toFloat()).toInt())
 
@@ -563,7 +581,7 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
         for (b in mainButtons) {
             if (b === dragged) continue
             val to = when {
-                f != null && b.folder === f -> if (editMode) 0.5f else 1f
+                f != null && b.folder?.id == f.id -> if (editMode) 0.5f else 1f
                 f != null -> if (editMode) 0.25f else 0.5f
                 editMode -> 0.5f
                 else -> 1f
@@ -573,7 +591,7 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
         for (b in folderButtons) if (b !== dragged) b.animateOpacity(if (editMode) 0.5f else 1f)
     }
 
-    fun toggleFolder(f: Folder) { if (openFolder === f) closeFolder() else openFolderAnimated(f) }
+    fun toggleFolder(f: Folder) { if (openFolder?.id == f.id) closeFolder() else openFolderAnimated(f) }
 
     private fun openFolderAnimated(f: Folder) {
         if (openFolder != null) closeFolder(animated = false)
@@ -590,8 +608,8 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
     fun closeFolder(animated: Boolean = true) {
         val f = openFolder ?: return
         finishRename()
-        if (!animated) { folderP = 0f; openFolder = null; rebuildButtons(); requestLayout(); return }
-        animateFolder(0f) { if (openFolder === f) { openFolder = null; rebuildButtons(); requestLayout() } }
+        if (!animated) { folderAnim?.cancel(); folderAnim = null; folderP = 0f; openFolder = null; rebuildButtons(); requestLayout(); invalidate(); return }
+        animateFolder(0f) { if (openFolder?.id == f.id) { openFolder = null; rebuildButtons(); requestLayout() } }
     }
 
     /**
@@ -625,7 +643,14 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
                 invalidate()
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(a: android.animation.Animator) { following = false; end() }
+                override fun onAnimationEnd(a: android.animation.Animator) {
+                    following = false
+                    if (folderAnim === a) {
+                        folderP = to; folderAnim = null
+                        for (b in folderButtons) if (b !== dragged) b.alpha = if (to > 0.5f) (if (editMode) 0.5f else 1f) else 0f
+                    }
+                    end(); requestLayout(); invalidate()
+                }
             })
         }
         // Start once the new folder's buttons have been laid out and drawn, so a slow first frame
@@ -691,7 +716,7 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
             val cy = b.top + b.translationY + N9.px(BADGE_Y + BADGE_SIZE / 2)
             val half = N9.px(BADGE_ICON) / 2f * b.badge
             dst.set(cx - half, cy - half, cx + half, cy + half)
-            badgePaint.alpha = (b.badgeAlpha * 255 * (if (b in mainButtons && openFolder != null && b.folder !== openFolder) 0.5f else 1f)).toInt().coerceIn(0, 255)
+            badgePaint.alpha = (b.badgeAlpha * 255 * (if (b in mainButtons && openFolder != null && b.folder?.id != openFolder?.id) 0.5f else 1f)).toInt().coerceIn(0, 255)
             canvas.drawBitmap(closeBmp, null, dst, badgePaint)
         }
         drawNotificationBadges(canvas)
@@ -717,7 +742,7 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
             if (n <= 0) continue
             val cx = b.left + b.translationX + N9.px(BADGE_X + BADGE_SIZE / 2 - 8f)
             val cy = b.top + b.translationY + N9.px(BADGE_Y + BADGE_SIZE / 2 + 8f)
-            val faded = b in mainButtons && openFolder != null && b.folder !== openFolder
+            val faded = b in mainButtons && openFolder != null && b.folder?.id != openFolder?.id
             val a = ((if (faded) 0.5f else 1f) * b.alpha * 255).toInt().coerceIn(0, 255)
             drawAppBadge(canvas, cx, cy, n, mode, 1f, a, dotPaint, countPaint)
         }
@@ -814,7 +839,7 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
 
     private fun badgeAt(x: Float, y: Float): LauncherButton? {
         if (!editMode) return null
-        val list = if (openFolder != null && folderP > 0.99f) folderButtons + mainButtons.filter { it.folder === openFolder } else mainButtons
+        val list = if (openFolder != null && folderP > 0.99f) folderButtons + mainButtons.filter { it.folder?.id == openFolder?.id } else mainButtons
         for (b in list) {
             if (!b.closable || b.badge < 0.5f) continue
             val l = b.left + b.translationX + N9.px(BADGE_X)
@@ -883,7 +908,7 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
         // close-animation-zoom 0.5, close-animation-duration 250, close-animation-easing-curve inback
         b.animateOpacity(0f, Ease.inBack)
         b.animateZoom(0.5f, Ease.inBack) {
-            items.removeAll { it is LItem.Dir && it.f === f }
+            items.removeAll { it is LItem.Dir && it.f.id == f.id }
             commit(); rebuildButtons(); requestLayout()
         }
     }

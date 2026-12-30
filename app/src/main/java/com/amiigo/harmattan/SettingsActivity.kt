@@ -815,8 +815,8 @@ class SettingsActivity : Activity() {
         item(t("‹ Applications", "‹ Applications"), null, drill = false) { foldersPage = false; build() }
         label(t("Folders", "Dossiers"))
         item(t("Smart folder mode", "Mode intelligent des dossiers"),
-            t("Creates Social, Multimedia, Office, Tools, Store, GPS navigation, Browsers and Web, Games — and files the matching apps in them",
-              "Crée Social, Multimédia, Bureau, Outils, Store, Navigation GPS, Navigateurs et Web, Jeux — et y range les applications associées")) {
+            t("Creates Social, Media, Office, Tools, Store, GPS, Web, Games — and files the matching apps in them",
+              "Crée Social, Média, Bureau, Outils, Store, GPS, Web, Jeux — et y range les applications associées")) {
             dialog().setTitle(t("Smart folder mode", "Mode intelligent des dossiers"))
                 .setMessage(t("The family folders are created and the matching apps are moved into them, wherever they are now. " +
                     "Unrecognised apps stay where they are. Afterwards nothing re-sorts by itself: you can move an app to another folder and it stays there.",

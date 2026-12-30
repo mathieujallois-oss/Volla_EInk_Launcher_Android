@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.31-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.33-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,15 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.33-beta — chaque dossier se renomme
+
+- **Édition du nom des dossiers corrigée** : le mode intelligent créait ses dossiers de famille dans la même milliseconde, ils partageaient donc le même identifiant (l'horodatage) : ouvrir n'importe lequel dans Réglages → Applications → Dossiers éditait toujours le premier, Social, et l'enregistrement (indexé par identifiant) ne gardait que le dernier. Les identifiants de dossier sont maintenant uniques, tout doublon est réparé à l'enregistrement, et une disposition déjà touchée est reconstruite une fois au chargement : dossiers de famille recréés avec les noms courts (Social, Média, Bureau, Outils, Store, GPS, Web, Jeux) et applications re-rangées, pour que chaque catégorie s'ouvre et se renomme séparément.
+
+## 1.0.32-beta — affichage noir corrigé, noms de dossiers courts
+
+- **Bug d'affichage noir corrigé** : après le rangement intelligent (ou une modification de dossier dans les Réglages), la grille pouvait rester assombrie autour d'une boîte de dossier noire et vide, avec un grand vide sous les dossiers. Les dossiers sont maintenant reconnus par leur identifiant (leurs objets sont recréés par le rangement), un dossier ouvert dont le contenu a changé ailleurs se referme proprement, et les opacités reviennent toujours à leur valeur de repos, même si une animation a été interrompue.
+- **Noms de dossiers courts et intuitifs** : Social, **Média**, Bureau, Outils, Store, **GPS**, **Web**, Jeux. Les dossiers déjà créés sous les anciens noms longs (Multimédia, Navigation GPS, Navigateurs et Web) sont renommés automatiquement, sans relancer le mode intelligent.
 
 ## 1.0.31-beta — dossiers lisibles, sélection par interrupteurs, mode intelligent
 

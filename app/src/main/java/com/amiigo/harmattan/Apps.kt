@@ -689,11 +689,13 @@ object Apps {
                 val f = o.getJSONObject(id)
                 val arr = f.optJSONArray("apps") ?: org.json.JSONArray()
                 val apps = (0 until arr.length()).mapNotNull { find(arr.getString(it)) }.filter { used.add(it.key) }
-                folders[id] = Folder(id, f.optString("name", "Folder"), apps.toMutableList())
+                folders[id] = Folder(id, shortSmartName(f.optString("name", "Folder")), apps.toMutableList())
             }
         }
         val out = ArrayList<LItem>()
         val saved = prefs.getString("order2", null)?.split('\n')?.filter { it.isNotEmpty() }
+        val savedFolderIds = saved?.filter { it.startsWith("f:") }?.map { it.substring(2) }.orEmpty()
+        val duplicateSavedFolderIds = savedFolderIds.size != savedFolderIds.distinct().size
         if (saved != null) {
             for (l in saved) when {
                 l.startsWith("f:") -> folders.remove(l.substring(2))?.let { out += LItem.Dir(it) }
@@ -719,6 +721,14 @@ object Apps {
         // Newly installed apps go to the end, like on the N9.
         list.filter { it.key !in used }.sortedBy { it.label.lowercase() }.forEach { out += LItem.App(it) }
         applyItems(out, persist = false)
+        if (duplicateSavedFolderIds) {
+            // 1.0.31's smart sort could create several family folders within the
+            // same millisecond; they then shared one id, so the editor always
+            // opened the first of them (Social) and the JSON store, keyed by id,
+            // kept only the last. Rebuild the family folders once, with unique
+            // ids, so every category can be opened and renamed again.
+            smartSortFolders()
+        }
         return all
     }
 
@@ -726,9 +736,20 @@ object Apps {
     fun setItems(l: List<LItem>) = applyItems(l, persist = true)
 
     private fun applyItems(l: List<LItem>, persist: Boolean) {
-        items = l.toList()
+        // Folder ids must be unique: they key the saved JSON and every lookup
+        // (editor, open folder, rename). Repair any duplicate on the spot,
+        // keeping the folder's name, apps and place.
+        val seenFolderIds = HashSet<String>()
+        var repairedFolderIds = false
+        items = l.map { item ->
+            if (item is LItem.Dir && !seenFolderIds.add(item.f.id)) {
+                repairedFolderIds = true
+                val id = uniqueFolderId(seenFolderIds); seenFolderIds += id
+                LItem.Dir(Folder(id, item.f.name, item.f.apps))
+            } else item
+        }
         all = items.flatMap { when (it) { is LItem.App -> listOf(it.e); is LItem.Dir -> it.f.apps } }
-        if (!persist) return
+        if (!persist && !repairedFolderIds) return
         val folders = org.json.JSONObject()
         for (i in items) if (i is LItem.Dir) folders.put(i.f.id, org.json.JSONObject().apply {
             put("name", i.f.name)
@@ -775,7 +796,15 @@ object Apps {
         setItems(merged)
     }
 
-    fun newFolder(): Folder = Folder("f" + System.currentTimeMillis().toString(36), app.getString(R.string.qtn_home_launcher_folder_default_name), mutableListOf())
+    /** A folder id no other folder uses (a millisecond timestamp alone collides in the smart sort). */
+    private fun uniqueFolderId(taken: Set<String>): String {
+        var id: String
+        do { id = "f" + java.util.UUID.randomUUID().toString() } while (id in taken)
+        return id
+    }
+
+    fun newFolder(): Folder = Folder(uniqueFolderId(folders().map { it.id }.toSet()),
+        app.getString(R.string.qtn_home_launcher_folder_default_name), mutableListOf())
 
     // ---- folders: one app, one folder at most ----
 
@@ -827,8 +856,15 @@ object Apps {
     }
 
     /** The smart-sort families, in the order their folders are created. */
-    val SMART_FOLDERS = listOf("Social", "Multimédia", "Bureau", "Outils", "Store",
-        "Navigation GPS", "Navigateurs et Web", "Jeux")
+    val SMART_FOLDERS = listOf("Social", "Média", "Bureau", "Outils", "Store",
+        "GPS", "Web", "Jeux")
+
+    /** Long smart-folder names from 1.0.31, shortened so a folder label fits its cell. */
+    private val SMART_RENAMES = mapOf(
+        "multimédia" to "Média", "navigation gps" to "GPS", "navigateurs et web" to "Web")
+
+    /** The short name for a folder created by the smart sort under its long 1.0.31 name. */
+    fun shortSmartName(name: String): String = SMART_RENAMES[name.trim().lowercase()] ?: name
 
     /**
      * One-shot smart sort: create (or reuse) the family folders and move every
@@ -847,7 +883,7 @@ object Apps {
             byFamily.getValue(family) += e; classified += e.key
         }
         for (list in byFamily.values) list.sortBy { it.label.lowercase() }
-        val familyNames = SMART_FOLDERS.map { it.lowercase() }.toSet()
+        val familyNames = SMART_FOLDERS.map { it.lowercase() }.toSet() + SMART_RENAMES.keys
         val kept = ArrayList<LItem>()
         for (item in items) when (item) {
             is LItem.App -> if (item.e.key !in classified) kept += item
@@ -862,7 +898,7 @@ object Apps {
         val counts = LinkedHashMap<String, Int>()
         for ((name, apps) in byFamily) {
             if (apps.isEmpty()) continue
-            val existing = folders().firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+            val existing = folders().firstOrNull { shortSmartName(it.name).equals(name, ignoreCase = true) }
             kept += LItem.Dir(Folder(existing?.id ?: newFolder().id, name, apps.toMutableList()))
             counts[name] = apps.size
         }
@@ -872,7 +908,7 @@ object Apps {
 
     /** Which smart family [e] belongs to, or null to leave it where it is. */
     private fun smartFamily(e: AppEntry): String? {
-        if (isSearch(e)) return "Navigateurs et Web"
+        if (isSearch(e)) return "Web"
         val pkg = e.pkg.lowercase()
         val label = e.label.lowercase()
         fun has(vararg words: String) = words.any { it in pkg || it in label }
@@ -886,13 +922,13 @@ object Apps {
         if (e.role == "maps" || e.category == ApplicationInfo.CATEGORY_MAPS
             || has("waze", "osmand", "maps.me", "herewego", "tomtom", "garmin", "citymapper",
                 "moovit", "transit", "sncf", "ratp", "navigo", "gps", "navigation", "itinéraire",
-                "itinerary", "boussole", "compass", "trafic", "traffic")) return "Navigation GPS"
+                "itinerary", "boussole", "compass", "trafic", "traffic")) return "GPS"
         if (e.role == "browser" || e.role == "firefox" || e.role == "rss"
             || has("chrome", "firefox", "opera", "brave", "duckduckgo", "vivaldi", "edge",
                 "sbrowser", "browser", "navigateur", "protonvpn", "nordvpn", "expressvpn",
                 "surfshark", "vpn", "rss", "feedly", "inoreader", "pocket", "instapaper",
                 "adguard", "ublock", "torproject", "orbot", "webview", "downloader", "torrent",
-                "transmission", "libretorrent")) return "Navigateurs et Web"
+                "transmission", "libretorrent")) return "Web"
         if (e.category == ApplicationInfo.CATEGORY_SOCIAL || e.role == "facebook" || e.role == "twitter"
             || e.role == "skype"
             || has("facebook", "instagram", "threads", "twitter", "linkedin", "reddit", "tiktok",
@@ -912,7 +948,7 @@ object Apps {
                 "arte", "podcast", "audible", "kindle", "photo", "galerie", "gallery", "camera",
                 "appareil photo", "musique", "music", "video", "vidéo", "player", "lecteur",
                 "radio", "tunein", "soundcloud", "shazam", "instagram.boomerang", "capcut",
-                "snapseed", "lightroom", "picsart", "canva", "trakt", "book", "livre", "ebook", "reader")) return "Multimédia"
+                "snapseed", "lightroom", "picsart", "canva", "trakt", "book", "livre", "ebook", "reader")) return "Média"
         if (e.role in setOf("email", "calendar", "documents", "notes")
             || e.category == ApplicationInfo.CATEGORY_PRODUCTIVITY
             || has("gmail", "outlook", "protonmail", "mail", "agenda", "calendar", "calendrier",
