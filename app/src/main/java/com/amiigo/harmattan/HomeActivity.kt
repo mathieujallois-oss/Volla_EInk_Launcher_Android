@@ -49,7 +49,8 @@ class HomeActivity : Activity() {
     private lateinit var wallpaper: WallpaperView
     private lateinit var search: SearchOverlay
     private lateinit var dock: DockView
-    private lateinit var dockBackdrop: View
+    private lateinit var dockBackdrop: DockBackdropView
+    private var dockWave: android.animation.ValueAnimator? = null
 
     /** Off to one of home's own sheets (Feed): coming back is not a return from an app. */
     private var inOwnSheet = false
@@ -76,24 +77,35 @@ class HomeActivity : Activity() {
     }
 
     /**
-     * Transparency fade: everything behind the dock (wallpaper, panels,
-     * gradient, status bar) fades out to fully transparent over the pure
-     * OLED-black root while the dock fades/slides in, and fades back in
-     * when the dock goes away. No black sheet is laid over the home.
+     * Transparency wave: everything behind the dock (wallpaper, panels,
+     * gradient, status bar) is erased from the BOTTOM of the screen towards
+     * the TOP — a soft front rises with the dock, never in from the sides —
+     * until only the dock stays lit on pure OLED black. Dismissing the dock
+     * runs the wave back down: the home reappears from the top, the bottom
+     * (where the dock is leaving) last. The views behind keep their alpha;
+     * the wave alone does the erasing, so nothing is left half-faded.
      */
     private fun fadeDockBackdrop(on: Boolean) {
         if (!::dockBackdrop.isInitialized) return
-        dockBackdrop.animate().cancel()
-        dockBackdrop.alpha = 0f
-        dockBackdrop.visibility = View.INVISIBLE
-        val behind = listOf(wallpaper, home, gradient, statusBar)
-        for (v in behind) {
+        dockWave?.cancel()
+        // Whatever an older fade left behind, the home itself stays opaque.
+        for (v in listOf(wallpaper, home, gradient, statusBar)) {
             v.animate().cancel()
-            v.animate().alpha(if (on) 0f else 1f)
-                .setDuration(if (on) 380 else 300)
-                .setInterpolator(Ease.inOutExpo)
-                .start()
+            if (v !== statusBar && v !== gradient || !customizing) v.alpha = 1f
         }
+        dockBackdrop.visibility = View.VISIBLE
+        dockWave = android.animation.ValueAnimator
+            .ofFloat(dockBackdrop.progress, if (on) 1f else 0f).apply {
+                duration = if (on) 560 else 460
+                interpolator = Ease.inOutExpo
+                addUpdateListener { dockBackdrop.progress = it.animatedValue as Float }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(a: android.animation.Animator) {
+                        if (dockBackdrop.progress <= 0f) dockBackdrop.visibility = View.INVISIBLE
+                    }
+                })
+                start()
+            }
     }
 
     // ---- the MeeGo dock: swipe down, then back (aller-retour) ----
@@ -415,15 +427,11 @@ class HomeActivity : Activity() {
         ).apply { visibility = View.GONE }
         root.addView(customize, FrameLayout.LayoutParams(-1, -1))
         // The MeeGo dock, over the views at the bottom (search and the tour cover it).
-        // While it is up, everything else fades to transparent over the
-        // pure OLED-black root: only the dock stays lit. A tap outside the
-        // dock still dismisses it (trackDockGesture).
-        dockBackdrop = View(this).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            alpha = 0f
-            visibility = View.INVISIBLE
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
+        // While it comes up, a transparency wave erases everything else from
+        // the bottom of the screen towards the top, until only the dock
+        // stays lit on the pure OLED-black root. A tap outside the dock
+        // still dismisses it (trackDockGesture).
+        dockBackdrop = DockBackdropView(this)
         root.addView(dockBackdrop, FrameLayout.LayoutParams(-1, -1))
         dock = DockView(this)
         dock.onShownChanged = { on -> fadeDockBackdrop(on) }

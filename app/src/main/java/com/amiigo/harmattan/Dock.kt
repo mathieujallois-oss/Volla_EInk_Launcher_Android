@@ -4,13 +4,54 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.Rect
 import android.graphics.RectF
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
+
+/**
+ * The transparency wave behind the dock: as [progress] goes 0 → 1, everything
+ * behind the dock (wallpaper, panels, gradient, status bar) is erased from
+ * the BOTTOM of the screen towards the TOP — a soft front of pure OLED black
+ * rises with the dock, never in from the sides. Dismissing the dock runs the
+ * wave back down, so the home reappears from the top and the bottom (where
+ * the dock is leaving) comes back last. The root behind is pure OLED black,
+ * so the erased area is seamless with it.
+ */
+@SuppressLint("ViewConstructor")
+class DockBackdropView(ctx: Context) : View(ctx) {
+    /** 0 = home fully visible, 1 = erased up to the top, only the dock lit. */
+    var progress = 0f
+        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+
+    private val paint = Paint()
+
+    init {
+        visibility = INVISIBLE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (progress <= 0f || height == 0) return
+        // Soft front, about a quarter of the screen tall, travelling from
+        // just below the bottom edge (progress 0) to just above the top
+        // edge (progress 1): below the front, pure black; above it, the
+        // home still shows through untouched.
+        val band = height * 0.26f
+        val front = height + band - progress * (height + 2f * band)
+        paint.shader = LinearGradient(
+            0f, front - band, 0f, front + band,
+            Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.shader = null
+    }
+}
 
 /**
  * The MeeGo dock: a bottom menu of chosen apps, brought up by swiping down and

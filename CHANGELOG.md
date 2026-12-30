@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.41-beta — 30 December 2026
+
+- **Dock transparency wave, bottom to top**: when the MeeGo dock comes up, everything behind it is now erased from the **bottom of the screen towards the top** — a soft front rises with the dock up to the status bar, never in from the sides — until only the dock stays lit on pure OLED black. Dismissing it runs the wave back down: the home reappears from the top, the bottom (where the dock is leaving) last, as the dock slides away.
+
 ## 1.0.40-beta — 30 December 2026
 
 - **Dock transparency fade**: when the MeeGo dock comes up, everything behind it (wallpaper, panels, gradient, status bar) now fades out to fully transparent over the pure OLED-black root while the dock fades/slides in, instead of being covered by a black sheet; dismissing it fades the home back in. The little handle bar above the dock (between Messages and Web) is removed.
