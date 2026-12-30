@@ -49,6 +49,7 @@ class HomeActivity : Activity() {
     private lateinit var wallpaper: WallpaperView
     private lateinit var search: SearchOverlay
     private lateinit var dock: DockView
+    private lateinit var dockBackdrop: View
 
     /** Off to one of home's own sheets (Feed): coming back is not a return from an app. */
     private var inOwnSheet = false
@@ -72,6 +73,18 @@ class HomeActivity : Activity() {
         if (::dock.isInitialized) dock.show(false)
         search.top0 = home.top
         search.open()
+    }
+
+    /** Elegant fade of everything behind the dock to pure OLED black, and back. */
+    private fun fadeDockBackdrop(on: Boolean) {
+        if (!::dockBackdrop.isInitialized) return
+        dockBackdrop.animate().cancel()
+        if (on) dockBackdrop.visibility = View.VISIBLE
+        dockBackdrop.animate().alpha(if (on) 1f else 0f)
+            .setDuration(if (on) 380 else 300)
+            .setInterpolator(Ease.inOutExpo)
+            .withEndAction { if (!dock.shown) dockBackdrop.visibility = View.INVISIBLE }
+            .start()
     }
 
     // ---- the MeeGo dock: swipe down, then back (aller-retour) ----
@@ -393,7 +406,18 @@ class HomeActivity : Activity() {
         ).apply { visibility = View.GONE }
         root.addView(customize, FrameLayout.LayoutParams(-1, -1))
         // The MeeGo dock, over the views at the bottom (search and the tour cover it).
+        // While it is up, everything else fades away under a pure OLED-black
+        // backdrop: only the dock stays lit. The backdrop takes no touches —
+        // a tap outside the dock still dismisses it (trackDockGesture).
+        dockBackdrop = View(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            alpha = 0f
+            visibility = View.INVISIBLE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        root.addView(dockBackdrop, FrameLayout.LayoutParams(-1, -1))
         dock = DockView(this)
+        dock.onShownChanged = { on -> fadeDockBackdrop(on) }
         root.addView(dock, FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM))
         // Search sits over the views, under the status bar.
         search = SearchOverlay(this)

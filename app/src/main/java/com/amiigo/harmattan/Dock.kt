@@ -22,6 +22,8 @@ import android.view.View
 @SuppressLint("ViewConstructor")
 class DockView(ctx: Context) : View(ctx) {
     var onOpen: ((AppEntry, View, Rect) -> Unit)? = null
+    /** Home fades everything else to pure OLED black while the dock is up. */
+    var onShownChanged: ((Boolean) -> Unit)? = null
     var bottomInset = 0
         set(v) { field = v; requestLayout() }
 
@@ -36,7 +38,6 @@ class DockView(ctx: Context) : View(ctx) {
     private val labelPaint = TextPaint(N9.textPaint(N9.regular, N9.FONT_XSMALL, Color.WHITE))
     private val emptyPaint = TextPaint(N9.textPaint(N9.light, N9.FONT_SMALL, 0xFFC8C8C8.toInt()))
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF505050.toInt() }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8C8C8C.toInt() }
     private val pressedPaint = Paint().apply { color = 0x1AFFFFFF }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -61,12 +62,14 @@ class DockView(ctx: Context) : View(ctx) {
     fun show(on: Boolean) {
         if (on == shown) return
         shown = on
+        onShownChanged?.invoke(on)
         if (on) refresh()
         animate().cancel()
         val slide = N9.px(118f) + bottomInset
         if (on) { visibility = VISIBLE; if (alpha == 0f) translationY = slide }
         animate().alpha(if (on) 1f else 0f).translationY(if (on) 0f else slide)
-            .setDuration(250).setInterpolator(Ease.outExpo)
+            .setDuration(if (on) 380 else 300)
+            .setInterpolator(if (on) Ease.overshotBezier else Ease.outExpo)
             .withEndAction { if (!shown) visibility = INVISIBLE }
             .start()
     }
@@ -90,13 +93,11 @@ class DockView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         val barH = (height - bottomInset).toFloat()
-        // Black MeeGo bar, a little lighter at the top, hairline above it.
-        barPaint.shader = android.graphics.LinearGradient(0f, 0f, 0f, barH,
-            intArrayOf(0xF21C1C1C.toInt(), 0xF5000000.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, width.toFloat(), barH, barPaint)
-        canvas.drawRect(0f, barH, width.toFloat(), height.toFloat(), Paint().apply { color = Color.BLACK })
-        linePaint.strokeWidth = maxOf(1f, N9.px(1f))
-        canvas.drawLine(0f, 0f, width.toFloat(), 0f, linePaint)
+        // Pure OLED black, seamless with the black backdrop behind it: no
+        // gradient, no hairline, nothing lit but the icons and labels.
+        barPaint.shader = null
+        barPaint.color = Color.BLACK
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), barPaint)
         // The little handle that says "swipe me back down".
         val hw = N9.px(44f); val hh = N9.px(5f)
         canvas.drawRoundRect(RectF(width / 2f - hw / 2f, N9.px(7f), width / 2f + hw / 2f, N9.px(7f) + hh),

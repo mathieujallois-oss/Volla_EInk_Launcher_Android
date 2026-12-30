@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.39-beta — 30 December 2026
+
+- **Dock on pure OLED black**: when the MeeGo dock comes up, everything else — panels, wallpaper, status bar — now fades away elegantly under a pure black backdrop, so only the dock's icons and labels stay lit. The dock bar itself is pure OLED black too (no gradient, no hairline), seamless with the backdrop. Dismissing it (same gesture, swipe down, tap outside, Back) fades the home back in as the dock slides away.
+
 ## 1.0.38-beta — 30 December 2026
 
 - **Landscape mode, adapted to the interface**: the whole launcher now rotates with the phone (following the system auto-rotate setting) instead of staying locked in portrait. Icon and text sizes are exactly the portrait ones; the extra width is used, not stretched into.
