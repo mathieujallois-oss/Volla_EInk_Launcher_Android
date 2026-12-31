@@ -28,6 +28,10 @@ class HomeActivity : Activity() {
 
         /** Slide up from the bottom (ActiveFramesGesture): land on Overview, not Applications. */
         const val EXTRA_SHOW_FRAMES = "show_frames"
+        /** Finger speed (dp/s) at release, so Active Frames settles at the gesture's pace. */
+        const val EXTRA_FRAMES_VELOCITY = "frames_velocity"
+        /** "opened" (our strip) or "redirected" (Android Recents bounced). */
+        const val EXTRA_FRAMES_SOURCE = "frames_source"
 
         /** About → Take the tour: show the tour when home is shown again. */
         var pendingTour = false
@@ -47,6 +51,31 @@ class HomeActivity : Activity() {
     private var leftHome = false
     private var resumed = false
     private var pendingShowFrames = false
+    private var pendingFramesVelocity = 0f
+    private var pendingFramesSource: String? = null
+
+    /**
+     * How long Active Frames takes to settle, matched to how it was triggered: a fast flick
+     * lands quickly, a slow deliberate slide settles gently, and a bounce from Android's own
+     * Recents (already animated by the system, finger held) is shortest of all, so the two
+     * animations read as one motion instead of a second, slower minimise.
+     */
+    private fun framesSettleMs(): Long = when {
+        pendingFramesSource == "redirected" -> 210L
+        pendingFramesVelocity >= 1400f -> 240L
+        pendingFramesVelocity >= 800f -> 310L
+        pendingFramesVelocity >= 350f -> 390L
+        pendingShowFrames || pendingFramesSource != null -> 500L
+        else -> LaunchAnimator.CLOSE_MS
+    }
+
+    /** Wait for the system's home transition before settling: less when the gesture was fast. */
+    private fun framesWaitMs(): Long = when {
+        pendingFramesSource == "redirected" -> 0L
+        pendingFramesVelocity >= 800f -> 40L
+        pendingFramesVelocity >= 350f -> 90L
+        else -> LaunchAnimator.MAX_WAIT_MS
+    }
 
     // ---- Home settings: the panels zoomed out (see CustomizeOverlay) ----
     private lateinit var customize: CustomizeOverlay
@@ -462,6 +491,8 @@ class HomeActivity : Activity() {
             wallpaper.ring(o, 3)
         }
         pendingShowFrames = intent?.getBooleanExtra(EXTRA_SHOW_FRAMES, false) == true
+        pendingFramesVelocity = intent?.getFloatExtra(EXTRA_FRAMES_VELOCITY, 0f) ?: 0f
+        pendingFramesSource = intent?.getStringExtra(EXTRA_FRAMES_SOURCE)
         home.snapTo(if (pendingShowFrames) SWITCHER else LAUNCHER, false)
         NowPlayingWall.init(this)
         NowPlayingWall.addListener { wallpaper.pictureChanged(); events.wallpaperLayer.pictureChanged() }
@@ -688,14 +719,17 @@ class HomeActivity : Activity() {
         }
         switcher.visibleNow = home.current == SWITCHER
         if (home.current == EVENTS) events.onShown()
+        pendingFramesVelocity = 0f; pendingFramesSource = null
     }
 
     /** The app's window card shrinks into its switcher tile; with no tile, home zooms back out. */
     private fun minimise(e: AppEntry?) {
         val tile = e?.let { switcher.tileFor(it) }
-        if (e == null || tile == null || home.current != SWITCHER) { animator.homeZoomOut(); return }
+        if (e == null || tile == null || home.current != SWITCHER) {
+            animator.homeZoomOut(framesSettleMs()); return
+        }
         switcher.grid.skipIncoming(e)
-        animator.close(e, tile)
+        animator.close(e, tile, framesSettleMs(), framesWaitMs())
     }
 
     /** Home's window has finished sliding/fading in: now the app can shrink into its tile, visibly. */
@@ -720,12 +754,16 @@ class HomeActivity : Activity() {
         Demo.handle(this, intent)
         if (intent?.getBooleanExtra(EXTRA_SHOW_FRAMES, false) == true) {
             setIntent(intent)
+            pendingFramesVelocity = intent.getFloatExtra(EXTRA_FRAMES_VELOCITY, 0f)
+            pendingFramesSource = intent.getStringExtra(EXTRA_FRAMES_SOURCE)
             if (resumed) {
                 if (search.isOpen) search.close(animated = false)
                 if (::dock.isInitialized) dock.show(false)
                 if (customizing) exitCustomize()
                 launcher.exitEditMode(); switcher.exitEditMode()
-                home.snapTo(SWITCHER, true)
+                // Already home: slide to Active Frames at the gesture's pace, not a fixed 250ms.
+                home.snapTo(SWITCHER, true, framesSettleMs().coerceIn(180L, 420L))
+                pendingFramesVelocity = 0f; pendingFramesSource = null
             } else {
                 pendingShowFrames = true
             }

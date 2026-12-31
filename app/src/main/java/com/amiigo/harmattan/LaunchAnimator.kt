@@ -111,10 +111,15 @@ class LaunchAnimator(private val act: Activity, private val root: FrameLayout, p
      * Shrink [e]'s window card into [target]. Starts at [playClose] — when the home window's own
      * entrance transition is over — or after [MAX_WAIT_MS], whichever comes first.
      */
-    fun close(e: AppEntry, target: View, onEnd: () -> Unit = {}): Boolean {
+    fun close(
+        e: AppEntry, target: View,
+        durationMs: Long = CLOSE_MS, waitMs: Long = MAX_WAIT_MS,
+        onEnd: () -> Unit = {}
+    ): Boolean {
         if (prepared?.key != e.key) prepare(e, target)
-        pendingClose = { runClose(target, onEnd) }
-        overlay.postDelayed({ playClose() }, MAX_WAIT_MS)
+        pendingClose = { runClose(target, durationMs, onEnd) }
+        if (waitMs <= 0L) overlay.post { playClose() }
+        else overlay.postDelayed({ playClose() }, waitMs)
         return true
     }
 
@@ -124,7 +129,7 @@ class LaunchAnimator(private val act: Activity, private val root: FrameLayout, p
         p()
     }
 
-    private fun runClose(target: View, onEnd: () -> Unit) {
+    private fun runClose(target: View, durationMs: Long, onEnd: () -> Unit) {
         prepared = null
         // Where the tile really is now (the switcher may have reordered since prepare): land there.
         val a = IntArray(2); target.getLocationInWindow(a)
@@ -146,7 +151,7 @@ class LaunchAnimator(private val act: Activity, private val root: FrameLayout, p
         // The home layer is big; render it once into a GPU layer while it scales and fades.
         home.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = CLOSE_MS
+            duration = durationMs
             interpolator = Ease.linear
             addUpdateListener {
                 val t = it.animatedFraction
@@ -173,13 +178,13 @@ class LaunchAnimator(private val act: Activity, private val root: FrameLayout, p
     }
 
     /** Return with no tile to land in: home zooms back out from behind the app. */
-    fun homeZoomOut() {
+    fun homeZoomOut(durationMs: Long = CLOSE_MS) {
         anim?.cancel()
         prepared = null
         overlay.visibility = View.GONE
         home.pivotX = home.width / 2f; home.pivotY = home.height / 2f
         home.scaleX = HOME_ZOOM; home.scaleY = HOME_ZOOM; home.alpha = 0.25f
-        home.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(CLOSE_MS).setInterpolator(Ease.outExpo).start()
+        home.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(durationMs).setInterpolator(Ease.outExpo).start()
     }
 
     private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t

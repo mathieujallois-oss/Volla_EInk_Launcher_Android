@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -208,6 +209,8 @@ class SleepService : AccessibilityService() {
         private var tracking = false
         private var cancelled = false
         private var pastThreshold = false
+        private var tracker: VelocityTracker? = null
+        private var downAt = 0L
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             val threshold = dp(72f).toFloat()
@@ -218,6 +221,8 @@ class SleepService : AccessibilityService() {
                     tracking = true
                     cancelled = false
                     pastThreshold = false
+                    downAt = event.eventTime
+                    tracker?.recycle(); tracker = VelocityTracker.obtain().also { it.addMovement(event) }
                     showVeil()?.setDrag(0f, false)
                     return true
                 }
@@ -228,6 +233,7 @@ class SleepService : AccessibilityService() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (!tracking) return true
+                    tracker?.addMovement(event)
                     val dx = event.rawX - downX
                     val dy = downY - event.rawY
                     if (!cancelled && abs(dx) > dp(64f) && abs(dx) > abs(dy)) cancelled = true
@@ -241,18 +247,41 @@ class SleepService : AccessibilityService() {
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
+                    tracker?.addMovement(event)
+                    tracker?.computeCurrentVelocity(1000)
+                    // Upward finger speed in dp/s; fall back to mean speed on a slow slide
+                    // whose final samples are near zero (finger held before release).
+                    val density = resources.displayMetrics.density
+                    val instant = (-(tracker?.yVelocity ?: 0f) / density).coerceAtLeast(0f)
                     val dy = downY - event.rawY
                     val dx = event.rawX - downX
+                    val elapsed = (event.eventTime - downAt).coerceAtLeast(1L)
+                    val mean = dy / density * 1000f / elapsed
+                    val velocity = maxOf(instant, mean * 0.6f)
+                    tracker?.recycle(); tracker = null
                     val open = tracking && !cancelled && dy >= threshold && dy > abs(dx)
                     tracking = false
-                    removeVeil()
-                    if (open) ActiveFramesGesture.openFrames(this@SleepService, "opened")
-                    else if (dy > dp(24f)) ActiveFramesGesture.record(this@SleepService, "cancelled")
+                    if (open) {
+                        // The veil finishes its rise and fades over the arriving Active
+                        // Frames, at a pace matched to the finger, instead of vanishing.
+                        val finishMs = when {
+                            velocity >= 1400f -> 150L
+                            velocity >= 800f -> 200L
+                            velocity >= 350f -> 260L
+                            else -> 340L
+                        }
+                        veil?.finish(finishMs) { removeVeil() }
+                        ActiveFramesGesture.openFrames(this@SleepService, "opened", velocity)
+                    } else {
+                        veil?.finish(170L) { removeVeil() }
+                        if (dy > dp(24f)) ActiveFramesGesture.record(this@SleepService, "cancelled")
+                    }
                     return true
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     tracking = false
-                    removeVeil()
+                    tracker?.recycle(); tracker = null
+                    veil?.finish(170L) { removeVeil() }
                     return true
                 }
             }
@@ -277,17 +306,43 @@ class SleepService : AccessibilityService() {
             invalidate()
         }
 
+        private var finishing = false
+        private var fade = 1f
+
+        /** Rise to full cover while fading out, revealing Active Frames underneath. */
+        fun finish(durationMs: Long, onDone: () -> Unit) {
+            if (finishing) { onDone(); return }
+            finishing = true
+            val from = drag
+            val to = if (height > 0) height / 0.85f else from
+            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = durationMs
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener {
+                    val t = it.animatedFraction
+                    drag = from + (to - from) * t
+                    fade = 1f - t
+                    invalidate()
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) = onDone()
+                    override fun onAnimationCancel(animation: android.animation.Animator) = onDone()
+                })
+                start()
+            }
+        }
+
         override fun onDraw(canvas: Canvas) {
             if (drag <= 0f || width == 0 || height == 0) return
             val veilH = (drag * 0.85f).coerceAtMost(height * 0.42f)
             val top = height - veilH
-            val alpha = (veilH / (height * 0.42f) * 235f).toInt().coerceIn(0, 235)
+            val alpha = (veilH / (height * 0.42f) * 235f * fade).toInt().coerceIn(0, 235)
             fill.color = Color.argb(alpha, 0, 0, 0)
             canvas.drawRect(0f, top, width.toFloat(), height.toFloat(), fill)
-            edge.color = Color.argb(if (past) 255 else 160, 230, 0, 126)
+            edge.color = Color.argb(((if (past) 255 else 160) * fade).toInt(), 230, 0, 126)
             canvas.drawRect(0f, top, width.toFloat(), top + dp(3f), edge)
             if (veilH > dp(56f)) {
-                label.color = Color.argb(if (past) 255 else 170, 255, 255, 255)
+                label.color = Color.argb(((if (past) 255 else 170) * fade).toInt(), 255, 255, 255)
                 label.textSize = dp(22f).toFloat()
                 val text = if (Locale.getDefault().language == "fr") "Aperçu" else "Overview"
                 canvas.drawText(text, width / 2f, top + dp(44f), label)

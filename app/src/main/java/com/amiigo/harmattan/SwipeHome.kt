@@ -88,23 +88,23 @@ class SwipeHome(ctx: Context) : ViewGroup(ctx) {
         onOffsetChanged?.invoke(offset)
     }
 
-    fun snapTo(page: Int, animated: Boolean) {
+    fun snapTo(page: Int, animated: Boolean, durationMs: Long = 250L) {
         val n = pages.size
         // Choose the nearest representative of `page` on the ring.
         val cur = offset
         var target = page.toFloat()
         while (target - cur > n / 2f) target -= n
         while (cur - target > n / 2f) target += n
-        animateTo(target, animated)
+        animateTo(target, animated, durationMs)
     }
 
-    private fun animateTo(target: Float, animated: Boolean) {
+    private fun animateTo(target: Float, animated: Boolean, durationMs: Long = 250L) {
         anim?.cancel()
         if (!animated || width == 0) {
             offset = normalize(target); position(); onPageSettled?.invoke(current); return
         }
         val a = ValueAnimator.ofFloat(offset, target)
-        a.duration = 250
+        a.duration = durationMs
         a.interpolator = Ease.outExpo
         a.addUpdateListener { offset = it.animatedValue as Float; position() }
         a.addListener(object : AnimatorListenerAdapter() {

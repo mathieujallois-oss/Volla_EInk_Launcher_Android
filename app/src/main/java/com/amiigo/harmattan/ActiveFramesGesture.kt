@@ -82,15 +82,29 @@ object ActiveFramesGesture {
         }
     }
 
-    /** Open Meego Update on Overview (Active Frames), from wherever the finger was. */
-    fun openFrames(ctx: Context, result: String = "opened"): Boolean = runCatching {
+    private var lastOpenAt = 0L
+
+    /**
+     * Open Meego Update on Overview (Active Frames), from wherever the finger was.
+     * [velocityDpPerSec] is the finger's upward speed at release (0 when Android's Recents
+     * was bounced instead): Home matches its settling animation to how the gesture was made,
+     * so a flick lands fast and a slow deliberate slide settles gently.
+     */
+    fun openFrames(ctx: Context, result: String = "opened", velocityDpPerSec: Float = 0f): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastOpenAt < 650L) return true // strip + Recents bounce racing: one opening only
+        lastOpenAt = now
+        return runCatching {
         val intent = Intent(ctx, HomeActivity::class.java)
             .putExtra(HomeActivity.EXTRA_SHOW_FRAMES, true)
+            .putExtra(HomeActivity.EXTRA_FRAMES_VELOCITY, velocityDpPerSec)
+            .putExtra(HomeActivity.EXTRA_FRAMES_SOURCE, result)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         ctx.startActivity(intent)
         record(ctx, result)
         true
-    }.onFailure { record(ctx, "failed") }.getOrDefault(false)
+        }.onFailure { record(ctx, "failed") }.getOrDefault(false)
+    }
 
     /**
      * Turn Meego Update's own accessibility service on through Shizuku, after the user has

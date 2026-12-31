@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.42-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.43-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,11 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+
+## 1.0.43-beta — Active Frames au rythme du geste
+
+- **Vitesse d'apparition des Active Frames adaptée au déclenchement** : la vitesse du doigt au relâchement est mesurée ; un glisser rapide fait arriver les Active Frames vite, un glisser lent et délibéré les pose en douceur, et le rebond depuis le multitâche Android (déjà animé par le système) est le plus court, pour que les deux animations n'en fassent qu'une. Le voile noir termine sa montée en fondu sur les Active Frames au lieu de disparaître d'un coup, et un double déclenchement bande + rebond ne produit plus qu'une seule ouverture.
 
 ## 1.0.42-beta — glisser depuis le bas vers Active Frames
 

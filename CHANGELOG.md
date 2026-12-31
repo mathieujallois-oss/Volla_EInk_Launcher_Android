@@ -1,5 +1,10 @@
 # Changelog
 
+
+## 1.0.43-beta — 31 December 2026
+
+- **Active Frames settle at the gesture's pace**: finger speed at release is measured; a fast flick lands on Active Frames quickly, a slow deliberate slide settles gently, and the bounce from Android's own Recents (already animated by the system) is shortest, so the two animations read as one. The black veil finishes rising and fades over the arriving frames instead of vanishing, and a strip-plus-bounce double trigger opens only once.
+
 ## 1.0.42-beta — 31 December 2026
 
 - **Slide up from the bottom to Active Frames** (Settings → Overview → **Slide up from the bottom**, off by default): in any app, sliding up from the very bottom edge raises a black veil with a MeeGo magenta edge under the finger; releasing past the threshold lands on Overview (Active Frames) with the usual window-shrinking animation, sliding back down cancels. This is Meego Update's own equivalent of the BlackBerry 10 peek — Ripe Powerup itself only talks to a genuine Ripe signed by Ripe, so it cannot be reused here. The gesture is carried by Meego Update's accessibility service (thin transparent bottom strip, no window content read, hidden over Meego Update, Settings and permission dialogs); turning the option on switches that service on through Shizuku when Shizuku is allowed, otherwise Settings walks through Accessibility. If Android's own Recents still wins the swipe-up-and-hold, Meego Update recognises that window and bounces to Active Frames. A visible **Gesture diagnostic** line in the same menu shows service state and the last gesture. Android still owns the bottom edge, so on some phones the system gesture can win the first part of the slide; the bounce is the safety net, and the phone test is what decides.
