@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.58-beta — 31 December 2026
+
+- **Visible way back from the Active Frames settings menu** (31 December
+  report: no way back from the menu that adjusts Active Frames). The
+  Overview / Active Frames settings relied on the Android back gesture
+  alone, unlike the Feed, Folders and Theme sub-menus, which all carry a
+  visible "‹ …" row. The same row now heads this menu: "‹ Réglages" back
+  to the settings list when opened from Settings > Overview, "‹ Retour"
+  closing the sheet when opened from the home panel's Customize. The
+  Android back action in this menu also cancels any page-slide animation
+  first, so it can never be swallowed. Same package and stable signature,
+  versionCode 303: installs over v1.0.57-beta, or through About > Check
+  for updates.
+
 ## 1.0.57-beta — 31 December 2026
 
 - **Active Frames circuit breaker no longer cuts the service in normal use**

@@ -621,6 +621,7 @@ class SettingsActivity : Activity() {
         else if (editingFolderId != null) { editingFolderId = null; build() }
         else if (foldersPage) { foldersPage = false; build() }
         else if (feedPage != null && (panel == "feed" || page == "Feed")) openFeedPage(null)
+        else if (panel == "switcher" || page == "Overview") backFromOverview()
         else if (panel != null) closeSheet()
         else if (page != null) goTo(null)
         else @Suppress("DEPRECATION") super.onBackPressed()
@@ -1387,7 +1388,27 @@ class SettingsActivity : Activity() {
             "Pour supprimer ce dossier, désactive d’abord toutes ses applications.")) }
     }
 
+    /** Visible way back from the Overview / Active Frames settings, in both entry paths. */
+    private fun backFromOverview() {
+        // Never let a page-slide animation swallow the back action: cancel it
+        // and restore the list before navigating, so back always works here.
+        scroll.animate().cancel()
+        scroll.translationX = 0f
+        scroll.alpha = 1f
+        paging = false
+        if (panel != null) closeSheet() else goTo(null)
+    }
+
     private fun openApps() {
+        // 31 December report: no way back from the Active Frames settings
+        // menu. Other sub-menus (Feed, Folders, Theme…) all carry a visible
+        // "‹ …" row; Overview relied on the Android back gesture alone.
+        // Same visible row here: back to the settings list, or closing the
+        // Customize sheet when opened from the home panel.
+        item(
+            if (panel != null) t("‹ Back", "‹ Retour") else t("‹ Settings", "‹ Réglages"),
+            null, drill = false
+        ) { backFromOverview() }
         group(t("Active Frames", "Active Frames"))
         // Clean-room companion principle, no overlay: Android keeps its bottom
         // gesture, and when its Recents screen comes to the front the
