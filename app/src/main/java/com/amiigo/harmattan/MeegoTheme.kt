@@ -288,7 +288,7 @@ object MeegoTheme {
         if (m != MODE_OLED && !share && !recentsBlack) return true // user opted out of touching Android's wallpaper
         if (m == MODE_OLED && !recentsBlack && !force) return true // explicit opt-out respected
 
-        val signature = listOf(m, Wallpaper.stamp(ctx), accent(ctx), surface(ctx), share, recentsBlack, "fit1")
+        val signature = listOf(m, Wallpaper.stamp(ctx), accent(ctx), surface(ctx), share, recentsBlack, "fit2")
             .joinToString("|")
         val wm = android.app.WallpaperManager.getInstance(ctx)
         val currentId = runCatching {
@@ -317,7 +317,9 @@ object MeegoTheme {
                 }
             }
         }
-        wm.setBitmap(bitmap, null, true, android.app.WallpaperManager.FLAG_SYSTEM)
+        // Full-bitmap crop hint: Android must show it as composed, whole.
+        wm.setBitmap(bitmap, android.graphics.Rect(0, 0, bitmap.width, bitmap.height), true,
+            android.app.WallpaperManager.FLAG_SYSTEM)
         val newId = runCatching {
             wm.getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM)
         }.getOrDefault(-1)

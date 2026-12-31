@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.62-beta — 31 December 2026
+
+- **Kill Bill wallpaper no longer cropped or offset** (31 December
+  captures: the cover still came out cut and shifted on Today, and cut in
+  the theme preview). The blurred echo behind the fitted picture was the
+  picture blown up cover-style and tiled mirrored, so it read as a second
+  cropped, offset copy around the whole one; it is gone, the space around
+  the whole centred picture is now the plain theme surface. The bitmap
+  handed to Android is composed at the size Android asks for
+  (desiredMinimumWidth/Height, often wider than the screen) with a
+  full-bitmap crop hint, so Android no longer cover-crops and shifts it
+  itself; the current picture is re-applied this way on activation
+  (signature fit2), no need to search it again. The theme preview is
+  taller and adjusts its bounds, whole picture visible. Same package and
+  stable signature, versionCode 307: installs over v1.0.61-beta, or
+  through About > Check for updates.
+
 ## 1.0.61-beta — 31 December 2026
 
 - **Wallpaper picture fitted to the screen, never cropped** (31 December

@@ -98,8 +98,9 @@ object Wallpaper {
      */
     fun applyToSystem(ctx: Context): Boolean = runCatching {
         val b = load(ctx) ?: return false
+        val fitted = fittedBitmap(ctx, b, MeegoTheme.surface(ctx))
         android.app.WallpaperManager.getInstance(ctx)
-            .setBitmap(fittedBitmap(ctx, b, MeegoTheme.surface(ctx)), null, true,
+            .setBitmap(fitted, Rect(0, 0, fitted.width, fitted.height), true,
                 android.app.WallpaperManager.FLAG_SYSTEM)
         true
     }.getOrDefault(false)
@@ -140,14 +141,12 @@ object Wallpaper {
     /**
      * [b] adapted to [w] x [h] without cutting anything off: the whole
      * picture is scaled to fit inside, centred, and the space left around
-     * it is filled with [backdrop] plus, when [backdropBmp] is given (a
-     * tiny copy of the picture), that copy blown up cover-style, darkened
-     * hard — a blurred echo of the picture, never a second cropped copy
-     * competing with it. A cover found by name (poster, album, game
-     * capsule) therefore stays entirely visible on the tall screen
-     * instead of losing its sides or its top and bottom. [shift] only
-     * moves the blurred echo (parallax); the picture itself never moves,
-     * so no edge of it can ever leave the screen.
+     * it is filled with the plain [backdrop] colour. A cover found by name
+     * (poster, album, game capsule) therefore stays entirely visible on
+     * the tall screen instead of losing its sides or its top and bottom.
+     * [shift] and [backdropBmp] are kept for call-site compatibility and
+     * ignored: the picture never moves, so no edge of it can ever leave
+     * the screen.
      */
     fun drawFitted(c: Canvas, b: Bitmap, w: Int, h: Int, shift: Float, p: Paint,
                    backdrop: Int = 0xFF000000.toInt(), backdropBmp: Bitmap? = null) {
@@ -156,13 +155,10 @@ object Wallpaper {
         p.shader = null
         p.color = (alpha shl 24) or (backdrop and 0xFFFFFF)
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        if (backdropBmp != null) {
-            p.alpha = (alpha * 0.55f).toInt()
-            drawTiled(c, backdropBmp, w, h, shift, p)
-            p.alpha = (alpha * 0.55f).toInt()
-            p.color = 0xFF000000.toInt()
-            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        }
+        // No tiled/mirrored echo behind it: blown up cover-style it read as a
+        // second, offset, cropped copy of the picture (Kill Bill captures,
+        // 31 Dec). The space around the whole picture stays the plain theme
+        // surface, so nothing on screen looks cut or shifted.
         val k = min(w / b.width.toFloat(), h / b.height.toFloat())
         val fw = b.width * k; val fh = b.height * k
         val l = (w - fw) / 2f; val t = (h - fh) / 2f
@@ -185,7 +181,12 @@ object Wallpaper {
      */
     fun fittedBitmap(ctx: Context, src: Bitmap, backdrop: Int): Bitmap {
         val dm = ctx.resources.displayMetrics
-        val w = dm.widthPixels.coerceAtLeast(1); val h = dm.heightPixels.coerceAtLeast(1)
+        val wm = android.app.WallpaperManager.getInstance(ctx)
+        // Compose at the size Android asks for (often wider than the screen
+        // for parallax): handed a screen-sized bitmap it cover-crops and
+        // shifts it itself, which is the offset crop in the captures.
+        val w = max(dm.widthPixels, wm.desiredMinimumWidth).coerceAtLeast(1)
+        val h = max(dm.heightPixels, wm.desiredMinimumHeight).coerceAtLeast(1)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         drawFitted(Canvas(out), src, w, h, 0f, Paint(Paint.FILTER_BITMAP_FLAG),
             backdrop, blurredCopy(src))
