@@ -92,7 +92,7 @@ object ActiveFramesGesture {
      */
     fun openFrames(ctx: Context, result: String = "opened", velocityDpPerSec: Float = 0f): Boolean {
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastOpenAt < 650L) return true // strip + Recents bounce racing: one opening only
+        if (now - lastOpenAt < 350L) return true // strip + Recents bounce racing: one opening only
         lastOpenAt = now
         return runCatching {
         val intent = Intent(ctx, HomeActivity::class.java)
@@ -100,6 +100,9 @@ object ActiveFramesGesture {
             .putExtra(HomeActivity.EXTRA_FRAMES_VELOCITY, velocityDpPerSec)
             .putExtra(HomeActivity.EXTRA_FRAMES_SOURCE, result)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        // A bounce must not replay Android's grey Recents transition: land at once, under the
+        // black cover the service has just put up.
+        if (result == "redirected") intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
         ctx.startActivity(intent)
         record(ctx, result)
         true
@@ -197,24 +200,47 @@ object ActiveFramesGesture {
         return recentsComponent
     }
 
+    /** Whether Meego Update is the phone's current Home app. */
+    fun isDefaultHome(ctx: Context): Boolean = runCatching {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        ctx.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName == ctx.packageName
+    }.getOrDefault(false)
+
     /**
-     * Whether a window-state event is Android's own Recents screen: the configured component, or a
-     * known Quickstep/TCL launcher package showing a Recents/Overview window. A launcher's home
-     * window never matches, so returning home is left alone.
+     * Whether a window event is Android's own Recents screen.
+     *
+     * The class name alone is not enough: on TCL phones the stock launcher
+     * (com.tcl.android.launcher, a Launcher3 fork) can show Recents from its ordinary
+     * Launcher activity, with no "Recents" or "Overview" anywhere in the class name —
+     * which is exactly how the grey Android multitasking stayed on screen in the
+     * 31 December video. While Meego Update is the default Home, that stock launcher
+     * has no legitimate reason to come to the front except to show Recents, so any
+     * window of the configured Recents provider (or of a known stock launcher) counts.
+     * When Meego Update is not Home, only an explicitly Recents-shaped class counts,
+     * so the other launcher's home screen is never hijacked. SystemUI likewise only
+     * counts with a Recents-shaped class, so the notification shade is left alone.
      */
-    fun isSystemRecents(pkg: String, cls: String): Boolean {
+    fun isSystemRecents(ctx: Context, pkg: String, cls: String): Boolean {
+        if (pkg == ctx.packageName) return false
+        val recentsClass = listOf(
+            "Recents", "Overview", "Quickstep", "RecentTasks", "Multitask", "TaskSwitcher"
+        ).any { cls.contains(it, ignoreCase = true) }
         val configured = systemRecentsComponent()
         if (configured != null && pkg == configured.packageName) {
-            if (cls == configured.className) return true
-            if (cls.contains("Recents", ignoreCase = true) || cls.contains("Overview", ignoreCase = true)) return true
+            if (cls == configured.className || recentsClass) return true
+            return isDefaultHome(ctx)
         }
-        val known = pkg in setOf(
+        if (pkg == "com.android.systemui") return recentsClass
+        val stockLauncher = pkg in setOf(
             "com.android.launcher3",
             "com.google.android.apps.nexuslauncher",
             "com.tcl.android.launcher",
-            "com.android.systemui"
+            "com.tcl.launcher",
+            "com.tct.launcher"
         )
-        return known && (cls.contains("Recents", ignoreCase = true) || cls.contains("Overview", ignoreCase = true))
+        if (stockLauncher) return recentsClass || isDefaultHome(ctx)
+        return pkg.contains("launcher", ignoreCase = true) && recentsClass
     }
 
     /** Packages over which the bottom strip must never sit: Meego Update, Settings, permission UI. */

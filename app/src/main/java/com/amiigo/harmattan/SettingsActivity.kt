@@ -1144,11 +1144,11 @@ class SettingsActivity : Activity() {
             t("Slide up from the bottom", "Glisser depuis le bas vers Active Frames"),
             when {
                 gestureOn && serviceOn -> t(
-                    "Active: in any app, slide up from the very bottom edge and release to land on Active Frames. " +
-                        "Sliding back down cancels. If Android's own Recents still opens, Meego Update bounces to Active Frames.",
-                    "Actif : dans n’importe quelle application, glissez depuis le tout bas de l’écran et relâchez pour arriver " +
-                        "sur Active Frames. Glisser en redescendant annule. Si le multitâche Android s’ouvre quand même, " +
-                        "Meego Update rebondit vers Active Frames."
+                    "Active: in any app, slide up from the very bottom edge to land on Active Frames. " +
+                        "Sliding back down before it triggers cancels. If Android's own Recents still opens, Meego Update covers it in black and bounces to Active Frames.",
+                    "Actif : dans n’importe quelle application, glissez depuis le tout bas de l’écran pour arriver " +
+                        "sur Active Frames. Redescendre avant le déclenchement annule. Si le multitâche Android s’ouvre quand même, " +
+                        "Meego Update le couvre en noir et rebondit vers Active Frames."
                 )
                 gestureOn -> t(
                     "Needs Meego Update's accessibility service. It reads no window content; it only keeps the thin " +
@@ -1157,9 +1157,9 @@ class SettingsActivity : Activity() {
                         "seulement la fine bande du bas et reconnaît la fenêtre du multitâche Android."
                 )
                 else -> t(
-                    "From any app, slide up from the very bottom edge and release to land on Active Frames, " +
+                    "From any app, slide up from the very bottom edge to land on Active Frames, " +
                         "instead of Android's multitasking gesture.",
-                    "Depuis n’importe quelle application, glissez depuis le tout bas de l’écran et relâchez pour arriver " +
+                    "Depuis n’importe quelle application, glissez depuis le tout bas de l’écran pour arriver " +
                         "sur Active Frames, au lieu du geste multitâche Android."
                 )
             },

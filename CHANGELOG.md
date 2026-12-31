@@ -1,6 +1,12 @@
 # Changelog
 
 
+## 1.0.44-beta — 31 December 2026
+
+- **Android Recents no longer stays on screen**: on TCL phones the stock launcher can show Recents from its ordinary Launcher activity, with no "Recents"/"Overview" in the class name, so the 1.0.42/1.0.43 bounce let the grey multitasking screen through (31 December video). While Meego Update is the default Home, any window of the configured Recents provider or a known stock launcher is now recognised and bounced to Active Frames; SystemUI still needs a Recents-shaped class, so the shade is left alone.
+- **The gesture fires while sliding**: Active Frames opens as soon as the bottom slide is unmistakable, finger still down, instead of waiting for release. If Android cancels the bottom strip's touch stream to take the gesture over, that cancellation now opens Active Frames too when the finger had already travelled up — previously it did nothing.
+- **Grey screen covered**: the moment Android Recents is recognised, an opaque OLED-black cover hides it during the bounce and its transition is not replayed. Accessibility events are delivered with no timeout, the bottom strip is a little taller, and close-together bounces are no longer swallowed by the old throttles.
+
 ## 1.0.43-beta — 31 December 2026
 
 - **Active Frames settle at the gesture's pace**: finger speed at release is measured; a fast flick lands on Active Frames quickly, a slow deliberate slide settles gently, and the bounce from Android's own Recents (already animated by the system) is shortest, so the two animations read as one. The black veil finishes rising and fades over the arriving frames instead of vanishing, and a strip-plus-bounce double trigger opens only once.

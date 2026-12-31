@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Gestures only: double tap to sleep, and slide up from the bottom to Active Frames.
-     Window-state changes only (which app is in front); no window content is read. -->
+     Window changes only (which app is in front); no window content is read.
+     No notification timeout: the Recents bounce has to react the moment Android's
+     multitasking window starts coming up, not a beat later. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:notificationTimeout="100"
+    android:notificationTimeout="0"
     android:canRetrieveWindowContent="false"
     android:description="@string/sleep_service_description" />

@@ -61,7 +61,7 @@ class HomeActivity : Activity() {
      * animations read as one motion instead of a second, slower minimise.
      */
     private fun framesSettleMs(): Long = when {
-        pendingFramesSource == "redirected" -> 210L
+        pendingFramesSource == "redirected" -> 140L
         pendingFramesVelocity >= 1400f -> 240L
         pendingFramesVelocity >= 800f -> 310L
         pendingFramesVelocity >= 350f -> 390L
@@ -702,6 +702,9 @@ class HomeActivity : Activity() {
         pendingShowFrames = false
         if (showFrames) {
             // Slide up from the bottom: Active Frames, whatever home was doing before.
+            if (pendingFramesSource == "redirected") {
+                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            }
             if (search.isOpen) search.close(animated = false)
             if (::dock.isInitialized) dock.show(false)
             if (customizing) exitCustomize(animated = false)

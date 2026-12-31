@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.43-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.44-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -117,6 +117,12 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
 
+
+## 1.0.44-beta — Active Frames : le multitâche Android ne reste plus affiché
+
+- **Cause trouvée dans la vidéo** : sur le TCL, le multitâche Android peut arriver sous la classe du lanceur d’origine, sans « Recents » ni « Overview » dans son nom ; la reconnaissance de la 1.0.42/1.0.43 le laissait donc passer et l’écran gris restait affiché. Quand Meego Update est le lanceur par défaut, toute fenêtre du fournisseur de multitâche configuré (ou du lanceur TCL d’origine) est maintenant reconnue et rebondie vers Active Frames.
+- **Déclenchement pendant le glisser** : les Active Frames s’ouvrent dès que le glisser depuis le bas est net, doigt encore posé, au lieu d’attendre le relâchement. Si Android annule le toucher de la bande basse pour prendre le geste, cette annulation déclenche aussi l’ouverture quand le doigt avait déjà monté — avant, elle ne faisait rien.
+- **Écran gris masqué** : dès que le multitâche Android est reconnu, un voile noir OLED opaque le couvre pendant le rebond, sans rejouer sa transition. Réaction immédiate (plus de délai d’événement d’accessibilité), bande basse un peu plus haute, et rebonds rapprochés non plus avalés par les anciens délais.
 
 ## 1.0.43-beta — Active Frames au rythme du geste
 
