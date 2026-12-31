@@ -33,12 +33,14 @@ object MeegoTheme {
     const val MODE_OLED = "oled"
     const val MODE_IMAGE = "image"
     const val MODE_COVER = "cover"
+    const val MODE_MATRIX = "matrix"
 
     const val KIND_FILM = "film"
     const val KIND_SERIES = "series"
     const val KIND_MUSIC = "music"
     const val KIND_GAME = "game"
     const val KIND_IMAGE = "image"
+    const val KIND_WALLPAPER = "wallpaper"
 
     const val DEFAULT_ACCENT = 0xFF4591FF.toInt()
     const val DEFAULT_ACCENT2 = 0xFFE6007E.toInt()
@@ -72,6 +74,7 @@ object MeegoTheme {
         val m = stored(ctx, "theme_mode")
         return when {
             m == MODE_OLED -> MODE_OLED
+            m == MODE_MATRIX -> MODE_MATRIX
             (m == MODE_IMAGE || m == MODE_COVER) && Wallpaper.exists(ctx) -> m
             m == MODE_IMAGE || m == MODE_COVER -> MODE_OLED
             Wallpaper.exists(ctx) -> MODE_IMAGE
@@ -80,31 +83,52 @@ object MeegoTheme {
     }
 
     fun isOled(ctx: Context) = mode(ctx) == MODE_OLED
+    fun isMatrix(ctx: Context) = mode(ctx) == MODE_MATRIX
+
+    // Matrix rain greens, readable on the pure black it falls over.
+    const val MATRIX_ACCENT = 0xFF00E65C.toInt()
+    const val MATRIX_ACCENT2 = 0xFF00B340.toInt()
+    const val MATRIX_SURFACE = 0xFF000A03.toInt()
+    const val MATRIX_SECONDARY = 0xFF9FD8AE.toInt()
 
     fun name(ctx: Context): String = when (mode(ctx)) {
         MODE_OLED -> "Noir OLED"
+        MODE_MATRIX -> "Matrix"
         else -> stored(ctx, "theme_name")?.takeIf { it.isNotBlank() } ?: "Image du téléphone"
     }
 
     fun summary(ctx: Context): String = when (mode(ctx)) {
         MODE_OLED -> "Noir OLED — fond actuel noir pur"
+        MODE_MATRIX -> "Matrix — pluie de code défilante"
         MODE_COVER -> name(ctx)
         else -> name(ctx)
     }
 
-    fun accent(ctx: Context): Int =
-        if (isOled(ctx)) DEFAULT_ACCENT else storedInt(ctx, "theme_accent", DEFAULT_ACCENT)
+    fun accent(ctx: Context): Int = when {
+        isMatrix(ctx) -> MATRIX_ACCENT
+        isOled(ctx) -> DEFAULT_ACCENT
+        else -> storedInt(ctx, "theme_accent", DEFAULT_ACCENT)
+    }
 
-    fun accent2(ctx: Context): Int =
-        if (isOled(ctx)) DEFAULT_ACCENT2 else storedInt(ctx, "theme_accent2", DEFAULT_ACCENT2)
+    fun accent2(ctx: Context): Int = when {
+        isMatrix(ctx) -> MATRIX_ACCENT2
+        isOled(ctx) -> DEFAULT_ACCENT2
+        else -> storedInt(ctx, "theme_accent2", DEFAULT_ACCENT2)
+    }
 
     /** Very dark tint of the picture (pure black in OLED mode). */
-    fun surface(ctx: Context): Int =
-        if (isOled(ctx)) Color.BLACK else storedInt(ctx, "theme_surface", Color.BLACK)
+    fun surface(ctx: Context): Int = when {
+        isMatrix(ctx) -> MATRIX_SURFACE
+        isOled(ctx) -> Color.BLACK
+        else -> storedInt(ctx, "theme_surface", Color.BLACK)
+    }
 
     /** Secondary text, lightly tinted by the picture. */
-    fun secondary(ctx: Context): Int =
-        if (isOled(ctx)) 0xFFC8C8C8.toInt() else storedInt(ctx, "theme_secondary", 0xFFC8C8C8.toInt())
+    fun secondary(ctx: Context): Int = when {
+        isMatrix(ctx) -> MATRIX_SECONDARY
+        isOled(ctx) -> 0xFFC8C8C8.toInt()
+        else -> storedInt(ctx, "theme_secondary", 0xFFC8C8C8.toInt())
+    }
 
     // ---- colour helpers (also used by Pill / settings widgets) ----
 
@@ -238,6 +262,24 @@ object MeegoTheme {
         return ensureCurrentWallpaper(ctx, force = true)
     }
 
+    /**
+     * Matrix: falling code rain drawn by the wallpaper layer itself over
+     * pure black, green accents everywhere. The saved picture is kept, so
+     * switching back to it loses nothing; Now Playing is turned off so
+     * music cannot repaint over the rain, and Android's own wallpaper is
+     * pure black (the rain lives in Meego Update, not in a system live
+     * wallpaper). Blocking; call off the main thread.
+     */
+    fun applyMatrix(ctx: Context): Boolean {
+        NowPlayingWall.setEnabled(ctx, false)
+        prefs(ctx).edit()
+            .putString("theme_mode", MODE_MATRIX)
+            .putString("theme_name", "Matrix")
+            .apply()
+        bumpLayout(ctx)
+        return ensureCurrentWallpaper(ctx, force = true)
+    }
+
     /** A picture already saved as the wallpaper (phone picker / Today). Blocking. */
     fun applyFromSavedWallpaper(ctx: Context, mode: String, name: String): Boolean {
         val bmp = Wallpaper.load(ctx) ?: return false
@@ -278,15 +320,15 @@ object MeegoTheme {
     fun ensureCurrentWallpaper(ctx: Context, force: Boolean = false): Boolean = runCatching {
         val m = mode(ctx)
         // A pre-theme wallpaper gets its palette the first time home activates.
-        if (m != MODE_OLED && stored(ctx, "theme_mode") == null) {
+        if (m != MODE_OLED && m != MODE_MATRIX && stored(ctx, "theme_mode") == null) {
             Wallpaper.load(ctx)?.let { storePalette(ctx, it) }
             prefs(ctx).edit().putString("theme_mode", m)
                 .putString("theme_name", name(ctx)).apply()
         }
         val share = Wallpaper.shareWithSystem(ctx)
         val recentsBlack = Wallpaper.recentsBlack(ctx)
-        if (m != MODE_OLED && !share && !recentsBlack) return true // user opted out of touching Android's wallpaper
-        if (m == MODE_OLED && !recentsBlack && !force) return true // explicit opt-out respected
+        if (m != MODE_OLED && m != MODE_MATRIX && !share && !recentsBlack) return true // user opted out of touching Android's wallpaper
+        if ((m == MODE_OLED || m == MODE_MATRIX) && !recentsBlack && !force) return true // explicit opt-out respected
 
         val signature = listOf(m, Wallpaper.stamp(ctx), accent(ctx), surface(ctx), share, recentsBlack, "fit2")
             .joinToString("|")
@@ -301,7 +343,7 @@ object MeegoTheme {
                 (currentId == -1 && processSignature == signature))) return true
 
         val bitmap: Bitmap = when {
-            m == MODE_OLED -> Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            m == MODE_OLED || m == MODE_MATRIX -> Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
                 .apply { eraseColor(Color.BLACK) }
             // Fitted to the screen, whole picture visible: handed the raw
             // picture, Android would cover-crop it itself.
@@ -394,6 +436,9 @@ object MeegoTheme {
     fun search(kind: String, query: String): List<Result> {
         val q = query.trim()
         if (q.length < 2) return emptyList()
+        // Phone wallpapers are their own search: only tall portrait
+        // pictures, so nothing found here needs cropping to fit the screen.
+        if (kind == KIND_WALLPAPER) return phoneWallpapers(q)
         val byKind: List<Pair<String, () -> List<Result>>> = listOf(
             KIND_FILM to { itunes(q, "movie", "movie", "Film") },
             KIND_SERIES to { tvmaze(q) + itunes(q, "tvShow", "tvSeason", "Série") },
@@ -499,6 +544,91 @@ object MeegoTheme {
             val header = "https://cdn.akamai.steamstatic.com/steam/apps/$id/header.jpg"
             out += Result(title, "Jeu Steam", capsule, tiny.ifBlank { header }, "Jeu",
                 fallbackUrl = header)
+        }
+        return out
+    }
+
+    /**
+     * Wallpapers adapted to a phone screen: free images searched as
+     * wallpapers and kept only when really tall portrait (height at
+     * least 1.7x the width, near a phone's ratio), with their real
+     * dimensions shown, so the picture fills the screen whole instead
+     * of being cropped or floating between bands. Best ratio first.
+     */
+    private fun phoneWallpapers(q: String): List<Result> {
+        val queries = listOf("$q phone wallpaper", "$q wallpaper vertical", q)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(queries.size)
+        try {
+            val futures = queries.map { query ->
+                pool.submit<List<Result>> { runCatching { openversePortrait(query) }.getOrDefault(emptyList()) }
+            }
+            val seen = HashSet<String>()
+            val out = ArrayList<Result>()
+            for (f in futures) for (r in runCatching { f.get() }.getOrDefault(emptyList())) {
+                if (seen.add(r.imageUrl)) out += r
+            }
+            val found = out.ifEmpty { wikimediaPortrait(q) }
+            // Closest to a phone ratio (about 2.17) first, then the largest.
+            fun dims(r: Result): Pair<Int, Int> {
+                val parts = r.subtitle.substringBefore(" ·").split("×")
+                return (parts.getOrNull(0)?.toIntOrNull() ?: 0) to (parts.getOrNull(1)?.toIntOrNull() ?: 0)
+            }
+            return found.sortedWith(compareBy(
+                { val (w, h) = dims(it); if (w > 0) kotlin.math.abs(h.toFloat() / w - 2.17f) else 9f },
+                { -dims(it).second },
+            )).take(20)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    /** Portrait-only Openverse results, real dimensions in the subtitle. */
+    private fun openversePortrait(q: String): List<Result> {
+        val url = "https://api.openverse.org/v1/images/?q=${enc(q)}&page_size=40&filter_dead=false"
+        val results = httpJson(url)?.optJSONArray("results") ?: return emptyList()
+        val out = ArrayList<Result>()
+        for (i in 0 until results.length()) {
+            val o = results.optJSONObject(i) ?: continue
+            if (o.optBoolean("mature", false)) continue
+            val w = o.optInt("width", 0); val h = o.optInt("height", 0)
+            if (w <= 0 || h < 900 || h.toFloat() / w < 1.7f) continue
+            val direct = o.optString("url")
+            if (!direct.startsWith("http")) continue
+            val title = o.optString("title").ifBlank { q }
+            val tags = o.optJSONArray("tags")?.let { t ->
+                (0 until t.length()).joinToString(" ") { t.optJSONObject(it)?.optString("name").orEmpty() }
+            }.orEmpty()
+            if (looksAdult("$title $tags")) continue
+            val thumb = o.optString("thumbnail").ifBlank { direct }
+            out += Result(title, "%d×%d · portrait smartphone".format(w, h), direct, thumb,
+                "Fond smartphone", fallbackUrl = thumb)
+        }
+        return out
+    }
+
+    /** Portrait-only Wikimedia results, when Openverse has nothing tall. */
+    private fun wikimediaPortrait(q: String): List<Result> {
+        val url = "https://commons.wikimedia.org/w/api.php?action=query&format=json" +
+            "&generator=search&gsrnamespace=6&gsrlimit=40&gsrsearch=${enc("filetype:bitmap $q wallpaper")}" +
+            "&prop=imageinfo&iiprop=url|size&iiurlwidth=1000"
+        val pages = httpJson(url)?.optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+        val out = ArrayList<Result>()
+        val keys = pages.keys()
+        while (keys.hasNext()) {
+            val page = pages.optJSONObject(keys.next()) ?: continue
+            val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
+            val w = info.optInt("width", 0); val h = info.optInt("height", 0)
+            if (w <= 0 || h < 900 || h.toFloat() / w < 1.7f) continue
+            val thumb = info.optString("thumburl")
+            val direct = info.optString("url")
+            if (thumb.isBlank() && direct.isBlank()) continue
+            if (direct.endsWith(".svg", ignoreCase = true)) continue
+            val title = page.optString("title").removePrefix("File:")
+                .substringBeforeLast('.').replace('_', ' ')
+            if (title.isBlank() || looksAdult(title)) continue
+            out += Result(title, "%d×%d · portrait smartphone".format(w, h),
+                thumb.ifBlank { direct }, thumb.ifBlank { direct },
+                "Fond smartphone", fallbackUrl = direct.ifBlank { null })
         }
         return out
     }

@@ -96,7 +96,8 @@ class TodayPreview(ctx: Context) : PanelPreview(ctx) {
 
     override fun drawPanel(c: Canvas, u0: Float) {
         // The wallpaper, as home shows it behind Today (the preview is the screen's top part).
-        wall?.let {
+        // No picture behind Today in OLED black or Matrix rain themes.
+        wall?.takeIf { !MeegoTheme.isOled(context) && !MeegoTheme.isMatrix(context) }?.let {
             val screenH = (width * resources.displayMetrics.heightPixels / resources.displayMetrics.widthPixels.toFloat()).toInt()
             Wallpaper.drawFitted(c, it, width, screenH, 0f, bmp, MeegoTheme.surface(context), Wallpaper.blurredCopy(it))
             Wallpaper.drawShade(c, width, screenH, (8f + 110f * scale) * u0, dim, shade)

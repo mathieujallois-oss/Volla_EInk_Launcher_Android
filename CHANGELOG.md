@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.63-beta — 31 December 2026
+
+- **Phone wallpapers in the theme search, and a Matrix theme** (31
+  December request: search wallpapers adapted to phone screens so they
+  do not bug, and a Matrix theme with the screen scrolling). The cover
+  search gains a **Fond** kind (Settings → Appearance → Theme → Cover
+  or theme by name → Fond): free images searched as wallpapers and
+  kept only when really tall portrait (height at least 1.7x the width,
+  at least 900 px tall), real dimensions shown on each result, closest
+  to a phone ratio first — so the picture fills the screen whole
+  instead of being cropped or floating between bands. Openverse first,
+  Wikimedia Commons portrait fallback, adult-flagged images filtered.
+- **Matrix theme** in the same menu: falling code rain (katakana and
+  digits, bright heads, fading green trails, each column its own speed)
+  drawn by the wallpaper layer over pure black behind home, green
+  accents for buttons, switches and selections, no blur render effect
+  on the rain, nothing running when the theme is off. The saved picture
+  is kept for switching back; Android's own wallpaper is pure black and
+  Now Playing is turned off so music cannot repaint over the rain.
+  Same package and stable signature, versionCode 308: installs over
+  v1.0.62-beta, or through About > Check for updates.
+
 ## 1.0.62-beta — 31 December 2026
 
 - **Kill Bill wallpaper no longer cropped or offset** (31 December

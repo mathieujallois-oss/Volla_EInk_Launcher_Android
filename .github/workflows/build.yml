@@ -1,4 +1,4 @@
-name: Build Meego Update v1.0.62-beta APK
+name: Build Meego Update v1.0.63-beta APK
 
 permissions:
   contents: write
@@ -32,7 +32,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Meego-Update-v1.0.62-beta-APK
+          name: Meego-Update-v1.0.63-beta-APK
           path: app/build/outputs/apk/debug/app-debug.apk
 
       # Publish the APK as a GitHub Release so "Check for updates" in
@@ -43,9 +43,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Meego-Update-v1.0.62-beta.apk
-          if gh release view v1.0.62-beta >/dev/null 2>&1; then
-            gh release upload v1.0.62-beta Meego-Update-v1.0.61-beta.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk Meego-Update-v1.0.63-beta.apk
+          if gh release view v1.0.63-beta >/dev/null 2>&1; then
+            gh release upload v1.0.63-beta Meego-Update-v1.0.63-beta.apk --clobber
           else
-            gh release create v1.0.62-beta Meego-Update-v1.0.61-beta.apk --title "Meego Update v1.0.61-beta" --notes "APK Meego Update v1.0.61-beta. Installe-le par-dessus la version actuelle, ou laisse le menu A propos > Check for updates le faire."
+            gh release create v1.0.63-beta Meego-Update-v1.0.63-beta.apk --title "Meego Update v1.0.63-beta" --notes "APK Meego Update v1.0.63-beta. Installe-le par-dessus la version actuelle, ou laisse le menu A propos > Check for updates le faire."
           fi

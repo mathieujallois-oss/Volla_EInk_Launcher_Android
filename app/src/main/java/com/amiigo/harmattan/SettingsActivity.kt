@@ -647,8 +647,8 @@ class SettingsActivity : Activity() {
         item(t("Theme", "Thème"), MeegoTheme.summary(this), R.drawable.n9_settings_personalize) {
             themePage = true; build(); scroll.post { scroll.scrollTo(0, 0) }
         }
-        note(t("OLED black current wallpaper, a picture from the phone, or a film / series / music / game cover found by name. Colours follow the picture.",
-            "Fond actuel noir OLED, image du téléphone, ou jaquette de film, série, musique ou jeu trouvée par nom. Les couleurs suivent l’image."))
+        note(t("OLED black current wallpaper, Matrix code rain, a picture from the phone, or a film / series / music / game cover or phone wallpaper found by name. Colours follow the picture.",
+            "Fond actuel noir OLED, pluie de code Matrix, image du téléphone, ou jaquette de film, série, musique, jeu ou fond smartphone trouvé par nom. Les couleurs suivent l’image."))
         appearance()
         group("Gestures")
         switchItem("Double tap to sleep", "On an empty part of home or the status bar", Sleep.enabled(this)) { on ->
@@ -711,7 +711,24 @@ class SettingsActivity : Activity() {
             themePage = false; build(); scroll.post { scroll.scrollTo(0, 0) }
         }
         val mode = MeegoTheme.mode(this)
-        if (mode != MeegoTheme.MODE_OLED) {
+        if (mode == MeegoTheme.MODE_MATRIX) {
+            label(MeegoTheme.name(this))
+            val palette = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                setPadding(0, N9.ipx(6), 0, N9.ipx(10))
+            }
+            palette.addView(swatch(MeegoTheme.accent(this), "Accent"),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            palette.addView(swatch(MeegoTheme.accent2(this), "Accent 2"),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            palette.addView(swatch(MeegoTheme.surface(this), t("Background", "Fond")),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            list.addView(palette)
+            lastRow = null
+            note(t("Code rain falling over pure black behind home; buttons, switches and selections turn green. Darkness is in Today → Wallpaper.",
+                "Pluie de code qui défile sur noir pur derrière l’accueil ; boutons, interrupteurs et sélections passent au vert. L’obscurité est dans Aujourd’hui → Wallpaper."))
+        }
+        if (mode == MeegoTheme.MODE_IMAGE || mode == MeegoTheme.MODE_COVER) {
             themePreview()?.let { bmp ->
                 list.addView(android.widget.ImageView(this).apply {
                     setImageBitmap(bmp)
@@ -757,6 +774,20 @@ class SettingsActivity : Activity() {
         }
         note(t("Checked on every Meego activation: if Android's wallpaper was changed elsewhere, pure black is put back (unless Multitâche noir is off).",
             "Vérifié à chaque activation de Meego : si le fond Android a été changé ailleurs, le noir pur est remis (sauf si Multitâche noir est coupé)."))
+        item((if (mode == MeegoTheme.MODE_MATRIX) "✓ " else "") + "Matrix",
+            t("Falling code rain over black, green accents", "Pluie de code défilante sur noir, accents verts")) {
+            Thread {
+                val ok = MeegoTheme.applyMatrix(this)
+                runOnUiThread {
+                    N9.init(this)
+                    Toast.makeText(this,
+                        if (ok) "Thème Matrix : pluie de code défilante"
+                        else "Thème Matrix appliqué dans Meego Update",
+                        Toast.LENGTH_SHORT).show()
+                    build()
+                }
+            }.start()
+        }
         item((if (mode == MeegoTheme.MODE_IMAGE) "✓ " else "") +
             t("Picture from the phone", "Image du téléphone"),
             t("Choose a photo or picture", "Choisir une photo ou une image")) {
@@ -764,10 +795,10 @@ class SettingsActivity : Activity() {
         }
         item((if (mode == MeegoTheme.MODE_COVER) "✓ " else "") +
             t("Cover or theme by name", "Jaquette ou thème par nom"),
-            t("Film, series, music, game, image", "Film, série, musique, jeu, image")) {
+            t("Film, series, music, game, image, phone wallpaper", "Film, série, musique, jeu, image, fond smartphone")) {
             themeSearchPage = true; build(); scroll.post { scroll.scrollTo(0, 0) }
         }
-        if (mode != MeegoTheme.MODE_OLED) {
+        if (mode == MeegoTheme.MODE_IMAGE || mode == MeegoTheme.MODE_COVER) {
             item(t("Another picture", "Une autre image"), null) {
                 if (mode == MeegoTheme.MODE_COVER) {
                     themeSearchPage = true; build(); scroll.post { scroll.scrollTo(0, 0) }
@@ -784,6 +815,7 @@ class SettingsActivity : Activity() {
         MeegoTheme.KIND_MUSIC to t("Music", "Musique"),
         MeegoTheme.KIND_GAME to t("Game", "Jeu"),
         MeegoTheme.KIND_IMAGE to "Image",
+        MeegoTheme.KIND_WALLPAPER to t("Wallpaper", "Fond"),
     )
 
     private fun themeSearch() {
@@ -831,8 +863,8 @@ class SettingsActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2))
         aboutButton(t("Search", "Rechercher")) { runThemeSearch() }
         lastRow = null
-        note(t("Every kind is searched, the chosen one first: film, series and music covers from iTunes, series posters from TVmaze, games from Steam, free images from Openverse / Wikimedia Commons. So Breaking Bad searched as Film still finds the series. Tap a result to apply it; colours are taken from the cover.",
-            "Tous les types sont cherchés, celui choisi en premier : jaquettes film, série et musique iTunes, affiches de séries TVmaze, jeux Steam, images libres Openverse / Wikimedia Commons. Breaking Bad cherché en Film trouve donc la série. Touche un résultat pour l’appliquer ; les couleurs sont prises dans la jaquette."))
+        note(t("Every kind is searched, the chosen one first: film, series and music covers from iTunes, series posters from TVmaze, games from Steam, free images from Openverse / Wikimedia Commons. So Breaking Bad searched as Film still finds the series. Wallpaper searches only tall portrait pictures adapted to a phone screen, dimensions shown, so nothing is cropped. Tap a result to apply it; colours are taken from the picture.",
+            "Tous les types sont cherchés, celui choisi en premier : jaquettes film, série et musique iTunes, affiches de séries TVmaze, jeux Steam, images libres Openverse / Wikimedia Commons. Breaking Bad cherché en Film trouve donc la série. Fond ne cherche que des images portrait hautes adaptées à un écran de smartphone, dimensions affichées, pour que rien ne soit coupé. Touche un résultat pour l’appliquer ; les couleurs sont prises dans l’image."))
         when {
             themeSearching -> label(t("Searching…", "Recherche…"))
             themeSearchError != null -> label(themeSearchError!!)
@@ -1553,9 +1585,9 @@ class SettingsActivity : Activity() {
         note("L'écran multitâche est dessiné par le système du téléphone, pas par Meego Update : son fond clair est le fond d'écran Android flouté. Ce réglage met un fond d'écran Android noir (ton fond très assombri si tu en as choisi un) pour qu'il devienne noir. L'écran de verrouillage garde le sien ; couper le réglage ne remet pas l'ancien fond du téléphone.")
         val hasWall = Wallpaper.exists(this)
         item(if (hasWall) "Change wallpaper" else "Wallpaper", null) { pickWallpaper() }
-        switchItem("Now Playing", null, NowPlayingWall.enabled(this) && !MeegoTheme.isOled(this)) { on ->
-            if (on && MeegoTheme.isOled(this)) {
-                Toast.makeText(this, "Thème Noir OLED : choisis une image ou une jaquette pour utiliser Now Playing", Toast.LENGTH_LONG).show()
+        switchItem("Now Playing", null, NowPlayingWall.enabled(this) && !MeegoTheme.isOled(this) && !MeegoTheme.isMatrix(this)) { on ->
+            if (on && (MeegoTheme.isOled(this) || MeegoTheme.isMatrix(this))) {
+                Toast.makeText(this, "Thème Noir OLED / Matrix : choisis une image ou une jaquette pour utiliser Now Playing", Toast.LENGTH_LONG).show()
             } else { NowPlayingWall.init(this); NowPlayingWall.setEnabled(this, on) }
         }
         note("While music plays, the wallpaper is the artist's photo (looked up on Deezer), or the album art when there isn't one. Needs notification access.")

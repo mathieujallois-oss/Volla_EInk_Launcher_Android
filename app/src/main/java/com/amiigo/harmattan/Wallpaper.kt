@@ -246,10 +246,14 @@ class WallpaperView(ctx: Context) : View(ctx) {
         set(v) { if (abs(v - field) > 0.004f || v == 0f || v == 1f) { field = v; applyBlur() } }
     /** Off: hidden even with a picture set (the other layer is showing it). */
     var active = true
-        set(v) { field = v; visibility = if (shown() != null && v) VISIBLE else GONE }
+        set(v) { field = v; visibility = if ((shown() != null || matrix()) && v) VISIBLE else GONE; if (v) invalidate() }
 
-    /** The picture drawn: none in OLED theme, else Now Playing while music plays, else the chosen one. */
-    private fun shown(): Bitmap? = if (MeegoTheme.isOled(context)) null else NowPlayingWall.picture ?: bmp
+    /** The picture drawn: none in OLED or Matrix theme, else Now Playing, else the chosen one. */
+    private fun shown(): Bitmap? =
+        if (MeegoTheme.isOled(context) || MeegoTheme.isMatrix(context)) null
+        else NowPlayingWall.picture ?: bmp
+
+    private fun matrix() = MeegoTheme.isMatrix(context)
     private var lastShown: Bitmap? = null
     private var previous: Bitmap? = null
     // Tiny blurred copies for the fitted backdrop, cached by picture.
@@ -269,7 +273,7 @@ class WallpaperView(ctx: Context) : View(ctx) {
         val now = shown()
         if (now === lastShown) return
         previous = lastShown; lastShown = now
-        visibility = if (now != null && active) VISIBLE else GONE
+        visibility = if ((now != null || matrix()) && active) VISIBLE else GONE
         fadeAnim?.cancel()
         if (previous == null || now == null) { fade = 1f; invalidate(); return }
         fade = 0f
@@ -318,7 +322,7 @@ class WallpaperView(ctx: Context) : View(ctx) {
         val s = if (Wallpaper.exists(context)) Wallpaper.stamp(context) else 0L
         if (s != stamp) { stamp = s; bmp = if (s == 0L) null else Wallpaper.load(context) }
         lastShown = shown()
-        visibility = if (lastShown != null && active) VISIBLE else GONE
+        visibility = if ((lastShown != null || matrix()) && active) VISIBLE else GONE
         parallax = Wallpaper.parallax(context)
         topShade = Wallpaper.topShade(context)
         applyBlur(); invalidate()
@@ -326,14 +330,72 @@ class WallpaperView(ctx: Context) : View(ctx) {
 
     private fun applyBlur() {
         if (Build.VERSION.SDK_INT < 31) return
-        val r = Wallpaper.blur(context) * Wallpaper.MAX_BLUR * blurAmount
+        // The Matrix rain stays sharp (and cheap): no blur render effect on it.
+        val r = if (matrix()) 0f else Wallpaper.blur(context) * Wallpaper.MAX_BLUR * blurAmount
         setRenderEffect(if (r < 0.5f) null else RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
         invalidate()
     }
 
+    // ---- Matrix rain (theme Matrix): code columns falling over black ----
+    private val rainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = android.graphics.Typeface.MONOSPACE
+    }
+    private val rainChars = "アィウェオカキクケコサシスセソタチツテトナニヌネノ0123456789Z:・.=*+-<>¦｜╌"
+
+    /**
+     * Falling code, deterministic per column and time step so it needs no
+     * stored state: each column has its own speed, length and phase, a
+     * bright head and a fading green trail. Redrawn about 20 times a
+     * second while visible; nothing runs when the theme is not Matrix.
+     */
+    private fun drawMatrix(c: Canvas, w: Int, h: Int) {
+        c.drawColor(0xFF000000.toInt())
+        val cell = N9.px(26f)
+        if (cell <= 0f || w <= 0 || h <= 0) return
+        rainPaint.textSize = cell * 0.82f
+        val cols = (w / cell).toInt() + 1
+        val rows = (h / cell).toInt() + 2
+        val now = System.currentTimeMillis()
+        for (col in 0 until cols) {
+            // Per-column pseudo-random speed/length/phase from the index.
+            var seed = (col + 1) * 2654435761L
+            fun rnd(): Float { seed = seed * 6364136223846793005L + 1442695040888963407L; return ((seed ushr 33) % 1000) / 1000f }
+            val speed = 0.55f + rnd() * 0.9f          // rows per 100 ms
+            val trail = 6 + (rnd() * 14).toInt()      // trail length in rows
+            val offset = rnd() * (rows + trail)
+            val head = ((now / 100f) * speed + offset) % (rows + trail)
+            val x = col * cell + cell * 0.12f
+            for (i in 0 until trail) {
+                val row = head - i
+                if (row < -1f || row > rows) continue
+                val y = row * cell
+                val fade = 1f - i.toFloat() / trail
+                rainPaint.color = when {
+                    i == 0 -> 0xFFD6FFE0.toInt()                       // bright head
+                    i < 3 -> MeegoTheme.withAlpha(0xFF00FF41.toInt(), (120 + 135 * fade).toInt())
+                    else -> MeegoTheme.withAlpha(0xFF00B340.toInt(), (26 + 150 * fade * fade).toInt())
+                }
+                val step = (now / 140L).toInt()
+                val idx = ((col * 31 + row.toInt() * 17 + step * 7) % rainChars.length + rainChars.length) % rainChars.length
+                c.drawText(rainChars[idx].toString(), x, y, rainPaint)
+            }
+        }
+        if (isShown) postInvalidateDelayed(50)
+    }
+
     override fun onDraw(c: Canvas) {
-        val b = shown() ?: return
         val h = if (screenH > 0f) screenH.toInt() else height
+        if (matrix()) {
+            c.save(); c.translate(0f, -screenTop)
+            drawMatrix(c, width, h)
+            val t = 1f - blurAmount
+            val scrolled = 1f - (todayScroll / topH.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            Wallpaper.drawShade(c, width, h, topH, Wallpaper.dim(context), shade,
+                if (topShade) t * t * scrolled else 0f, 0xFF000000.toInt())
+            c.restore()
+            return
+        }
+        val b = shown() ?: return
         c.save(); c.translate(0f, -screenTop)
         // With parallax the picture scrolls with the views, repeating (mirrored) without end.
         val shift = if (parallax) phase * width else 0f
