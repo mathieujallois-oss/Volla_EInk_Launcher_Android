@@ -1006,39 +1006,8 @@ class SettingsActivity : Activity() {
         list.addView(b, LinearLayout.LayoutParams(N9.ipx(340), N9.ipx(52)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = N9.ipx(6); bottomMargin = N9.ipx(6) })
     }
 
-    /** The newest release on GitHub; offers it when it's newer than this one. */
-    private fun checkForUpdate() {
-        Toast.makeText(this, "Checking for updates…", Toast.LENGTH_SHORT).show()
-        Thread {
-            val repo = "mathieujallois-oss/Meego_Update"
-            val found = runCatching {
-                fun get(u: String) = (java.net.URL(u).openConnection() as java.net.HttpURLConnection).run {
-                    setRequestProperty("Accept", "application/vnd.github+json"); connectTimeout = 8000; readTimeout = 8000
-                    if (responseCode != 200) null else inputStream.use { it.readBytes().decodeToString() }
-                }
-                get("https://api.github.com/repos/$repo/releases/latest")?.let { org.json.JSONObject(it).let { o -> o.getString("tag_name") to o.optString("html_url") } }
-                    ?: get("https://api.github.com/repos/$repo/tags")?.let { org.json.JSONArray(it).getJSONObject(0).getString("name") to "https://github.com/$repo/releases" }
-            }.getOrNull()
-            runOnUiThread {
-                if (found == null) { Toast.makeText(this, "Couldn't reach GitHub", Toast.LENGTH_SHORT).show(); return@runOnUiThread }
-                val (tag, url) = found
-                if (newer(tag, version)) dialog().setTitle("Update available")
-                    .setMessage("Version ${tag.removePrefix("v")} is available. You have $version.")
-                    .setNegativeButton("Later", null)
-                    .setPositiveButton("Download") { _, _ -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url.ifEmpty { "https://github.com/$repo/releases" }))) } }
-                    .show()
-                else Toast.makeText(this, "Meego Update is up to date", Toast.LENGTH_SHORT).show()
-            }
-        }.start()
-    }
-
-    /** Whether version [a] (e.g. "v1.0.2-beta") is newer than [b] ("1.0.1"), by its numbers. */
-    private fun newer(a: String, b: String): Boolean {
-        fun nums(s: String) = Regex("\\d+").findAll(s.substringBefore('-')).map { it.value.toInt() }.toList()
-        val x = nums(a); val y = nums(b)
-        for (i in 0 until maxOf(x.size, y.size)) { val p = x.getOrElse(i) { 0 }; val q = y.getOrElse(i) { 0 }; if (p != q) return p > q }
-        return false
-    }
+    /** Check GitHub Releases and, if newer, download + install from here. See UpdateChecker. */
+    private fun checkForUpdate() = UpdateChecker.check(this)
 
     private fun refreshAppsPreview() { appsPreview?.icons = Apps.visibleAll().take(28).map { it.icon to it.label }; appsPreview?.badges = Apps.visibleAll().take(28).map { EventStore.badgeCounts[it.pkg] ?: 0 } }
 

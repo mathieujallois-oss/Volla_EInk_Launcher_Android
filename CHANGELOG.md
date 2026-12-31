@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.55-beta — 31 December 2026
+
+- **About > Check for updates works from the phone.** It never could before: it only looked at
+  GitHub Releases/tags and opened the browser, but the CI workflow only uploaded an Actions
+  artifact — the repository had zero releases and zero tags, so there was never anything to
+  find (and artifacts need a logged-in browser). The workflow now also publishes each APK as
+  a GitHub Release asset (`v<version>` tag, `Meego-Update-v<version>.apk`). The button lists
+  the releases, and when a newer APK exists it offers to download and install it in place:
+  the download is verified to be this package with a higher versionCode, then handed to
+  Android's PackageInstaller, which shows its own confirmation. The first time, Android asks
+  once to allow Meego Update to install apps; the button explains and opens that setting.
+  Bootstrap note: this v1.0.55-beta itself is installed once from the Actions artifact as
+  usual; from then on, every pushed build is installable from this menu. Same package and
+  stable signature, versionCode 300.
+
+
 
 ## 1.0.54-beta — 31 December 2026
 
