@@ -26,6 +26,9 @@ class HomeActivity : Activity() {
         const val SWITCHER = 1
         const val EVENTS = 2
 
+        /** Slide up from the bottom (ActiveFramesGesture): land on Overview, not Applications. */
+        const val EXTRA_SHOW_FRAMES = "show_frames"
+
         /** About → Take the tour: show the tour when home is shown again. */
         var pendingTour = false
 
@@ -43,6 +46,7 @@ class HomeActivity : Activity() {
     private lateinit var animator: LaunchAnimator
     private var leftHome = false
     private var resumed = false
+    private var pendingShowFrames = false
 
     // ---- Home settings: the panels zoomed out (see CustomizeOverlay) ----
     private lateinit var customize: CustomizeOverlay
@@ -457,7 +461,8 @@ class HomeActivity : Activity() {
             wallpaper.blurAmount = WallpaperView.distance(o, EVENTS, 3)
             wallpaper.ring(o, 3)
         }
-        home.snapTo(LAUNCHER, false)
+        pendingShowFrames = intent?.getBooleanExtra(EXTRA_SHOW_FRAMES, false) == true
+        home.snapTo(if (pendingShowFrames) SWITCHER else LAUNCHER, false)
         NowPlayingWall.init(this)
         NowPlayingWall.addListener { wallpaper.pictureChanged(); events.wallpaperLayer.pictureChanged() }
         events.onScroll = { pos -> wallpaper.todayScroll = pos * Apps.todayScale }
@@ -662,13 +667,24 @@ class HomeActivity : Activity() {
         Apps.refreshSystemRecents()
         switcher.refreshPreviews() // the app just left has a new snapshot
         statusBar.refresh()
+        val showFrames = pendingShowFrames
+        pendingShowFrames = false
+        if (showFrames) {
+            // Slide up from the bottom: Active Frames, whatever home was doing before.
+            if (search.isOpen) search.close(animated = false)
+            if (::dock.isInitialized) dock.show(false)
+            if (customizing) exitCustomize(animated = false)
+            launcher.exitEditMode(); switcher.exitEditMode()
+        }
         if (leftHome) {
             leftHome = false
             // On the N9, leaving an app put you in the open-applications view, with the
             // app's window settling into its place in the grid.
             val last = animator.lastOpened ?: Apps.lastUsed()
-            if (Apps.recentApps().isNotEmpty()) home.snapTo(SWITCHER, false)
+            if (showFrames || Apps.recentApps().isNotEmpty()) home.snapTo(SWITCHER, false)
             minimise(last)
+        } else if (showFrames) {
+            home.snapTo(SWITCHER, false)
         }
         switcher.visibleNow = home.current == SWITCHER
         if (home.current == EVENTS) events.onShown()
@@ -702,6 +718,19 @@ class HomeActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         Demo.handle(this, intent)
+        if (intent?.getBooleanExtra(EXTRA_SHOW_FRAMES, false) == true) {
+            setIntent(intent)
+            if (resumed) {
+                if (search.isOpen) search.close(animated = false)
+                if (::dock.isInitialized) dock.show(false)
+                if (customizing) exitCustomize()
+                launcher.exitEditMode(); switcher.exitEditMode()
+                home.snapTo(SWITCHER, true)
+            } else {
+                pendingShowFrames = true
+            }
+            return
+        }
         if (intent?.hasCategory(Intent.CATEGORY_HOME) != true) return
         if (search.isOpen) { search.close(); return }
         if (::dock.isInitialized) dock.show(false)

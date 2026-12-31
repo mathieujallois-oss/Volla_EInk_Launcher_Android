@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.41-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.42-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -116,6 +116,10 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
+
+## 1.0.42-beta — glisser depuis le bas vers Active Frames
+
+- **Glisser depuis le bas vers Active Frames** (Réglages → Aperçu → **Glisser depuis le bas vers Active Frames**, coupé par défaut) : dans n'importe quelle application, glisser depuis le tout bas de l'écran fait monter un voile noir au bord magenta MeeGo sous le doigt ; relâcher après le seuil arrive sur l'Aperçu (Active Frames) avec l'animation habituelle de la fenêtre qui se replie dans sa tuile, redescendre annule. C'est l'équivalent propre à Meego Update du peek BlackBerry 10 — Ripe Powerup ne parle qu'à un vrai Ripe signé par Ripe, il ne peut donc pas être réutilisé ici. Le geste est porté par le service d'accessibilité de Meego Update (fine bande transparente en bas, aucun contenu d'écran lu, masquée sur Meego Update, les Réglages et les dialogues d'autorisation) ; activer l'option active ce service via Shizuku quand Shizuku est autorisé, sinon les Réglages guident vers Accessibilité. Si le multitâche Android gagne quand même le glisser-maintenir, Meego Update reconnaît cette fenêtre et rebondit vers Active Frames. Une ligne **Diagnostic du geste** visible dans le même menu montre l'état du service et le dernier geste. Android reste propriétaire du bord du bas : sur certains téléphones le geste système peut gagner le début du glisser, le rebond est le filet de sécurité, et c'est le test sur le téléphone qui tranche.
 
 ## 1.0.41-beta — transparence du dock du bas vers le haut
 

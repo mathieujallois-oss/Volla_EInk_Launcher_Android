@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.42-beta — 31 December 2026
+
+- **Slide up from the bottom to Active Frames** (Settings → Overview → **Slide up from the bottom**, off by default): in any app, sliding up from the very bottom edge raises a black veil with a MeeGo magenta edge under the finger; releasing past the threshold lands on Overview (Active Frames) with the usual window-shrinking animation, sliding back down cancels. This is Meego Update's own equivalent of the BlackBerry 10 peek — Ripe Powerup itself only talks to a genuine Ripe signed by Ripe, so it cannot be reused here. The gesture is carried by Meego Update's accessibility service (thin transparent bottom strip, no window content read, hidden over Meego Update, Settings and permission dialogs); turning the option on switches that service on through Shizuku when Shizuku is allowed, otherwise Settings walks through Accessibility. If Android's own Recents still wins the swipe-up-and-hold, Meego Update recognises that window and bounces to Active Frames. A visible **Gesture diagnostic** line in the same menu shows service state and the last gesture. Android still owns the bottom edge, so on some phones the system gesture can win the first part of the slide; the bounce is the safety net, and the phone test is what decides.
+
 ## 1.0.41-beta — 30 December 2026
 
 - **Dock transparency wave, bottom to top**: when the MeeGo dock comes up, everything behind it is now erased from the **bottom of the screen towards the top** — a soft front rises with the dock up to the status bar, never in from the sides — until only the dock stays lit on pure OLED black. Dismissing it runs the wave back down: the home reappears from the top, the bottom (where the dock is leaving) last, as the dock slides away.

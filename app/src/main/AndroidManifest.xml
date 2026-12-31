@@ -18,6 +18,9 @@
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <!-- Launcher edit mode: the close button uninstalls -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Only granted through Shizuku/ADB when the user turns on the bottom Active Frames
+         gesture, so Meego Update can switch its own accessibility service on. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
     <queries>
         <intent>
@@ -121,10 +124,11 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-        <!-- Double tap to sleep (when Shizuku isn't allowed): only turns the screen off. -->
+        <!-- Gestures: double tap to sleep, and slide up from the bottom to Active Frames.
+             Reads no window content; protected by BIND_ACCESSIBILITY_SERVICE. -->
         <service
             android:name=".SleepService"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/sleep_service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>

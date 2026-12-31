@@ -3,13 +3,25 @@ package com.amiigo.harmattan
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import rikka.shizuku.ShizukuBinderWrapper
 import rikka.shizuku.SystemServiceHelper
+import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Double tap to sleep: turns the screen off, so the phone locks as with the power key (fingerprint
@@ -46,14 +58,240 @@ object Sleep {
     }.getOrDefault(false)
 }
 
-/** Only used to turn the screen off (Settings → Accessibility → Meego Update). Reads nothing. */
+/**
+ * Meego Update's accessibility service (Settings → Accessibility → Meego Update). It reads no
+ * window content. It does two things, each only when its option is on:
+ *
+ *  - turn the screen off for double tap to sleep ([lock]);
+ *  - carry the "slide up from the bottom to Active Frames" gesture: a thin transparent strip at
+ *    the bottom of other apps (see [ActiveFramesGesture]). Window-state events tell it which app
+ *    is in front, so the strip hides over Meego Update, Settings and permission dialogs, and so
+ *    Android's own Recents window can be bounced to Active Frames when the system gesture wins.
+ *
+ * The component keeps its historical name so an already-enabled service stays enabled.
+ */
 class SleepService : AccessibilityService() {
     companion object { @Volatile var instance: SleepService? = null }
 
-    override fun onServiceConnected() { instance = this }
-    override fun onDestroy() { instance = null; super.onDestroy() }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    private var strip: BottomStripView? = null
+    private var veil: PeekVeilView? = null
+    private var foregroundPackage: String? = null
+    private var lastBounceAt = 0L
+
+    override fun onServiceConnected() {
+        instance = this
+        refreshBottomGesture()
+    }
+
+    override fun onDestroy() {
+        removeStrip()
+        removeVeil()
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Rotation: rebuild the strip at the new width/height, drop any veil mid-gesture.
+        removeVeil()
+        removeStrip()
+        refreshBottomGesture()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        val cls = event.className?.toString().orEmpty()
+        foregroundPackage = pkg
+        if (!ActiveFramesGesture.enabled(this)) {
+            removeStrip()
+            return
+        }
+        // Android's own Recents won the swipe-up-and-hold: land on Active Frames instead.
+        if (ActiveFramesGesture.isSystemRecents(pkg, cls)) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastBounceAt > 1200L) {
+                lastBounceAt = now
+                removeVeil()
+                ActiveFramesGesture.openFrames(this, "redirected")
+            }
+            return
+        }
+        refreshBottomGesture()
+    }
+
     override fun onInterrupt() {}
 
     fun lock(): Boolean = Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+
+    /** Install or remove the bottom strip to match the option and the app in front. */
+    fun refreshBottomGesture() {
+        val pkg = foregroundPackage
+        val wanted = ActiveFramesGesture.enabled(this) &&
+            (pkg == null || !ActiveFramesGesture.stripHiddenFor(this, pkg))
+        if (!wanted) {
+            removeVeil()
+            removeStrip()
+            return
+        }
+        if (strip != null) return
+        val wm = getSystemService(WindowManager::class.java) ?: return
+        val view = BottomStripView(this)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            dp(if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 18f else 24f),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM
+            // With button navigation the strip sits just above the buttons instead of over them;
+            // with gesture navigation it owns the bottom edge the finger starts from.
+            y = if (navigationMode() == 2) 0 else dp(52f)
+            setTitle("Meego Update Active Frames")
+        }
+        runCatching { wm.addView(view, params) }
+            .onSuccess { strip = view }
+            .onFailure { ActiveFramesGesture.record(this, "failed") }
+    }
+
+    private fun navigationMode(): Int =
+        runCatching { Settings.Secure.getInt(contentResolver, "navigation_mode", 2) }.getOrDefault(2)
+
+    private fun removeStrip() {
+        val view = strip ?: return
+        strip = null
+        runCatching { getSystemService(WindowManager::class.java)?.removeView(view) }
+    }
+
+    private fun showVeil(): PeekVeilView? {
+        veil?.let { return it }
+        val wm = getSystemService(WindowManager::class.java) ?: return null
+        val view = PeekVeilView(this)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM
+            setTitle("Meego Update Active Frames")
+        }
+        return runCatching { wm.addView(view, params); view }
+            .onSuccess { veil = it }
+            .getOrNull()
+    }
+
+    private fun removeVeil() {
+        val view = veil ?: return
+        veil = null
+        runCatching { getSystemService(WindowManager::class.java)?.removeView(view) }
+    }
+
+    internal fun dp(v: Float): Int = (v * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+
+    /**
+     * The transparent bottom strip. A slide up from it raises the veil under the finger;
+     * releasing past the threshold opens Active Frames, sliding back down (or sideways) cancels.
+     * A plain tap does nothing: the strip is thin enough that app buttons above it stay tappable.
+     */
+    private inner class BottomStripView(ctx: Context) : View(ctx) {
+        private var downX = 0f
+        private var downY = 0f
+        private var tracking = false
+        private var cancelled = false
+        private var pastThreshold = false
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val threshold = dp(72f).toFloat()
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    tracking = true
+                    cancelled = false
+                    pastThreshold = false
+                    showVeil()?.setDrag(0f, false)
+                    return true
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    cancelled = true
+                    veil?.setDrag(0f, false)
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!tracking) return true
+                    val dx = event.rawX - downX
+                    val dy = downY - event.rawY
+                    if (!cancelled && abs(dx) > dp(64f) && abs(dx) > abs(dy)) cancelled = true
+                    val drag = if (cancelled) 0f else dy.coerceAtLeast(0f)
+                    val past = !cancelled && dy >= threshold && dy > abs(dx)
+                    if (past && !pastThreshold) {
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
+                    pastThreshold = past
+                    veil?.setDrag(drag, past)
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dy = downY - event.rawY
+                    val dx = event.rawX - downX
+                    val open = tracking && !cancelled && dy >= threshold && dy > abs(dx)
+                    tracking = false
+                    removeVeil()
+                    if (open) ActiveFramesGesture.openFrames(this@SleepService, "opened")
+                    else if (dy > dp(24f)) ActiveFramesGesture.record(this@SleepService, "cancelled")
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    tracking = false
+                    removeVeil()
+                    return true
+                }
+            }
+            return true
+        }
+    }
+
+    /** The black veil that rises from the bottom under the finger, MeeGo magenta edge on top. */
+    private inner class PeekVeilView(ctx: Context) : View(ctx) {
+        private var drag = 0f
+        private var past = false
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+
+        fun setDrag(px: Float, pastThreshold: Boolean) {
+            drag = px
+            past = pastThreshold
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            if (drag <= 0f || width == 0 || height == 0) return
+            val veilH = (drag * 0.85f).coerceAtMost(height * 0.42f)
+            val top = height - veilH
+            val alpha = (veilH / (height * 0.42f) * 235f).toInt().coerceIn(0, 235)
+            fill.color = Color.argb(alpha, 0, 0, 0)
+            canvas.drawRect(0f, top, width.toFloat(), height.toFloat(), fill)
+            edge.color = Color.argb(if (past) 255 else 160, 230, 0, 126)
+            canvas.drawRect(0f, top, width.toFloat(), top + dp(3f), edge)
+            if (veilH > dp(56f)) {
+                label.color = Color.argb(if (past) 255 else 170, 255, 255, 255)
+                label.textSize = dp(22f).toFloat()
+                val text = if (Locale.getDefault().language == "fr") "Aperçu" else "Overview"
+                canvas.drawText(text, width / 2f, top + dp(44f), label)
+            }
+        }
+    }
 }

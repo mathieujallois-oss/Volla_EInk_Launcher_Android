@@ -1,0 +1,215 @@
+package com.amiigo.harmattan
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Resources
+import android.os.Build
+import android.os.IBinder
+import android.os.Process
+import android.provider.Settings
+import org.lsposed.hiddenapibypass.HiddenApiBypass
+import rikka.shizuku.ShizukuBinderWrapper
+import rikka.shizuku.SystemServiceHelper
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * "Slide up from the bottom to Active Frames", in the spirit of BlackBerry 10's peek.
+ *
+ * Android reserves the bottom edge for its own gesture and gives no public way for a third-party
+ * home app to replace the system Recents provider. Meego Update therefore does the closest clean
+ * equivalent itself: when the user turns this option on, its accessibility service keeps a thin
+ * transparent strip at the very bottom of other apps. Sliding up from that strip raises a veil
+ * under the finger; releasing past the threshold lands on Meego Update's Overview (Active Frames),
+ * sliding back down cancels. If Android's own Recents still wins the gesture (swipe up and hold),
+ * the service recognises that window and bounces straight to Active Frames instead.
+ *
+ * The service reads no window content: it only sees window-state changes (package/class), which is
+ * what lets it hide the strip over Meego Update itself, Settings and permission dialogs, and spot
+ * the system Recents window.
+ */
+object ActiveFramesGesture {
+    private const val PREFS = "home"
+    private const val KEY_ENABLED = "bottom_frames_gesture"
+    private const val KEY_LAST_RESULT = "bottom_frames_last_result"
+    private const val KEY_LAST_AT = "bottom_frames_last_at"
+
+    fun enabled(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+
+    fun setEnabled(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, on).apply()
+        SleepService.instance?.refreshBottomGesture()
+    }
+
+    /** Whether the accessibility service that carries the bottom strip is switched on. */
+    fun serviceOn(ctx: Context): Boolean = Sleep.serviceOn(ctx)
+
+    /** Record what last happened, for the visible diagnostic in Settings → Overview. */
+    fun record(ctx: Context, result: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_LAST_RESULT, result)
+            .putLong(KEY_LAST_AT, System.currentTimeMillis())
+            .apply()
+    }
+
+    /** Short diagnostic line, kept under the settings row's subtitle limit. */
+    fun diagnostic(ctx: Context, french: Boolean): String {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val at = prefs.getLong(KEY_LAST_AT, 0L)
+        val time = if (at > 0L) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at)) else null
+        val last = when (prefs.getString(KEY_LAST_RESULT, null)) {
+            "opened" -> if (french) "ouvert" else "opened"
+            "redirected" -> if (french) "redirigé" else "redirected"
+            "cancelled" -> if (french) "annulé" else "cancelled"
+            "service_shizuku" -> if (french) "service activé" else "service on"
+            "failed" -> if (french) "échec" else "failed"
+            else -> null
+        }
+        val state = when {
+            !enabled(ctx) -> if (french) "Geste coupé" else "Gesture off"
+            serviceOn(ctx) -> if (french) "Service actif" else "Service active"
+            else -> if (french) "Service à activer" else "Service to enable"
+        }
+        return when {
+            time != null && last != null -> "$state · $time · $last"
+            enabled(ctx) && serviceOn(ctx) -> state + if (french) " · aucun geste" else " · no gesture yet"
+            else -> state
+        }
+    }
+
+    /** Open Meego Update on Overview (Active Frames), from wherever the finger was. */
+    fun openFrames(ctx: Context, result: String = "opened"): Boolean = runCatching {
+        val intent = Intent(ctx, HomeActivity::class.java)
+            .putExtra(HomeActivity.EXTRA_SHOW_FRAMES, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        ctx.startActivity(intent)
+        record(ctx, result)
+        true
+    }.onFailure { record(ctx, "failed") }.getOrDefault(false)
+
+    /**
+     * Turn Meego Update's own accessibility service on through Shizuku, after the user has
+     * explicitly switched the gesture on in Settings. Shizuku's shell identity grants
+     * WRITE_SECURE_SETTINGS to Meego Update (declared in the manifest), then Meego Update appends
+     * only its own component to enabled_accessibility_services, leaving every other service as it
+     * was. Returns false when Shizuku is absent/not allowed or Android refuses; the caller then
+     * walks the user through Accessibility settings instead. Nothing here runs on its own.
+     */
+    fun enableServiceViaShizuku(ctx: Context): Boolean {
+        if (serviceOn(ctx)) return true
+        if (!SystemRecents.granted()) return false
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= 28) HiddenApiBypass.addHiddenApiExemptions("")
+            if (ctx.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
+                grantSecureSettings(ctx)
+            }
+            if (ctx.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
+                return@runCatching false
+            }
+            val me = ComponentName(ctx, SleepService::class.java).flattenToString()
+            val current = Settings.Secure.getString(
+                ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ).orEmpty()
+            val parts = current.split(':').filter { it.isNotBlank() }
+            if (parts.none { it.equals(me, ignoreCase = true) }) {
+                Settings.Secure.putString(
+                    ctx.contentResolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    (parts + me).joinToString(":")
+                )
+            }
+            Settings.Secure.putInt(ctx.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            record(ctx, "service_shizuku")
+            true
+        }.getOrDefault(false)
+    }
+
+    /** pm grant … WRITE_SECURE_SETTINGS, as the shell user, through Shizuku's binder wrapper. */
+    private fun grantSecureSettings(ctx: Context) {
+        val userId = Process.myUserHandle().hashCode()
+        val perm = Manifest.permission.WRITE_SECURE_SETTINGS
+        // Android 15+: IPermissionManager.grantRuntimePermission(pkg, perm, "default:0", userId).
+        invokeGrant(
+            service = "permission",
+            stubClass = "android.permission.IPermissionManager\$Stub",
+            types = arrayOf(String::class.java, String::class.java, String::class.java, Int::class.javaPrimitiveType!!),
+            args = arrayOf(ctx.packageName, perm, "default:0", userId)
+        )
+        if (ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return
+        // Older Android: IPermissionManager / IPackageManager with (pkg, perm, userId).
+        invokeGrant(
+            service = "permission",
+            stubClass = "android.permission.IPermissionManager\$Stub",
+            types = arrayOf(String::class.java, String::class.java, Int::class.javaPrimitiveType!!),
+            args = arrayOf(ctx.packageName, perm, userId)
+        )
+        if (ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return
+        invokeGrant(
+            service = "package",
+            stubClass = "android.content.pm.IPackageManager\$Stub",
+            types = arrayOf(String::class.java, String::class.java, Int::class.javaPrimitiveType!!),
+            args = arrayOf(ctx.packageName, perm, userId)
+        )
+    }
+
+    private fun invokeGrant(service: String, stubClass: String, types: Array<Class<*>>, args: Array<Any>) {
+        runCatching {
+            val binder: IBinder = ShizukuBinderWrapper(SystemServiceHelper.getSystemService(service))
+            val stub = Class.forName(stubClass)
+            val manager = stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+            val method = manager.javaClass.getMethod("grantRuntimePermission", *types)
+            method.invoke(manager, *args)
+        }
+    }
+
+    private var recentsComponent: ComponentName? = null
+    private var recentsComponentRead = false
+
+    /** The phone's configured system Recents component (config_recentsComponentName), if readable. */
+    fun systemRecentsComponent(): ComponentName? {
+        if (!recentsComponentRead) {
+            recentsComponentRead = true
+            recentsComponent = runCatching {
+                val res = Resources.getSystem()
+                val id = res.getIdentifier("config_recentsComponentName", "string", "android")
+                if (id == 0) null else ComponentName.unflattenFromString(res.getString(id))
+            }.getOrNull()
+        }
+        return recentsComponent
+    }
+
+    /**
+     * Whether a window-state event is Android's own Recents screen: the configured component, or a
+     * known Quickstep/TCL launcher package showing a Recents/Overview window. A launcher's home
+     * window never matches, so returning home is left alone.
+     */
+    fun isSystemRecents(pkg: String, cls: String): Boolean {
+        val configured = systemRecentsComponent()
+        if (configured != null && pkg == configured.packageName) {
+            if (cls == configured.className) return true
+            if (cls.contains("Recents", ignoreCase = true) || cls.contains("Overview", ignoreCase = true)) return true
+        }
+        val known = pkg in setOf(
+            "com.android.launcher3",
+            "com.google.android.apps.nexuslauncher",
+            "com.tcl.android.launcher",
+            "com.android.systemui"
+        )
+        return known && (cls.contains("Recents", ignoreCase = true) || cls.contains("Overview", ignoreCase = true))
+    }
+
+    /** Packages over which the bottom strip must never sit: Meego Update, Settings, permission UI. */
+    fun stripHiddenFor(ctx: Context, pkg: String): Boolean =
+        pkg == ctx.packageName ||
+            pkg == "com.android.settings" ||
+            pkg == "com.android.permissioncontroller" ||
+            pkg == "com.google.android.permissioncontroller" ||
+            pkg == "com.android.packageinstaller" ||
+            pkg == "com.google.android.packageinstaller" ||
+            pkg == "com.android.systemui"
+}
