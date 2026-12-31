@@ -1,6 +1,10 @@
 # Changelog
 
 
+## 1.0.47-beta — 31 December 2026
+
+- **Active Frames gesture trigger fixed**: the bottom strip now declares a system-gesture exclusion rect, so Android's own bottom-edge gesture no longer cancels the touch stream before the finger reaches the release threshold — in 1.0.46 that cancellation meant releasing never opened Active Frames. The strip is a little taller (44dp portrait) and the release threshold a little lower (52dp), the strip is re-checked on every window change so a missed event cannot leave it missing over an app, and if Android still cancels the stream after a clear upward travel (30dp) that counts as the gesture instead of a return to the app. Semantics unchanged: window minimises under the finger, only releasing past the threshold opens Active Frames, sliding back down cancels and never opens the dock. The gesture diagnostic now also shows "bande touchée" when the strip was touched but nothing triggered.
+
 ## 1.0.46-beta — 31 December 2026
 
 - **No “Overview/Aperçu” label during multitasking**: removed from both the bottom-gesture veil and the plain black cover used when Android Recents still wins.

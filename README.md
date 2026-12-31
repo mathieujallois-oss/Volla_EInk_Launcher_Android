@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.46-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.47-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -117,6 +117,10 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
 
+
+## 1.0.47-beta — geste Active Frames : déclenchement corrigé
+
+- **Android ne vole plus le toucher avant le relâchement** : la bande basse déclare maintenant une zone d'exclusion du geste système, donc le geste Android du bord bas n'annule plus le glisser avant le seuil — en 1.0.46, cette annulation faisait que relâcher n'ouvrait jamais les Active Frames. Bande un peu plus haute (44 dp en portrait), seuil de relâchement un peu plus bas (52 dp), bande revérifiée à chaque changement de fenêtre pour ne jamais manquer sur une application, et si Android annule quand même après une montée nette (30 dp), cela compte comme le geste au lieu d'un retour dans l'application. Sémantique inchangée : la fenêtre se minimise sous le doigt, seul le relâchement après le seuil ouvre les Active Frames, redescendre annule et n'ouvre jamais le dock. Le diagnostic du geste montre aussi « bande touchée » quand la bande a été touchée sans déclenchement.
 
 ## 1.0.46-beta — Active Frames au doigt, sans libellé Aperçu
 

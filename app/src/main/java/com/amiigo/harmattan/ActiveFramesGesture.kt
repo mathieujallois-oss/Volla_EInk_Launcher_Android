@@ -66,6 +66,7 @@ object ActiveFramesGesture {
             "opened" -> if (french) "ouvert" else "opened"
             "redirected" -> if (french) "redirigé" else "redirected"
             "cancelled" -> if (french) "annulé" else "cancelled"
+            "touched" -> if (french) "bande touchée" else "strip touched"
             "service_shizuku" -> if (french) "service activé" else "service on"
             "failed" -> if (french) "échec" else "failed"
             else -> null

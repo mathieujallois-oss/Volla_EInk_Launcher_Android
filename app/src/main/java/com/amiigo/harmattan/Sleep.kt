@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Build
 import android.os.IBinder
@@ -158,7 +159,9 @@ class SleepService : AccessibilityService() {
             // fires a windows-changed event under our package.
             cover?.postDelayed({ removeCover() }, 140L)
         }
-        if (stateChanged) refreshBottomGesture()
+        // Refresh on windows-changed too: a missed state change (shade, dialog,
+        // OEM recents) must not leave the strip missing over the next app.
+        refreshBottomGesture()
     }
 
     override fun onInterrupt() {}
@@ -180,7 +183,7 @@ class SleepService : AccessibilityService() {
         val view = BottomStripView(this)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            dp(if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 26f else 36f),
+            dp(if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 32f else 44f),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -366,7 +369,11 @@ class SleepService : AccessibilityService() {
         private var tracker: VelocityTracker? = null
         private var downAt = 0L
 
-        private val commitThreshold: Float get() = dp(64f).toFloat()
+        private val commitThreshold: Float get() = dp(52f).toFloat()
+        // Android may cancel the stream well before the release threshold when
+        // its own bottom gesture takes over; a clear upward travel by then is
+        // the gesture, not a cancel back into the app.
+        private val cancelThreshold: Float get() = dp(30f).toFloat()
 
         /** Upward finger speed in dp/s, with a mean-speed floor for slow slides. */
         private fun velocity(event: MotionEvent, dy: Float): Float {
@@ -406,6 +413,18 @@ class SleepService : AccessibilityService() {
             if (record) ActiveFramesGesture.record(this@SleepService, "cancelled")
         }
 
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            // Keep Android's own bottom-edge gesture from stealing this strip:
+            // without an exclusion rect the system cancels the touch stream
+            // before the finger reaches the release threshold, so releasing
+            // never opened Active Frames (the 1.0.46 report). The strip is
+            // well inside Android's 200dp exclusion limit.
+            if (Build.VERSION.SDK_INT >= 29 && w > 0 && h > 0) {
+                systemGestureExclusionRects = listOf(Rect(0, 0, w, h))
+            }
+        }
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -418,6 +437,7 @@ class SleepService : AccessibilityService() {
                     finished = false
                     wasPast = false
                     downAt = event.eventTime
+                    ActiveFramesGesture.record(this@SleepService, "touched")
                     tracker?.recycle(); tracker = VelocityTracker.obtain().also { it.addMovement(event) }
                     // Capture before the veil exists, so the shrinking image
                     // can never contain the veil itself.
@@ -466,7 +486,7 @@ class SleepService : AccessibilityService() {
                     // same release threshold, that is the gesture; below it,
                     // treat it as a return to the current app.
                     if (tracking && !cancelled &&
-                        lastDy >= commitThreshold && lastDy > abs(lastDx)) {
+                        lastDy >= cancelThreshold && lastDy > abs(lastDx)) {
                         commit(velocity(event, lastDy))
                     } else {
                         cancelBack(record = lastDy > dp(24f))
