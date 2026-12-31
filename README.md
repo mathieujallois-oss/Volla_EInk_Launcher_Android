@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.49-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.50-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -117,6 +117,10 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
 
+
+## 1.0.50-beta — geste du bas : écrans noirs et bascules corrigés
+
+- **Plus d'écrans noirs ni de bascules** (vidéo du 31 décembre : écrans noirs entiers, arrivées sur Aujourd'hui/Applications puis Active Frames). Trois causes retirées : le voile noir opaque posé quand le multitâche Android était reconnu (il restait affiché quand Meego était déjà devant) est supprimé ; l'accueil ne rejoue plus sa propre minimisation assombrie sous le voile — le voile est la seule animation, et les Active Frames sont déjà en place, éclairées, quand il s'efface ; et un relâchement de swipe vers le haut, qu'Android signale aussi comme un retour accueil, ne saute plus vers Applications juste après le geste. L'ouverture des frames n'utilise jamais de transition système, demander les frames en étant déjà dessus ne bouge rien, l'attente après prise de contrôle système passe de 1600 à 800 ms. Sémantique inchangée : fenêtre minimisée sous le doigt, seul le relâchement après le seuil ouvre les Active Frames, redescendre reste dans l'application et n'ouvre jamais le dock.
 
 ## 1.0.49-beta — panneau d'origine restauré, Active Frames seulement au relâchement
 

@@ -68,8 +68,10 @@ class LaunchAnimator(private val act: Activity, private val root: FrameLayout, p
     /** Home is gone (app on screen): put everything back in place, invisibly. */
     fun reset() {
         anim?.cancel(); anim = null
+        home.animate().cancel()
         pendingClose = null
         prepared = null
+        preparedTile?.alpha = 1f; preparedTile = null
         overlay.visibility = View.GONE
         home.scaleX = 1f; home.scaleY = 1f; home.alpha = 1f
         home.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -77,6 +79,7 @@ class LaunchAnimator(private val act: Activity, private val root: FrameLayout, p
 
     private var pendingClose: (() -> Unit)? = null
     private var prepared: AppEntry? = null
+    private var preparedTile: View? = null
     private val targetRect = RectF()
 
     /**
@@ -98,6 +101,7 @@ class LaunchAnimator(private val act: Activity, private val root: FrameLayout, p
         home.pivotY = targetRect.centerY() - home.top
         home.scaleX = HOME_ZOOM; home.scaleY = HOME_ZOOM; home.alpha = 0.25f
         tile.alpha = 0f
+        preparedTile = tile
         overlay.setup(e)
         overlay.rect.set(screen()); overlay.corner = 0f
         // Invisible while the system brings home in: a static full-screen card there reads as a freeze.
@@ -131,6 +135,7 @@ class LaunchAnimator(private val act: Activity, private val root: FrameLayout, p
 
     private fun runClose(target: View, durationMs: Long, onEnd: () -> Unit) {
         prepared = null
+        preparedTile = null
         // Where the tile really is now (the switcher may have reordered since prepare): land there.
         val a = IntArray(2); target.getLocationInWindow(a)
         val b = IntArray(2); root.getLocationInWindow(b)
@@ -181,6 +186,7 @@ class LaunchAnimator(private val act: Activity, private val root: FrameLayout, p
     fun homeZoomOut(durationMs: Long = CLOSE_MS) {
         anim?.cancel()
         prepared = null
+        preparedTile?.alpha = 1f; preparedTile = null
         overlay.visibility = View.GONE
         home.pivotX = home.width / 2f; home.pivotY = home.height / 2f
         home.scaleX = HOME_ZOOM; home.scaleY = HOME_ZOOM; home.alpha = 0.25f

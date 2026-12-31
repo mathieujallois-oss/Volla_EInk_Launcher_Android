@@ -1,6 +1,11 @@
 # Changelog
 
 
+## 1.0.50-beta — 31 December 2026
+
+- **Bottom gesture: black screens and panel jumps fixed** (31 December video: whole black frames flashing, landings on Today/Applications then Active Frames). Three causes removed: the opaque black cover put up when Android Recents was recognised (it stayed up when Meego was already in front, since no window-state change came to lift it) is deleted; Home no longer replays its own dimmed (alpha 0.25) minimise underneath the veil — the veil is the one and only animation, and Active Frames are already in place, fully lit, when it fades; and a swipe-up release, which Android also reports as a Home intent, no longer jumps to Applications when it follows bottom-gesture activity. Opening frames never uses a system window transition, asking for frames while already on Active Frames stays exactly put, the takeover settle drops from 1600ms to 800ms, and the veil finish is 420–620ms by finger speed. Semantics unchanged: window minimises under the finger, only releasing past the threshold opens Active Frames, sliding back down stays in the app and never opens the dock.
+
+
 ## 1.0.49-beta — 31 December 2026
 
 - **N9 status menu removed, phone's original panel restored**: tapping the status area (or pull-down when Quick settings is chosen) opens Android's own quick-settings panel again (`expandSettingsPanel`), pulling down opens Android's notification shade, exactly as before 1.0.48. `QuickSettingsActivity`, its manifest entry and its audio-settings permission are deleted.

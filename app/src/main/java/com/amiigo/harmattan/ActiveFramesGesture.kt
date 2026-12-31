@@ -86,6 +86,21 @@ object ActiveFramesGesture {
     private var lastOpenAt = 0L
 
     /**
+     * Stamp of the last bottom-gesture activity (strip touched, Recents
+     * recognised, frames opened). Home uses it to tell a swipe-up release
+     * (which Android also reports as a Home intent) from a real Home press:
+     * the former must stay on Active Frames, not jump to Applications.
+     */
+    fun markActivity(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong("bottom_frames_activity_at", System.currentTimeMillis()).apply()
+    }
+
+    fun lastActivityAt(ctx: Context): Long =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong("bottom_frames_activity_at", 0L)
+
+    /**
      * Open Meego Update on Overview (Active Frames), from wherever the finger was.
      * [velocityDpPerSec] is the finger's upward speed at release (0 when Android's Recents
      * was bounced instead): Home matches its settling animation to how the gesture was made,
@@ -101,9 +116,10 @@ object ActiveFramesGesture {
             .putExtra(HomeActivity.EXTRA_FRAMES_VELOCITY, velocityDpPerSec)
             .putExtra(HomeActivity.EXTRA_FRAMES_SOURCE, result)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        // A bounce must not replay Android's grey Recents transition: land at once, under the
-        // black cover the service has just put up.
-        if (result == "redirected") intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        // No system window transition, ever: the veil is the one and only
+        // animation. A system slide/fade on top of it (window background is
+        // black) is what flashed whole black screens in the 31 Dec video.
+        intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
         ctx.startActivity(intent)
         record(ctx, result)
         true

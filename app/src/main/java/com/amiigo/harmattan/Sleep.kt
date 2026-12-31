@@ -87,7 +87,6 @@ class SleepService : AccessibilityService() {
 
     private var strip: BottomStripView? = null
     private var veil: PeekVeilView? = null
-    private var cover: View? = null
     private var foregroundPackage: String? = null
     private var lastBounceAt = 0L
     private var captureGeneration = 0
@@ -129,7 +128,6 @@ class SleepService : AccessibilityService() {
         clearPendingRelease()
         removeStrip()
         removeVeil()
-        removeCover()
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -140,7 +138,6 @@ class SleepService : AccessibilityService() {
         stripFingerDown = false
         clearPendingRelease()
         removeVeil()
-        removeCover()
         removeStrip()
         refreshBottomGesture()
     }
@@ -161,18 +158,15 @@ class SleepService : AccessibilityService() {
         if (!ActiveFramesGesture.enabled(this)) {
             clearPendingRelease()
             removeStrip()
-            removeCover()
             return
         }
         // Android's own Recents won the swipe-up-and-hold. If that swipe is
         // ours (finger still on the strip, or a takeover already pending, or
         // the strip was touched moments ago) do NOT bounce yet: the finger
         // may still be down holding the window minimised, and switching to
-        // Active Frames now is exactly the reported bug. Keep the veil (it
-        // already covers the grey Recents screen with the shrinking window
-        // on OLED black) and wait for release. Only a Recents that arrives
-        // with no bottom gesture of ours in play (multitasking button, …)
-        // bounces at once, under the plain black cover.
+        // Active Frames now is exactly the reported bug. Keep the veil and
+        // wait for release. Only a Recents that arrives with no bottom
+        // gesture of ours in play (multitasking button, …) bounces at once.
         // TYPE_WINDOWS_CHANGED is listened to as well as window-state changes because
         // it can fire while the Recents window is still being put up, before the
         // state change that used to arrive about a second late on the TCL.
@@ -181,13 +175,18 @@ class SleepService : AccessibilityService() {
             (stateChanged || foregroundPackage != packageName)) {
             val now = SystemClock.uptimeMillis()
             val ourGesture = stripFingerDown || pendingRelease || now - lastStripTouchAt < 3000L
+            ActiveFramesGesture.markActivity(this)
             if (ourGesture) {
-                if (veil == null) showCover()
+                // No opaque black cover: in the 31 Dec video it was the whole
+                // black screens flashing between panels (and it could stay up
+                // when Meego was already in front, since no window-state
+                // change ever came to lift it). The veil, when there is one,
+                // already sits over Recents; when there is none, landing on
+                // Active Frames at release is the whole effect.
                 armPendingRelease(0f)
             } else if (now - lastBounceAt > 400L) {
                 lastBounceAt = now
                 removeVeil()
-                showCover()
                 ActiveFramesGesture.openFrames(this, "redirected")
             }
             return
@@ -196,13 +195,6 @@ class SleepService : AccessibilityService() {
             // Android's swipe finished on Home: the finger has been released.
             firePendingRelease()
             return
-        }
-        if (stateChanged && pkg == packageName) {
-            // Meego Update is in front: the cover has done its job, lift it shortly
-            // after the frames are on screen rather than snapping it away. Only a
-            // state change counts here — the cover's own window appearing also
-            // fires a windows-changed event under our package.
-            cover?.postDelayed({ removeCover() }, 140L)
         }
         // Refresh on windows-changed too: a missed state change (shade, dialog,
         // OEM recents) must not leave the strip missing over the next app.
@@ -226,7 +218,7 @@ class SleepService : AccessibilityService() {
         if (velocity > 0f) pendingVelocity = velocity
         pendingRelease = true
         mainHandler.removeCallbacks(pendingFallback)
-        mainHandler.postDelayed(pendingFallback, 1600L)
+        mainHandler.postDelayed(pendingFallback, 800L)
     }
 
     private fun clearPendingRelease() {
@@ -246,7 +238,7 @@ class SleepService : AccessibilityService() {
         val velocity = pendingVelocity
         clearPendingRelease()
         lastBounceAt = SystemClock.uptimeMillis()
-        veil?.finish(commit = true, durationMs = 760L) { removeVeil() }
+        veil?.finish(commit = true, durationMs = 520L) { removeVeil() }
         ActiveFramesGesture.openFrames(this, "redirected", velocity)
     }
 
@@ -384,41 +376,6 @@ class SleepService : AccessibilityService() {
         }
     }
 
-    /**
-     * Opaque OLED-black cover put up the instant Android's Recents is recognised,
-     * so its grey multitasking screen is never what the user is left looking at
-     * while Meego Update comes to the front. Plain black only: no "Aperçu" /
-     * "Overview" label is shown during multitasking. Lifted when Meego Update
-     * is in front, and always lifted by the safety delay even if that event
-     * never arrives.
-     */
-    private fun showCover() {
-        if (cover != null) return
-        val wm = getSystemService(WindowManager::class.java) ?: return
-        val view = View(this).apply { setBackgroundColor(Color.BLACK) }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.OPAQUE
-        ).apply { setTitle("Meego Update Active Frames") }
-        runCatching { wm.addView(view, params) }
-            .onSuccess {
-                cover = view
-                view.postDelayed({ removeCover() }, 900L)
-            }
-    }
-
-    private fun removeCover() {
-        val view = cover ?: return
-        cover = null
-        runCatching { getSystemService(WindowManager::class.java)?.removeView(view) }
-    }
-
     internal fun dp(v: Float): Int = (v * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
     /**
@@ -478,11 +435,14 @@ class SleepService : AccessibilityService() {
             // Deliberately slow (31 Dec video: "ça va beaucoup trop vite"):
             // even a fast flick takes over half a second to settle, a slow
             // slide nearly a second, so the minimise is actually seen.
+            // One animation only: the veil finishes shrinking and fades,
+            // revealing Active Frames already in place underneath (Home no
+            // longer replays its own dimmed minimise on top of this).
             val finishMs = when {
-                velocity >= 1400f -> 560L
-                velocity >= 800f -> 680L
-                velocity >= 350f -> 800L
-                else -> 940L
+                velocity >= 1400f -> 420L
+                velocity >= 800f -> 480L
+                velocity >= 350f -> 540L
+                else -> 620L
             }
             veil?.finish(commit = true, durationMs = finishMs) { removeVeil() }
             ActiveFramesGesture.openFrames(this@SleepService, "opened", velocity)
@@ -526,6 +486,7 @@ class SleepService : AccessibilityService() {
                     wasPast = false
                     downAt = event.eventTime
                     ActiveFramesGesture.record(this@SleepService, "touched")
+                    ActiveFramesGesture.markActivity(this@SleepService)
                     tracker?.recycle(); tracker = VelocityTracker.obtain().also { it.addMovement(event) }
                     // Capture before the veil exists, so the shrinking image
                     // can never contain the veil itself.
@@ -702,9 +663,9 @@ class SleepService : AccessibilityService() {
             fill.color = Color.argb((242f * eased * fade).toInt().coerceIn(0, 242), 0, 0, 0)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
             // The window itself, shrinking gently and rising a little with
-            // the finger. At full drag it is about 70% of the screen: clearly
+            // the finger. At full drag it is about 62% of the screen: clearly
             // a frame in the making, still fully readable.
-            val scale = 1f - 0.26f * eased
+            val scale = 1f - 0.38f * eased
             val cardW = width * scale
             val cardH = height * scale
             val cx = width / 2f

@@ -61,14 +61,13 @@ class HomeActivity : Activity() {
      * animations read as one motion instead of a second, slower minimise.
      */
     private fun framesSettleMs(): Long = when {
-        // Slowed right down (31 Dec video: the whole thing was over before
-        // it could be seen). Even the Android-Recents bounce now settles
-        // visibly instead of snapping.
-        pendingFramesSource == "redirected" -> 520L
-        pendingFramesVelocity >= 1400f -> 600L
-        pendingFramesVelocity >= 800f -> 720L
-        pendingFramesVelocity >= 350f -> 840L
-        pendingShowFrames || pendingFramesSource != null -> 960L
+        // The veil is the one animation of the bottom gesture; this only
+        // paces a panel slide when frames are asked for while already home.
+        pendingFramesSource == "redirected" -> 420L
+        pendingFramesVelocity >= 1400f -> 440L
+        pendingFramesVelocity >= 800f -> 520L
+        pendingFramesVelocity >= 350f -> 600L
+        pendingShowFrames || pendingFramesSource != null -> 680L
         else -> LaunchAnimator.CLOSE_MS
     }
 
@@ -702,23 +701,26 @@ class HomeActivity : Activity() {
         pendingShowFrames = false
         if (showFrames) {
             // Slide up from the bottom: Active Frames, whatever home was doing before.
-            if (pendingFramesSource == "redirected") {
-                @Suppress("DEPRECATION") overridePendingTransition(0, 0)
-            }
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
             if (search.isOpen) search.close(animated = false)
             if (::dock.isInitialized) dock.show(false)
             if (customizing) exitCustomize(animated = false)
             launcher.exitEditMode(); switcher.exitEditMode()
-        }
-        if (leftHome) {
+            // One animation only: the veil already minimised the window under
+            // the finger and is fading over us. Replaying home's own dimmed
+            // (alpha 0.25) minimise underneath it was the black screens and
+            // the second jump in the 31 Dec video. Frames are simply here,
+            // fully lit, when the veil lifts.
+            animator.reset()
+            home.snapTo(SWITCHER, false)
+            leftHome = false
+        } else if (leftHome) {
             leftHome = false
             // On the N9, leaving an app put you in the open-applications view, with the
             // app's window settling into its place in the grid.
             val last = animator.lastOpened ?: Apps.lastUsed()
-            if (showFrames || Apps.recentApps().isNotEmpty()) home.snapTo(SWITCHER, false)
+            if (Apps.recentApps().isNotEmpty()) home.snapTo(SWITCHER, false)
             minimise(last)
-        } else if (showFrames) {
-            home.snapTo(SWITCHER, false)
         }
         switcher.visibleNow = home.current == SWITCHER
         if (home.current == EVENTS) events.onShown()
@@ -764,8 +766,13 @@ class HomeActivity : Activity() {
                 if (::dock.isInitialized) dock.show(false)
                 if (customizing) exitCustomize()
                 launcher.exitEditMode(); switcher.exitEditMode()
-                // Already home: slide to Active Frames at the gesture's pace, not a fixed 250ms.
-                home.snapTo(SWITCHER, true, framesSettleMs().coerceIn(520L, 960L))
+                animator.reset()
+                // Already home: slide to Active Frames at the gesture's pace.
+                // Already on Active Frames: stay exactly put — re-snapping the
+                // panel you are looking at reads as a bascule.
+                if (home.current != SWITCHER) {
+                    home.snapTo(SWITCHER, true, framesSettleMs().coerceIn(420L, 680L))
+                }
                 pendingFramesVelocity = 0f; pendingFramesSource = null
             } else {
                 pendingShowFrames = true
@@ -779,8 +786,17 @@ class HomeActivity : Activity() {
         if (customizing) { reopenCustomize = null; exitCustomize(wasVisible); return }
         launcher.exitEditMode(); switcher.exitEditMode()
         if (wasVisible) {
-            // Home pressed while already home: go to the applications grid, then to its top.
-            if (home.current != LAUNCHER) home.snapTo(LAUNCHER, true) else launcher.pannable.scrollToTop(true)
+            // A swipe-up release is also reported by Android as a Home intent.
+            // Right after bottom-gesture activity it must stay on Active
+            // Frames, not jump to Applications and back (31 Dec video).
+            val justGestured = ActiveFramesGesture.enabled(this) &&
+                System.currentTimeMillis() - ActiveFramesGesture.lastActivityAt(this) < 2500L
+            if (justGestured) {
+                if (home.current != SWITCHER) home.snapTo(SWITCHER, true, 420L)
+            } else {
+                // Home pressed while already home: go to the applications grid, then to its top.
+                if (home.current != LAUNCHER) home.snapTo(LAUNCHER, true) else launcher.pannable.scrollToTop(true)
+            }
         }
     }
 
