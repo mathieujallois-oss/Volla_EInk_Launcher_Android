@@ -360,7 +360,7 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
         }
         setTextColor(Color.BLACK)
         setHintTextColor(0xFF666666.toInt())
-        highlightColor = 0xFFBFE3FF.toInt()
+        highlightColor = MeegoTheme.mix(MeegoTheme.accent(ctx), Color.WHITE, 0.55f)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(N9.FONT_DEFAULT + 2f) * N9.textScale)
         typeface = N9.bold
         setSingleLine()
@@ -1091,7 +1091,10 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
 fun drawAppBadge(canvas: Canvas, cx: Float, cy: Float, n: Int, mode: String, k: Float, alpha: Int,
                  paint: android.graphics.Paint, text: android.graphics.Paint) {
     fun red(top: Float, bottom: Float) {
-        paint.shader = android.graphics.LinearGradient(0f, top, 0f, bottom, 0xFFEE4B42.toInt(), 0xFFC81A18.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        // Matrix theme: the attention badge goes green like everything else.
+        val hi = if (N9.matrixTheme) 0xFF00FF41.toInt() else 0xFFEE4B42.toInt()
+        val lo = if (N9.matrixTheme) 0xFF00B340.toInt() else 0xFFC81A18.toInt()
+        paint.shader = android.graphics.LinearGradient(0f, top, 0f, bottom, hi, lo, android.graphics.Shader.TileMode.CLAMP)
         paint.alpha = alpha
     }
     if (mode == Apps.BADGES_DOT) {
@@ -1108,8 +1111,11 @@ fun drawAppBadge(canvas: Canvas, cx: Float, cy: Float, n: Int, mode: String, k: 
     val rect = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
     red(rect.top, rect.bottom)
     canvas.drawRoundRect(rect, h / 2f, h / 2f, paint)
+    val textColor = text.color
+    if (N9.matrixTheme) text.color = android.graphics.Color.BLACK // readable on the green badge
     text.alpha = alpha
     val fm = text.fontMetrics
     canvas.drawText(label, cx - text.measureText(label) / 2f, cy - (fm.ascent + fm.descent) / 2f, text)
+    text.color = textColor
     text.textSize = size0
 }

@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.64-beta — 31 December 2026
+
+- **Matrix theme black / white / green filter, icons included** (31
+  December request: "mettre un filtre noir blanc vert pour ce thème
+  idem sur les icônes"). In the Matrix theme every icon is baked
+  through a luminance filter — black, deep green, Matrix green,
+  white — app icons whatever their style (N9 art, app icons, icon
+  packs, dedicated icons, work-profile badge, live Clock / Maps /
+  Calendar, Search), folder and close badges, dock, search results,
+  Active Frames mini icons, feed and notification icons with their
+  source badges, RSS source icons, status bar and settings graphics.
+  The interface follows: notification badges go green with black
+  counts, the MeeGo logo's "Go" goes green instead of magenta, checks
+  and selection highlights take the theme accent, and search opens on
+  a black sheet with green touches (where results anchor stays the
+  black-search option's business). Article pictures, book and game
+  covers and Active Frames snapshots keep their real colours — the
+  filter is for the interface and icons. Icons are rebuilt the moment
+  the theme is applied, and leaving Matrix brings every original
+  colour straight back. Same package and stable signature,
+  versionCode 309: installs over v1.0.63-beta, or through
+  About > Check for updates.
+
 ## 1.0.63-beta — 31 December 2026
 
 - **Phone wallpapers in the theme search, and a Matrix theme** (31

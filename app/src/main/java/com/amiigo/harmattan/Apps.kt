@@ -252,7 +252,7 @@ object Apps {
      */
     fun demoEntry(role: String, res: Int? = null, name: String? = null): AppEntry? {
         val size = all.firstOrNull()?.icon?.width ?: N9.ipx(80)
-        val art = when {
+        val art = MeegoTheme.matrixFilter(app, when {
             res == null && role == "clock" -> LiveIcons.clockIcon(size)
             res == null && role == "maps" -> LiveIcons.mapsIcon(size)
             res == null && role == "calendar" -> LiveIcons.calendarIcon(size)
@@ -260,7 +260,7 @@ object Apps {
                 val r = res ?: ROLE_ICON[role] ?: return null
                 Bitmap.createScaledBitmap(N9.bitmap(app, r), size, size, true)
             }
-        }
+        })
         return AppEntry(android.content.ComponentName(Demo.PKG, role), android.os.Process.myUserHandle(),
             name ?: roleName(role) ?: role, art, role, false, averageColor(art))
     }
@@ -360,7 +360,9 @@ object Apps {
                 else -> null
             } ?: continue
             val shape = iconShape
-            e.icon = if (shape == SHAPE_N9 || shape == SHAPE_ORIGINAL) art else applyMask(art, shapeMask(shape, e.icon.width))
+            val shaped = if (shape == SHAPE_N9 || shape == SHAPE_ORIGINAL) art else applyMask(art, shapeMask(shape, e.icon.width))
+            // Live Clock / Maps / Calendar follow the Matrix filter too.
+            e.icon = MeegoTheme.matrixFilter(app, shaped)
             changed = true
         }
         if (changed) liveListeners.forEach { it() }
@@ -452,7 +454,7 @@ object Apps {
 
     fun roleOf(pkg: String): String? = dynamicRoles[pkg] ?: STATIC_ROLES[pkg]
 
-    fun reload() {
+    fun reload(notify: Boolean = true) {
         dynamicRoles = computeDynamicRoles()
         val profiles = userManager.userProfiles
         val infos = ArrayList<LauncherActivityInfo>()
@@ -494,8 +496,10 @@ object Apps {
         // being hidden under its new name.
         val hideMoved = hide.filter { k -> installed.none { it.key == k } }.mapNotNull { pkgUser(it) }.toSet()
         all = sortByOrder(installed.filter { it.key !in hide && pkgUser(it.key) !in hideMoved })
-        listeners.forEach { it() }
-        recentListeners.forEach { it() }
+        if (notify) {
+            listeners.forEach { it() }
+            recentListeners.forEach { it() }
+        }
     }
 
     // ---- the N9 Search, as an app of its own ----
@@ -509,7 +513,8 @@ object Apps {
         val size = N9.ipx(80f * iconScale * appsScale.coerceAtLeast(1f))
         val art = Bitmap.createScaledBitmap(N9.bitmap(app, R.drawable.n9_app_search), size, size, true)
         val shape = iconShape
-        val icon = if (shape == SHAPE_N9 || shape == SHAPE_ORIGINAL) art else applyMask(art, shapeMask(shape, size))
+        val shaped = if (shape == SHAPE_N9 || shape == SHAPE_ORIGINAL) art else applyMask(art, shapeMask(shape, size))
+        val icon = MeegoTheme.matrixFilter(app, shaped)
         val c = ComponentName(app.packageName, SEARCH_CLASS)
         return AppEntry(c, Process.myUserHandle(), labelFor(keyOf(c, Process.myUserHandle())) ?: roleName("search") ?: "Search", icon, "search", false, averageColor(icon))
     }
@@ -539,7 +544,10 @@ object Apps {
         val (raw, useN9) = iconFor(info, role, pack, n9Icons, iconShape, size, dedicated)
         // Work-profile badge goes on after shaping.
         val badged = app.packageManager.getUserBadgedIcon(android.graphics.drawable.BitmapDrawable(app.resources, raw), info.user)
-        val icon = if (badged is android.graphics.drawable.BitmapDrawable) badged.bitmap else render(badged, size)
+        val badgedBmp = if (badged is android.graphics.drawable.BitmapDrawable) badged.bitmap else render(badged, size)
+        // Matrix theme: every app icon (N9 art, app icon, icon pack, work
+        // badge included) is baked black / white / green.
+        val icon = MeegoTheme.matrixFilter(app, badgedBmp)
         // A dedicated icon changes the picture only: Melo keeps its name under
         // the Music icon. Automatic role holders take the role's name, as before.
         val label = labelFor(keyOf(info.componentName, info.user))
@@ -592,7 +600,9 @@ object Apps {
         val (info, role, dedicated) = sources[e.key] ?: return e.icon
         val pack = if (style == STYLE_N9 || style == STYLE_APP) null
             else synchronized(previewPacks) { previewPacks.getOrPut(style) { runCatching { IconPacks.Loaded(app, style) }.getOrNull() } }
-        return runCatching { iconFor(info, role, pack, style == STYLE_N9, shape, size, dedicated).first }.getOrDefault(e.icon)
+        return runCatching {
+            MeegoTheme.matrixFilter(app, iconFor(info, role, pack, style == STYLE_N9, shape, size, dedicated).first)
+        }.getOrDefault(e.icon)
     }
 
     // ---- icon appearance settings ----

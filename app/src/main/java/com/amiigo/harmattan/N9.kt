@@ -56,6 +56,7 @@ object N9 {
         COLOR_ACCENT1 = MeegoTheme.accent(ctx)
         COLOR_INVERTED_SECONDARY_FOREGROUND = MeegoTheme.secondary(ctx)
         COLOR_INVERTED_BACKGROUND = MeegoTheme.surface(ctx)
+        matrixTheme = MeegoTheme.isMatrix(ctx)
         if (ready) return
         val r = ctx.resources
         light = r.getFont(R.font.nokia_pure_light)
@@ -89,6 +90,9 @@ object N9 {
     /** Blanco accent1 blue, or the theme picture's accent. Set in [init]. */
     var COLOR_ACCENT1 = 0xFF4591FF.toInt()
         private set
+    /** Matrix theme on: black / white / green filter over the interface and icons. Set in [init]. */
+    var matrixTheme = false
+        private set
 
     /** The theme bitmaps are stored at this multiple of their N9 size (tools/hd_assets.py). */
     const val HD = 3
@@ -108,9 +112,22 @@ object N9 {
     }
 
     private val bitmapCache = HashMap<Int, Bitmap>()
+    private var bitmapCacheMatrix: Boolean? = null
 
-    /** Theme graphics are kept in drawable-nodpi at their original N9 pixel size. */
+    /**
+     * Theme graphics are kept in drawable-nodpi at their original N9 pixel
+     * size. In the Matrix theme every one of them — app and folder icons,
+     * status bar, switches, sliders, close badges — goes through the
+     * black / white / green filter, baked into the cached bitmap; the
+     * cache is dropped when the theme flips so colours come back whole.
+     */
     fun bitmap(ctx: Context, res: Int): Bitmap = synchronized(bitmapCache) {
-        bitmapCache.getOrPut(res) { BitmapFactory.decodeResource(ctx.resources, res, BitmapFactory.Options().apply { inScaled = false }) }
+        val matrix = MeegoTheme.isMatrix(ctx)
+        if (bitmapCacheMatrix != matrix) { bitmapCache.clear(); bitmapCacheMatrix = matrix }
+        bitmapCache.getOrPut(res) {
+            val raw = BitmapFactory.decodeResource(ctx.resources, res,
+                BitmapFactory.Options().apply { inScaled = false })
+            if (matrix) MeegoTheme.matrixFilter(ctx, raw) else raw
+        }
     }
 }

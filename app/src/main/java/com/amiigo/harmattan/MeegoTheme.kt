@@ -85,6 +85,60 @@ object MeegoTheme {
     fun isOled(ctx: Context) = mode(ctx) == MODE_OLED
     fun isMatrix(ctx: Context) = mode(ctx) == MODE_MATRIX
 
+    /**
+     * The Matrix black / white / green filter: a colour's luminance is
+     * remapped onto black -> deep green -> Matrix green -> white, alpha
+     * kept. Applied baked into icon bitmaps (never a per-draw filter, so
+     * scrolling grids cannot tile or stutter), which is what turns every
+     * app, folder, feed and status icon noir-blanc-vert in this theme.
+     */
+    fun matrixColor(color: Int): Int {
+        val a = Color.alpha(color)
+        if (a == 0) return color
+        val lum = (0.2126 * Color.red(color) + 0.7152 * Color.green(color) +
+            0.0722 * Color.blue(color)) / 255.0
+        val t = Math.pow(lum, 0.85).toFloat().coerceIn(0f, 1f)
+        // Gradient stops: luminance -> (r, g, b), black to white via green.
+        val stops = floatArrayOf(0f, 0.16f, 0.38f, 0.68f, 0.88f, 1f)
+        val cols = arrayOf(
+            intArrayOf(0, 0, 0), intArrayOf(0, 26, 8), intArrayOf(0, 179, 64),
+            intArrayOf(0, 255, 65), intArrayOf(184, 255, 200), intArrayOf(255, 255, 255),
+        )
+        var i = 0
+        while (i < stops.size - 2 && t > stops[i + 1]) i++
+        val k = ((t - stops[i]) / (stops[i + 1] - stops[i])).coerceIn(0f, 1f)
+        fun ch(j: Int) = (cols[i][j] + (cols[i + 1][j] - cols[i][j]) * k).toInt().coerceIn(0, 255)
+        return Color.argb(a, ch(0), ch(1), ch(2))
+    }
+
+    /** [color] through the Matrix filter when that theme is on, else unchanged. */
+    fun themedColor(ctx: Context, color: Int): Int =
+        if (isMatrix(ctx)) matrixColor(color) else color
+
+    /**
+     * [src] through the Matrix filter when that theme is on, else [src]
+     * itself. A bitmap already in the black / white / green palette (the
+     * filter's own output, scaled or not) is returned as is, so applying
+     * it twice — theme art first, then the finished icon — never washes
+     * the greens brighter.
+     */
+    fun matrixFilter(ctx: Context, src: Bitmap): Bitmap {
+        if (!isMatrix(ctx) || src.width <= 0 || src.height <= 0) return src
+        val px = IntArray(src.width * src.height)
+        src.getPixels(px, 0, src.width, 0, 0, src.width, src.height)
+        var already = true
+        for (c in px) {
+            if (Color.alpha(c) <= 8) continue
+            val g = Color.green(c)
+            if (Color.red(c) > g + 2 || Color.blue(c) > g + 2) { already = false; break }
+        }
+        if (already) return src
+        for (i in px.indices) px[i] = matrixColor(px[i])
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        out.setPixels(px, 0, src.width, 0, 0, src.width, src.height)
+        return out
+    }
+
     // Matrix rain greens, readable on the pure black it falls over.
     const val MATRIX_ACCENT = 0xFF00E65C.toInt()
     const val MATRIX_ACCENT2 = 0xFF00B340.toInt()
@@ -99,7 +153,7 @@ object MeegoTheme {
 
     fun summary(ctx: Context): String = when (mode(ctx)) {
         MODE_OLED -> "Noir OLED — fond actuel noir pur"
-        MODE_MATRIX -> "Matrix — pluie de code défilante"
+        MODE_MATRIX -> "Matrix — pluie de code défilante, filtre noir blanc vert"
         MODE_COVER -> name(ctx)
         else -> name(ctx)
     }
@@ -239,6 +293,11 @@ object MeegoTheme {
         val p = prefs(ctx)
         val v = runCatching { p.getInt("layout_version", 0) }.getOrDefault(0)
         p.edit().putInt("layout_version", v + 1).apply()
+        // Icons are baked with the theme filter (Matrix noir-blanc-vert):
+        // rebuild them now, silently (this runs off the main thread), so
+        // settings previews already show the new colours and leaving
+        // Matrix brings the original icon colours straight back.
+        runCatching { Apps.reload(notify = false) }
     }
 
     // ---- applying a theme ----

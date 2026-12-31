@@ -103,7 +103,7 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(24f))
             typeface = N9.light
             hint = home.getString(R.string.search)
-            highlightColor = 0xFFA1BFFF.toInt()   // COLOR_SELECT
+            highlightColor = MeegoTheme.mix(MeegoTheme.accent(home), Color.WHITE, 0.55f)
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setPadding(N9.ipx(14), 0, N9.ipx(52), 0)
@@ -138,18 +138,24 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
     /** Light N9 sheet, or the black sheet with results by the keyboard, per the option. */
     private fun applyStyle() {
         darkBottom = blackBottom(home)
+        // Matrix theme: the sheet goes black with green touches whatever
+        // the black-search option says; where results anchor stays the
+        // option's business (top, or by the keyboard).
+        val matrix = MeegoTheme.isMatrix(home)
+        val dark = darkBottom || matrix
         sheet.background = GradientDrawable().apply {
-            setColor(if (darkBottom) DARK_BG else BG); cornerRadius = N9.px(12f)
+            setColor(if (dark) DARK_BG else BG); cornerRadius = N9.px(12f)
         }
-        if (darkBottom) {
+        if (dark) {
             header.setBackgroundColor(DARK_BG)
             field.background = GradientDrawable().apply {
                 setColor(DARK_FIELD); cornerRadius = N9.px(10f)
-                setStroke(N9.ipx(1).coerceAtLeast(1), DARK_STROKE)
+                setStroke(N9.ipx(1).coerceAtLeast(1),
+                    if (matrix) MeegoTheme.MATRIX_ACCENT2 else DARK_STROKE)
             }
             field.setTextColor(Color.WHITE)
-            field.setHintTextColor(DARK_FG2)
-            glass.setColorFilter(Color.WHITE)
+            field.setHintTextColor(if (matrix) MeegoTheme.MATRIX_SECONDARY else DARK_FG2)
+            glass.setColorFilter(if (matrix) MeegoTheme.MATRIX_ACCENT else Color.WHITE)
         } else {
             header.background = NineSlice(N9.bitmap(home, R.drawable.n9_search_header), 4, 4, 4, 4)
             field.background = NineSlice(N9.bitmap(home, R.drawable.n9_textedit_selected), 10, 10, 10, 10)
@@ -158,7 +164,11 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             glass.clearColorFilter()
         }
         if (Build.VERSION.SDK_INT >= 29) field.textCursorDrawable = GradientDrawable().apply {
-            setColor(if (darkBottom) Color.WHITE else FG); setSize(N9.ipx(2).coerceAtLeast(1), 0)
+            setColor(when {
+                MeegoTheme.isMatrix(home) -> MeegoTheme.MATRIX_ACCENT
+                darkBottom -> Color.WHITE
+                else -> FG
+            }); setSize(N9.ipx(2).coerceAtLeast(1), 0)
         }
         // Results hug the keyboard in the black mode; the light sheet keeps them at the top.
         scroll.isFillViewport = darkBottom
@@ -224,12 +234,12 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         }
         val rows = ArrayList<Row>()
         for (e in shown.take(MAX_RESULTS)) rows.add(Row(home, e.icon, e.label,
-            home.getString(R.string.search_kind_app), darkBottom) {
+            home.getString(R.string.search_kind_app), darkBottom || MeegoTheme.isMatrix(home)) {
             close(false)
             Apps.launch(e, null, null)
         })
         if (q.isNotEmpty()) rows.add(Row(home, N9.bitmap(home, R.drawable.n9_app_browser),
-            home.getString(R.string.search_web, q), home.getString(R.string.search_kind_web), darkBottom) {
+            home.getString(R.string.search_web, q), home.getString(R.string.search_kind_web), darkBottom || MeegoTheme.isMatrix(home)) {
             close(false)
             searchWeb(q)
         })
@@ -259,7 +269,7 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
                       dark: Boolean, private val onTap: () -> Unit) : View(ctx) {
         private val iconPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         private val titlePaint = N9.textPaint(N9.regular, 26f, if (dark) Color.WHITE else FG)
-        private val kindPaint = N9.textPaint(N9.regular, 20f, if (dark) DARK_FG2 else FG2)
+        private val kindPaint = N9.textPaint(N9.regular, 20f, if (dark) MeegoTheme.secondary(ctx) else FG2)
         private val pressPaint = Paint().apply { color = if (dark) 0x2FFFFFFF else 0x1F000000 }
         private val dividerPaint = if (dark) Paint().apply { color = 0xFF222222.toInt() } else null
         private var pressed0 = false

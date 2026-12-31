@@ -625,7 +625,8 @@ object Rss {
     }
 
     /** The saved icon of the feed at [url], if it has been read. */
-    fun savedIcon(ctx: Context, url: String): Bitmap? = iconFile(ctx, url).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+    fun savedIcon(ctx: Context, url: String): Bitmap? = iconFile(ctx, url).takeIf { it.exists() }
+        ?.let { BitmapFactory.decodeFile(it.path) }?.let { MeegoTheme.matrixFilter(ctx, it) }
 
     fun forgetIcon(ctx: Context, url: String) {
         iconFile(ctx, url).delete()

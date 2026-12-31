@@ -176,7 +176,9 @@ class SettingsActivity : Activity() {
             val word = android.text.SpannableString("MeeGo")
             word.setSpan(android.text.style.ForegroundColorSpan(Color.BLACK), 0, 3,
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            word.setSpan(android.text.style.ForegroundColorSpan(0xFFE6007E.toInt()), 3, 5,
+            // Matrix theme: "Go" goes green instead of magenta (noir, blanc, vert).
+            word.setSpan(android.text.style.ForegroundColorSpan(
+                if (MeegoTheme.isMatrix(this@SettingsActivity)) MeegoTheme.MATRIX_ACCENT2 else 0xFFE6007E.toInt()), 3, 5,
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text = word
             gravity = Gravity.CENTER
@@ -648,7 +650,7 @@ class SettingsActivity : Activity() {
             themePage = true; build(); scroll.post { scroll.scrollTo(0, 0) }
         }
         note(t("OLED black current wallpaper, Matrix code rain, a picture from the phone, or a film / series / music / game cover or phone wallpaper found by name. Colours follow the picture.",
-            "Fond actuel noir OLED, pluie de code Matrix, image du téléphone, ou jaquette de film, série, musique, jeu ou fond smartphone trouvé par nom. Les couleurs suivent l’image."))
+            "Fond actuel noir OLED, pluie de code Matrix avec filtre noir blanc vert sur l’interface et les icônes, image du téléphone, ou jaquette de film, série, musique, jeu ou fond smartphone trouvé par nom. Les couleurs suivent l’image."))
         appearance()
         group("Gestures")
         switchItem("Double tap to sleep", "On an empty part of home or the status bar", Sleep.enabled(this)) { on ->
@@ -725,8 +727,8 @@ class SettingsActivity : Activity() {
                 LinearLayout.LayoutParams(0, -2, 1f))
             list.addView(palette)
             lastRow = null
-            note(t("Code rain falling over pure black behind home; buttons, switches and selections turn green. Darkness is in Today → Wallpaper.",
-                "Pluie de code qui défile sur noir pur derrière l’accueil ; boutons, interrupteurs et sélections passent au vert. L’obscurité est dans Aujourd’hui → Wallpaper."))
+            note(t("Code rain falling over pure black behind home; a black / white / green filter covers the interface and every icon — apps, folders, dock, feed, status bar. Darkness is in Today → Wallpaper.",
+                "Pluie de code qui défile sur noir pur derrière l’accueil ; un filtre noir blanc vert couvre l’interface et toutes les icônes — applications, dossiers, dock, feed, barre de statut. L’obscurité est dans Aujourd’hui → Wallpaper."))
         }
         if (mode == MeegoTheme.MODE_IMAGE || mode == MeegoTheme.MODE_COVER) {
             themePreview()?.let { bmp ->
@@ -775,7 +777,8 @@ class SettingsActivity : Activity() {
         note(t("Checked on every Meego activation: if Android's wallpaper was changed elsewhere, pure black is put back (unless Multitâche noir is off).",
             "Vérifié à chaque activation de Meego : si le fond Android a été changé ailleurs, le noir pur est remis (sauf si Multitâche noir est coupé)."))
         item((if (mode == MeegoTheme.MODE_MATRIX) "✓ " else "") + "Matrix",
-            t("Falling code rain over black, green accents", "Pluie de code défilante sur noir, accents verts")) {
+            t("Falling code rain over black, black / white / green filter on interface and icons",
+                "Pluie de code défilante sur noir, filtre noir blanc vert sur l’interface et les icônes")) {
             Thread {
                 val ok = MeegoTheme.applyMatrix(this)
                 runOnUiThread {
@@ -1184,7 +1187,7 @@ class SettingsActivity : Activity() {
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             })
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-            if (selected) row.addView(text("✓", 30f, 0xFF35A7E8.toInt(), bold = true).apply { gravity = Gravity.CENTER },
+            if (selected) row.addView(text("✓", 30f, MeegoTheme.accent(this), bold = true).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(N9.ipx(66), -2).apply { marginStart = N9.ipx(12) })
             else row.addView(View(this), LinearLayout.LayoutParams(N9.ipx(66), 1).apply { marginStart = N9.ipx(12) })
             host.addView(row, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = -indent; rightMargin = -indent })
@@ -1313,7 +1316,7 @@ class SettingsActivity : Activity() {
     private fun folderField(initial: String, hint: String) = EditText(this).apply {
         setText(initial); setSelection(text.length); isSingleLine = true
         setTextColor(Color.BLACK); setHintTextColor(0xFF666666.toInt())
-        highlightColor = 0xFFBFE3FF.toInt(); this.hint = hint
+        highlightColor = MeegoTheme.mix(MeegoTheme.accent(this@SettingsActivity), Color.WHITE, 0.55f); this.hint = hint
         typeface = N9.bold
         setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(26f))
         background = android.graphics.drawable.GradientDrawable().apply {
@@ -2229,11 +2232,11 @@ class SettingsActivity : Activity() {
         val searchButton = android.widget.Button(this).apply {
             text = "Rechercher"
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(if (MeegoTheme.isMatrix(this@SettingsActivity)) Color.BLACK else Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(22f))
             typeface = N9.bold
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF1565C0.toInt())
+                setColor(MeegoTheme.accent(this@SettingsActivity))
                 cornerRadius = N9.px(18f)
             }
         }

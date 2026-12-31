@@ -574,7 +574,7 @@ object EventStore {
             val ai = pm.getApplicationInfo(sbn.packageName, 0)
             // "android" and System UI only have the stock robot; their own small icon says more.
             if (ai.icon != 0 && sbn.packageName != "android" && sbn.packageName != "com.android.systemui")
-                return drawableBitmap(pm.getApplicationIcon(ai), size, size)
+                return MeegoTheme.matrixFilter(app, drawableBitmap(pm.getApplicationIcon(ai), size, size))
         }
         // Generic: the app's monochrome status icon, white on the N9 dark tile.
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -588,7 +588,7 @@ object EventStore {
             d.colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
             d.draw(c)
         }
-        return out
+        return MeegoTheme.matrixFilter(app, out)
     }
 
     /** A message's sender photo (MessagingStyle's last sender, else the large icon), or null for other notifications. */
@@ -634,7 +634,8 @@ object EventStore {
         c.drawBitmap(src, r, Rect(0, 0, size, size), p)
         p.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
         c.drawBitmap(N9.bitmap(app, R.drawable.n9_event_icon_mask), null, Rect(0, 0, size, size), p)
-        return out
+        // Feed / notification icons follow the Matrix filter like app icons.
+        return MeegoTheme.matrixFilter(app, out)
     }
 
     /**
@@ -673,7 +674,7 @@ object EventStore {
         }
         val r = size.toFloat() - N9.px(1f); val l = r - d
         c.drawBitmap(Apps.n9Shaped(tile), null, android.graphics.RectF(l, l, r, r), p)
-        return out
+        return MeegoTheme.matrixFilter(app, out)
     }
 
     /** [b] cropped to the part that isn't transparent. */
@@ -688,6 +689,7 @@ object EventStore {
     }
 
     private val badges = HashMap<String, Bitmap?>()
+    private var badgesMatrix: Boolean? = null
 
     /**
      * An app's logo for a badge, in its own shape rather than the launcher's icon shape: an adaptive
@@ -695,6 +697,9 @@ object EventStore {
      * as the system draws it (white glyphs need their background to be seen).
      */
     fun appBadge(pkg: String): Bitmap? = synchronized(badges) {
+        // Cached badges are theme-filtered: drop them when the theme flips.
+        val matrix = MeegoTheme.isMatrix(app)
+        if (badgesMatrix != matrix) { badges.clear(); badgesMatrix = matrix }
         if (badges.containsKey(pkg)) return badges[pkg]
         val made = runCatching {
             val d = app.packageManager.getApplicationIcon(pkg)
@@ -712,7 +717,7 @@ object EventStore {
                 val inset = size / 8
                 d.setBounds(inset, inset, size - inset, size - inset); d.draw(c)
             }
-            out
+            MeegoTheme.matrixFilter(app, out)
         }.getOrNull()
         badges[pkg] = made
         made
@@ -904,7 +909,7 @@ object EventStore {
             EventItem(
                 key = o.getString("key"), pkg = o.optString("pkg"), title = o.optString("title"),
                 body = o.optString("body").takeIf { it.isNotEmpty() }, subtitle = null, time = o.getLong("time"),
-                icon = bmp("icon"), image = bmp("image"), intent = null,
+                icon = bmp("icon")?.let { MeegoTheme.matrixFilter(app, it) }, image = bmp("image"), intent = null,
                 link = o.optString("link").takeIf { it.isNotEmpty() }, source = o.optString("source").takeIf { it.isNotEmpty() },
                 clearable = true, origin = o.optString("origin").takeIf { it.isNotEmpty() },
                 articleLink = o.optString("articleLink").takeIf { it.isNotEmpty() },
