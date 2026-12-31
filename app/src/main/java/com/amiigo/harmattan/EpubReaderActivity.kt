@@ -60,6 +60,10 @@ class EpubReaderActivity : Activity() {
 
     private data class Chapter(val title: String, val paragraphs: List<String>)
 
+    /** Un morceau de paragraphe sur une page : un long paragraphe
+     *  est coupé entre pages, ligne par ligne, au lieu de déborder. */
+    private data class PagePart(val para: Int, val start: Int, val end: Int)
+
     private val prefs get() = getSharedPreferences("epub_reader", Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
 
@@ -69,6 +73,12 @@ class EpubReaderActivity : Activity() {
     private var chapter = 0
     private var paragraph = 0
     private var page = 0
+    // Ancre de la page affichée : paragraphe et caractère de son
+    // premier morceau. Sans elle, une page qui commence au milieu
+    // d'un long paragraphe retomberait sur la première page de
+    // ce paragraphe à chaque rendu.
+    private var pageAnchorPara = 0
+    private var pageAnchorChar = 0
     private var pagesRead = 0
     private var controlsVisible = true
     private var lastMeasuredH = 0
@@ -184,6 +194,10 @@ class EpubReaderActivity : Activity() {
         bookKey = "book_" + (TodayExtras.epubUri?.hashCode() ?: 0)
         chapter = prefInt(bookKey + "_ch", 0).coerceAtLeast(0)
         paragraph = prefInt(bookKey + "_para", 0).coerceAtLeast(0)
+        pageAnchorPara = prefInt(bookKey + "_anchor_para", paragraph)
+            .coerceAtLeast(0)
+        pageAnchorChar = prefInt(bookKey + "_anchor_char", 0)
+            .coerceAtLeast(0)
         buildUi()
         applyReaderFullscreen()
         if (uri == null) {
@@ -209,6 +223,8 @@ class EpubReaderActivity : Activity() {
                     chapters = parsed
                     chapter = chapter.coerceIn(0, chapters.size - 1)
                     paragraph = paragraph.coerceIn(
+                        0, paragraphsOf(chapter).size - 1)
+                    pageAnchorPara = pageAnchorPara.coerceIn(
                         0, paragraphsOf(chapter).size - 1)
                     page = 0
                     renderReader()
@@ -381,13 +397,19 @@ class EpubReaderActivity : Activity() {
             val y = if (view === bodyText) {
                 event.y - scroll.scrollY
             } else event.y
+            val pagedTap = prefBool("epub_page_mode", true)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     tapDownX = x
                     tapDownY = y
                     tapDownAt = event.eventTime
-                    return false
+                    // Mode Pages : le toucher est consommé dès le
+                    // départ, le ScrollView ne peut plus défiler
+                    // sous le doigt.
+                    return pagedTap
                 }
+                MotionEvent.ACTION_MOVE,
+                MotionEvent.ACTION_CANCEL -> return pagedTap
                 MotionEvent.ACTION_UP -> {
                     val moved = hypot(x - tapDownX, y - tapDownY)
                     if (moved > dp(28)) return false
@@ -452,6 +474,10 @@ class EpubReaderActivity : Activity() {
         val marginDp = epubMarginDps[
             prefInt("epub_reader_margin", 2).coerceIn(0, 3)]
         bodyText.setPadding(dp(marginDp), dp(12), dp(marginDp), dp(14))
+        // Même mesure que la pagination (StaticLayout sans pad) :
+        // sinon le texte rendu est plus haut que le texte mesuré
+        // et la page déborde d'un bout de ligne.
+        bodyText.includeFontPadding = false
         bodyText.breakStrategy = Layout.BREAK_STRATEGY_HIGH_QUALITY
         bodyText.hyphenationFrequency =
             if (prefBool("epub_reader_hyphen", true)) {
@@ -465,10 +491,50 @@ class EpubReaderActivity : Activity() {
         }
     }
 
-    // Pagination réelle mesurée par StaticLayout, comme BookOS :
-    // remplit chaque page proprement sans laisser la moitié de
-    // l'écran vide ni couper le haut/bas des longs paragraphes.
-    private fun pagesOf(ch: Int): List<IntRange> {
+    /** Texte stylé d'une suite de morceaux (une page, ou tout le
+     *  chapitre en mode Scroll), alinéas et surlignage compris. */
+    private fun styledParts(parts: List<PagePart>, paras: List<String>,
+                            paraMode: Int): CharSequence {
+        val sb = SpannableStringBuilder()
+        parts.forEachIndexed { index, part ->
+            if (index > 0) {
+                val prev = parts[index - 1]
+                sb.append(when {
+                    prev.para == part.para -> " "
+                    paraMode == 0 -> "\n"
+                    else -> "\n\n"
+                })
+            }
+            val raw = paras[part.para]
+            var text = raw.substring(
+                part.start.coerceIn(0, raw.length),
+                part.end.coerceIn(part.start, raw.length))
+            if (part.start > 0) text = text.trimStart()
+            if (part.end < raw.length) text = text.trimEnd()
+            val start = sb.length
+            sb.append(text)
+            val end = sb.length
+            if (paraMode != 1 && part.start == 0 && end > start) {
+                sb.setSpan(
+                    android.text.style.LeadingMarginSpan.Standard(
+                        dp(18), 0),
+                    start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (epubTtsPlaying && part.para == paragraph && end > start) {
+                sb.setSpan(BackgroundColorSpanCompat(),
+                    start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        return sb
+    }
+
+    // Pagination réelle mesurée par StaticLayout, comme BookOS,
+    // mais ligne par ligne : un paragraphe plus haut qu'une page
+    // est coupé entre pages au lieu d'être posé entier sur une
+    // page qui demande ensuite de scroller. Chaque page finie est
+    // remesurée telle qu'elle sera rendue ; si elle dépasse la
+    // hauteur visible, sa dernière ligne passe à la page suivante.
+    private fun pagesOf(ch: Int): List<List<PagePart>> {
         applyBodyTypography()
         val paras = paragraphsOf(ch)
         val marginDp = epubMarginDps[
@@ -481,28 +547,24 @@ class EpubReaderActivity : Activity() {
         val textW = (fullW - dp(marginDp) * 2).coerceAtLeast(dp(120))
         val showChrome = controlsVisible || epubTtsPlaying
         val chromeH = if (showChrome) dp(116) else dp(16)
+        // Hauteur réellement visible du texte : celle du
+        // ScrollView, moins les marges haut/bas du texte (12+14)
+        // et une petite garde. Rien d'autre à retrancher :
+        // en-tête, progression et dock sont déjà hors du ScrollView.
         val availH = ((if (scroll.height > 0) scroll.height
             else resources.displayMetrics.heightPixels - chromeH) -
-            dp(26)).coerceAtLeast(dp(160))
-        val paraGapPx = if (paraMode == 0) 0 else {
-            (bodyText.paint.fontMetricsInt.let {
-                it.descent - it.ascent
-            } * lineMult * 0.65f).toInt()
-        }
-        val pages = mutableListOf<IntRange>()
-        var start = 0
-        var usedH = 0
-        paras.forEachIndexed { i, raw ->
-            val spanned: CharSequence = if (paraMode != 1) {
-                SpannableString(raw).apply {
-                    setSpan(
-                        android.text.style.LeadingMarginSpan.Standard(
-                            dp(18), 0),
-                        0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-            } else raw
-            val layout = StaticLayout.Builder
-                .obtain(spanned, 0, spanned.length, bodyText.paint, textW)
+            dp(30)).coerceAtLeast(dp(160))
+        val lineH = (bodyText.paint.fontMetricsInt.let {
+            it.descent - it.ascent
+        } * lineMult)
+        // Le séparateur "\n\n" entre paragraphes espacés fait une
+        // vraie ligne vide : la compter entière, pas aux deux tiers.
+        val paraGapPx = if (paraMode == 0) 0 else
+            kotlin.math.ceil(lineH.toDouble()).toInt()
+
+        fun layoutOf(text: CharSequence): StaticLayout =
+            StaticLayout.Builder
+                .obtain(text, 0, text.length, bodyText.paint, textW)
                 .setLineSpacing(0f, lineMult)
                 .setIncludePad(false)
                 .setBreakStrategy(bodyText.breakStrategy)
@@ -513,16 +575,104 @@ class EpubReaderActivity : Activity() {
                     }
                 }
                 .build()
-            val h = layout.height + (if (i > start) paraGapPx else 0)
-            if (usedH + h > availH && i > start) {
-                pages.add(start until i)
-                start = i
-                usedH = layout.height
-            } else {
-                usedH += h
+
+        val layouts = paras.mapIndexed { i, raw ->
+            val spanned: CharSequence = if (paraMode != 1) {
+                SpannableString(raw).apply {
+                    setSpan(
+                        android.text.style.LeadingMarginSpan.Standard(
+                            dp(18), 0),
+                        0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            } else raw
+            layoutOf(spanned)
+        }
+
+        val pages = mutableListOf<MutableList<PagePart>>()
+        var current = mutableListOf<PagePart>()
+        var usedH = 0
+        fun closePage() {
+            if (current.isNotEmpty()) pages.add(current)
+            current = mutableListOf()
+            usedH = 0
+        }
+        paras.forEachIndexed { i, raw ->
+            val layout = layouts[i]
+            var line = 0
+            while (line < layout.lineCount) {
+                val gap = if (current.isNotEmpty() && line == 0) {
+                    paraGapPx
+                } else 0
+                // Plus de lignes de ce paragraphe qui tiennent ici.
+                var take = 0
+                while (line + take < layout.lineCount) {
+                    val h = layout.getLineBottom(line + take) -
+                        layout.getLineTop(line)
+                    if (usedH + gap + h > availH) break
+                    take++
+                }
+                if (take == 0) {
+                    if (current.isNotEmpty()) {
+                        closePage()
+                        continue
+                    }
+                    // Une seule ligne plus haute que la page
+                    // (police énorme, paysage très bas) : la poser
+                    // quand même, sinon on boucle sans avancer.
+                    take = 1
+                }
+                val startChar = layout.getLineStart(line)
+                val endChar = if (line + take >= layout.lineCount) {
+                    raw.length
+                } else layout.getLineStart(line + take)
+                current.add(PagePart(i, startChar, endChar))
+                usedH += gap + (layout.getLineBottom(line + take - 1) -
+                    layout.getLineTop(line))
+                line += take
+                if (line < layout.lineCount) closePage()
             }
         }
-        pages.add(start until paras.size)
+        closePage()
+        if (pages.isEmpty()) pages.add(mutableListOf(PagePart(0, 0, 0)))
+
+        // Vérification du rendu réel : la découpe ligne par ligne
+        // peut refluer d'une ligne quand le morceau est rendu seul
+        // (césure, justification). Toute page trop haute cède sa
+        // dernière ligne à la suivante, jusqu'à tenir entièrement.
+        var pi = 0
+        while (pi < pages.size) {
+            while (pages[pi].size > 1 ||
+                (pages[pi].size == 1 &&
+                    pages[pi][0].end - pages[pi][0].start > 1)) {
+                val rendered = layoutOf(
+                    styledParts(pages[pi], paras, paraMode))
+                if (rendered.height <= availH) break
+                val last = pages[pi].last()
+                val layout = layouts[last.para]
+                val lastLine = layout.getLineForOffset(
+                    (last.end - 1).coerceAtLeast(last.start))
+                val lineStart = layout.getLineStart(lastLine)
+                val moved: PagePart
+                if (lineStart > last.start) {
+                    moved = PagePart(last.para, lineStart, last.end)
+                    pages[pi][pages[pi].size - 1] =
+                        PagePart(last.para, last.start, lineStart)
+                } else if (pages[pi].size > 1) {
+                    moved = pages[pi].removeAt(pages[pi].size - 1)
+                } else break
+                if (pi + 1 >= pages.size) {
+                    pages.add(mutableListOf())
+                }
+                val next = pages[pi + 1]
+                if (next.isNotEmpty() && next[0].para == moved.para &&
+                    next[0].start == moved.end) {
+                    next[0] = PagePart(moved.para, moved.start, next[0].end)
+                } else {
+                    next.add(0, moved)
+                }
+            }
+            pi++
+        }
         return pages
     }
 
@@ -531,6 +681,8 @@ class EpubReaderActivity : Activity() {
         val editor = prefs.edit()
             .putInt(bookKey + "_ch", chapter)
             .putInt(bookKey + "_para", paragraph)
+            .putInt(bookKey + "_anchor_para", pageAnchorPara)
+            .putInt(bookKey + "_anchor_char", pageAnchorChar)
         if (pct >= 0) editor.putInt(bookKey + "_pct", pct)
         editor.apply()
     }
@@ -542,13 +694,17 @@ class EpubReaderActivity : Activity() {
         when {
             paged && page < pages.size - 1 -> {
                 page++
-                paragraph = pages[page].first
+                paragraph = pages[page].first().para
+                pageAnchorPara = pages[page].first().para
+                pageAnchorChar = pages[page].first().start
                 pagesRead++
             }
             chapter < chapters.size - 1 -> {
                 chapter++
                 paragraph = 0
                 page = 0
+                pageAnchorPara = 0
+                pageAnchorChar = 0
                 pagesRead++
             }
             else -> {
@@ -566,13 +722,19 @@ class EpubReaderActivity : Activity() {
         when {
             paged && page > 0 -> {
                 page--
-                paragraph = pagesOf(chapter)[page].first
+                val first = pagesOf(chapter)[page].first()
+                paragraph = first.para
+                pageAnchorPara = first.para
+                pageAnchorChar = first.start
             }
             chapter > 0 -> {
                 chapter--
-                paragraph = 0
-                page = pagesOf(chapter).size - 1
-                if (paged) paragraph = pagesOf(chapter)[page].first
+                val prevPages = pagesOf(chapter)
+                page = prevPages.size - 1
+                val first = prevPages[page].first()
+                paragraph = first.para
+                pageAnchorPara = first.para
+                pageAnchorChar = first.start
             }
             else -> {
                 toast("Premier chapitre")
@@ -590,6 +752,8 @@ class EpubReaderActivity : Activity() {
             chapter--
             paragraph = paragraphsOf(chapter).size - 1
         }
+        pageAnchorPara = paragraph
+        pageAnchorChar = 0
         renderReader()
         if (epubTtsPlaying) speakCurrent()
     }
@@ -603,6 +767,8 @@ class EpubReaderActivity : Activity() {
             paragraph = 0
             page = 0
         }
+        pageAnchorPara = paragraph
+        pageAnchorChar = 0
         renderReader()
         if (epubTtsPlaying) speakCurrent()
     }
@@ -623,8 +789,23 @@ class EpubReaderActivity : Activity() {
         val paged = prefBool("epub_page_mode", true)
         val pages = pagesOf(chapter)
         if (paged) {
-            page = pages.indexOfFirst { paragraph in it }
-                .let { if (it >= 0) it else page.coerceIn(0, pages.size - 1) }
+            pageAnchorPara = pageAnchorPara.coerceIn(0, paras.size - 1)
+            page = pages.indexOfFirst { parts ->
+                parts.first().para == pageAnchorPara &&
+                    parts.first().start == pageAnchorChar
+            }.takeIf { it >= 0 }
+                ?: pages.indexOfFirst { parts ->
+                    parts.any { it.para == pageAnchorPara &&
+                        pageAnchorChar >= it.start &&
+                        pageAnchorChar < it.end }
+                }.takeIf { it >= 0 }
+                ?: pages.indexOfFirst { parts ->
+                    parts.any { it.para > pageAnchorPara }
+                }.takeIf { it >= 0 }
+                ?: pages.size - 1
+            if (pages[page].none { it.para == paragraph }) {
+                paragraph = pages[page].first().para
+            }
         }
         rootView.setBackgroundColor(bg)
         scroll.setBackgroundColor(bg)
@@ -633,30 +814,13 @@ class EpubReaderActivity : Activity() {
         applyBodyTypography()
         scroll.isVerticalScrollBarEnabled = !paged
         val paraMode = prefInt("epub_reader_para", 0).coerceIn(0, 2)
-        fun styled(indices: IntRange): CharSequence {
-            val sb = SpannableStringBuilder()
-            indices.forEach { i ->
-                val start = sb.length
-                sb.append(paras[i])
-                val end = sb.length
-                if (paraMode != 1) {
-                    sb.setSpan(
-                        android.text.style.LeadingMarginSpan.Standard(
-                            dp(18), 0),
-                        start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                if (epubTtsPlaying && i == paragraph) {
-                    sb.setSpan(BackgroundColorSpanCompat(),
-                        start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                if (i != indices.last) {
-                    sb.append(if (paraMode == 0) "\n" else "\n\n")
-                }
-            }
-            return sb
+        bodyText.text = if (paged) {
+            styledParts(pages[page], paras, paraMode)
+        } else {
+            styledParts(paras.indices.map {
+                PagePart(it, 0, paras[it].length)
+            }, paras, paraMode)
         }
-        bodyText.text = if (paged) styled(pages[page])
-            else styled(paras.indices)
         bodyText.setTextIsSelectable(!paged)
         val chCount = chapters.size.coerceAtLeast(1)
         val frac = if (paged) {
@@ -780,6 +944,8 @@ class EpubReaderActivity : Activity() {
                 chapter = which
                 paragraph = 0
                 page = 0
+                pageAnchorPara = 0
+                pageAnchorChar = 0
                 renderReader()
                 if (epubTtsPlaying) speakCurrent()
             }
@@ -1149,6 +1315,8 @@ class EpubReaderActivity : Activity() {
                             when {
                                 paragraph < current.size - 1 -> {
                                     paragraph++
+                                    pageAnchorPara = paragraph
+                                    pageAnchorChar = 0
                                     renderReader()
                                     speakCurrent()
                                 }
@@ -1156,6 +1324,8 @@ class EpubReaderActivity : Activity() {
                                     chapter++
                                     paragraph = 0
                                     page = 0
+                                    pageAnchorPara = 0
+                                    pageAnchorChar = 0
                                     pagesRead++
                                     renderReader()
                                     speakCurrent()

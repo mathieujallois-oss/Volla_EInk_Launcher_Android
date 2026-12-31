@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.60-beta — 31 December 2026
+
+- **EPUB page mode no longer asks to scroll** (31 December report: "Le mode
+  lecture en epub par page nous demande quand même de scroller"). Pagination
+  worked paragraph by paragraph, so a paragraph taller than one screen was
+  laid whole on a single page that then had to be scrolled; the spaced-
+  paragraph gap was also under-counted and the rendered text carried font
+  padding the measurement did not. Pages are now built line by line — long
+  paragraphs split across pages — every finished page is re-measured exactly
+  as rendered and yields its last line to the next page if it overflows, and
+  touches in page mode are consumed so the reader cannot scroll under the
+  finger. A page starting mid-paragraph is anchored by paragraph and
+  character, so re-renders, rotation and reopening land on the same page.
+  Same package and stable signature, versionCode 305: installs over
+  v1.0.59-beta, or through About > Check for updates.
+
 ## 1.0.59-beta — 31 December 2026
 
 - **Black filter over the panels removed** (31 December photo: status bar
