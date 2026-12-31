@@ -89,6 +89,7 @@ class SleepService : AccessibilityService() {
 
     private var strip: BottomStripView? = null
     private var veil: PeekVeilView? = null
+    private var recentsCover: View? = null
     private var foregroundPackage: String? = null
     private var imeVisible = false
     private var lastBounceAt = 0L
@@ -118,6 +119,7 @@ class SleepService : AccessibilityService() {
     private var lastStripTouchAt = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recentsBounceFallback = Runnable { fireRecentsBounce() }
+    private val recentsCoverTimeout = Runnable { hideRecentsCover() }
 
     override fun onServiceConnected() {
         instance = this
@@ -137,6 +139,7 @@ class SleepService : AccessibilityService() {
 
     override fun onDestroy() {
         clearRecentsBounce()
+        hideRecentsCover()
         removeStrip()
         removeVeil()
         if (instance === this) instance = null
@@ -148,6 +151,7 @@ class SleepService : AccessibilityService() {
         // Rotation: rebuild the strip at the new width/height, drop any veil mid-gesture.
         stripFingerDown = false
         clearRecentsBounce()
+        hideRecentsCover()
         removeVeil()
         removeStrip()
         refreshBottomGesture()
@@ -179,6 +183,7 @@ class SleepService : AccessibilityService() {
         }
         if (!ActiveFramesGesture.enabled(this)) {
             clearRecentsBounce()
+            hideRecentsCover()
             removeStrip()
             return
         }
@@ -196,6 +201,11 @@ class SleepService : AccessibilityService() {
         if (ActiveFramesGesture.isSystemRecents(this, pkg, cls) &&
             (stateChanged || foregroundPackage != packageName)) {
             if (stripFingerDown) return // our pill gesture owns this finger
+            // Mask Android's Recents the instant it is recognised, while
+            // the bounce still waits for the real finger release: the
+            // light-grey system screen must not flash through (31 Dec
+            // video: "on voit furtivement l'ancien multitâche").
+            showRecentsCover()
             ActiveFramesGesture.markActivity(this)
             if (!recentsBounceArmed) {
                 recentsBounceArmed = true
@@ -209,6 +219,7 @@ class SleepService : AccessibilityService() {
             // Left Recents without releasing into it (or swipe finished on
             // Home): no bounce, the user already chose where to go.
             clearRecentsBounce()
+            hideRecentsCover()
         }
         // Refresh on windows-changed too: a missed state change (shade, dialog,
         // OEM recents) must not leave the strip missing over the next app.
@@ -234,7 +245,47 @@ class SleepService : AccessibilityService() {
         clearRecentsBounce()
         lastBounceAt = SystemClock.uptimeMillis()
         removeVeil()
+        // Cover stays up while Active Frames replaces Recents underneath,
+        // then lifts once the frames are in place: no grey flash between.
+        showRecentsCover()
         ActiveFramesGesture.openFrames(this, "redirected")
+        mainHandler.removeCallbacks(recentsCoverTimeout)
+        mainHandler.postDelayed(recentsCoverTimeout, 550L)
+    }
+
+    /**
+     * Opaque OLED-black cover over Android's own Recents, shown the moment
+     * that window is recognised and lifted once Active Frames is in place
+     * (or the user leaves Recents). No label. A safety timeout guarantees
+     * it can never stick as a black screen if an event is missed.
+     */
+    private fun showRecentsCover() {
+        mainHandler.removeCallbacks(recentsCoverTimeout)
+        mainHandler.postDelayed(recentsCoverTimeout, 4000L)
+        if (recentsCover != null) return
+        val wm = getSystemService(WindowManager::class.java) ?: return
+        val view = View(this).apply { setBackgroundColor(Color.BLACK) }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.OPAQUE
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            setTitle("Meego Update Active Frames")
+        }
+        runCatching { wm.addView(view, params) }.onSuccess { recentsCover = view }
+    }
+
+    private fun hideRecentsCover() {
+        mainHandler.removeCallbacks(recentsCoverTimeout)
+        val view = recentsCover ?: return
+        recentsCover = null
+        runCatching { getSystemService(WindowManager::class.java)?.removeView(view) }
     }
 
     /**
@@ -631,6 +682,7 @@ class SleepService : AccessibilityService() {
         private var window: Bitmap? = null
         private var finishing = false
         private var fade = 1f
+        private var bgFade = 1f
         private var animator: android.animation.ValueAnimator? = null
 
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -679,6 +731,11 @@ class SleepService : AccessibilityService() {
                     val t = it.animatedFraction
                     drag = from + (to - from) * t
                     fade = if (commit) 1f - t * t else 1f
+                    // The black behind stays opaque until the very end of
+                    // a commit, so Android's Recents cannot flash through
+                    // the fading window; Active Frames is revealed only
+                    // once it is already in place underneath.
+                    bgFade = if (!commit || t < 0.82f) 1f else 1f - (t - 0.82f) / 0.18f
                     invalidate()
                 }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -717,7 +774,7 @@ class SleepService : AccessibilityService() {
                 return
             }
             // OLED black behind, deepening as the window minimises.
-            fill.color = Color.argb((242f * eased * fade).toInt().coerceIn(0, 242), 0, 0, 0)
+            fill.color = Color.argb((255f * eased * bgFade).toInt().coerceIn(0, 255), 0, 0, 0)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
             // The window itself, shrinking gently and rising a little with
             // the finger. At full drag it is about 62% of the screen: clearly

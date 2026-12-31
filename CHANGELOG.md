@@ -1,6 +1,10 @@
 # Changelog
 
 
+## 1.0.52-beta — 31 December 2026
+
+- **Android Recents no longer flashes through** (31 Dec video: "c'est presque ça mais on voit furtivement l'ancien multitâche apparaître"). The moment Android's own Recents window is recognised, an opaque OLED-black cover (no label) masks it while the bounce still waits for the real finger release; the cover stays up while Active Frames replaces Recents underneath and lifts once the frames are in place. Leaving Recents, turning the gesture off, rotating or a 4-second safety timeout always lift it, so it can never stick as a black screen. On the pill gesture itself, the black behind the minimising window now stays opaque until the very end of the commit instead of fading with the window, so the grey system screen cannot show through the transition either.
+
 ## 1.0.51-beta — 31 December 2026
 
 - **Bottom gesture: honest audit, different approach** (after 1.0.50 still "ne marche pas"). Android owns the very bottom edge: no launcher can take it over or stop its Home/Recents gesture pilfering a touch that starts there (systemGestureExclusionRects does not cover that gesture). In 1.0.49/1.0.50 the strip sat on that edge, got cancelled, and an 800ms timer then opened Active Frames while the finger was still down — the reported straight switch. The timer is deleted. The strip now sits just above Android's bottom gesture inset, centred, marked by a discreet accent pill: slide up from the pill and the window minimises under the finger, only releasing past the threshold opens Active Frames, sliding back down stays in the app and never opens the dock. A system cancellation now always returns to the app, never opens. The very edge stays Android's (quick swipe = Home, swipe-and-hold = its Recents, bounced to Active Frames only after the touch ends). The gesture diagnostic shows how far above the edge the pill sits. The no-capture veil fallback is now only a light dim plus accent line, never a rising black block, and the window capture is spent once per real slide instead of on every tap.
