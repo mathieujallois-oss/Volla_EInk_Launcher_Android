@@ -20,13 +20,16 @@ import java.util.Locale
 /**
  * "Slide up from the bottom to Active Frames", in the spirit of BlackBerry 10's peek.
  *
- * Android reserves the bottom edge for its own gesture and gives no public way for a third-party
- * home app to replace the system Recents provider. Meego Update therefore does the closest clean
- * equivalent itself: when the user turns this option on, its accessibility service keeps a thin
- * transparent strip at the very bottom of other apps. Sliding up from that strip raises a veil
- * under the finger; releasing past the threshold lands on Meego Update's Overview (Active Frames),
- * sliding back down cancels. If Android's own Recents still wins the gesture (swipe up and hold),
- * the service recognises that window and bounces straight to Active Frames instead.
+ * Android reserves the very bottom edge for its own Home/Recents gesture and gives no public way
+ * for a third-party home app to replace the system Recents provider, nor to stop that gesture
+ * pilfering a touch that starts on the edge (systemGestureExclusionRects does not cover it).
+ * Meego Update therefore does the closest clean equivalent itself: when the user turns this
+ * option on, its accessibility service keeps a thin strip, marked by a discreet accent pill,
+ * just ABOVE Android's bottom gesture inset in other apps. Sliding up from the pill minimises
+ * the window under the finger; releasing past the threshold lands on Meego Update's Overview
+ * (Active Frames), sliding back down cancels, and a system cancellation never opens anything.
+ * The very edge stays Android's; its Recents, when it appears, is bounced to Active Frames
+ * only once the touch has ended.
  *
  * The service reads no window content: it only sees window-state changes (package/class), which is
  * what lets it hide the strip over Meego Update itself, Settings and permission dialogs, and spot
@@ -57,6 +60,12 @@ object ActiveFramesGesture {
             .apply()
     }
 
+    /** Where the pill sits above the bottom edge, for the diagnostic. */
+    fun recordStripOffset(ctx: Context, dpAboveEdge: Int) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt("bottom_frames_strip_dp", dpAboveEdge).apply()
+    }
+
     /** Short diagnostic line, kept under the settings row's subtitle limit. */
     fun diagnostic(ctx: Context, french: Boolean): String {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -76,8 +85,12 @@ object ActiveFramesGesture {
             serviceOn(ctx) -> if (french) "Service actif" else "Service active"
             else -> if (french) "Service à activer" else "Service to enable"
         }
+        val stripDp = prefs.getInt("bottom_frames_strip_dp", 0)
+        val pill = if (stripDp > 0 && enabled(ctx) && serviceOn(ctx)) {
+            if (french) " · barre à $stripDp dp du bas" else " · pill $stripDp dp above edge"
+        } else ""
         return when {
-            time != null && last != null -> "$state · $time · $last"
+            time != null && last != null -> "$state · $time · $last$pill"
             enabled(ctx) && serviceOn(ctx) -> state + if (french) " · aucun geste" else " · no gesture yet"
             else -> state
         }

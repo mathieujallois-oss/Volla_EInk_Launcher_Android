@@ -1426,12 +1426,12 @@ class SettingsActivity : Activity() {
             t("Slide up from the bottom", "Glisser depuis le bas vers Active Frames"),
             when {
                 gestureOn && serviceOn -> t(
-                    "Active: in any app, slide up from the very bottom edge — the window minimises gently under your finger. " +
+                    "Active: in any app, slide up from the small accent pill just above the bottom edge — the window minimises gently under your finger. " +
                         "Release past the threshold to land on Active Frames; slide back down before releasing to stay in the app. " +
-                        "That return never opens the dock. If Android's own Recents still opens, Meego Update covers it in plain black and bounces to Active Frames.",
-                    "Actif : dans n’importe quelle application, glissez depuis le tout bas de l’écran — la fenêtre se minimise doucement sous le doigt. " +
+                        "That return never opens the dock. The very bottom edge stays Android's own gesture, which no launcher can take over.",
+                    "Actif : dans n’importe quelle application, glissez depuis la petite barre colorée juste au-dessus du bord bas — la fenêtre se minimise doucement sous le doigt. " +
                         "Relâchez après le seuil pour arriver sur Active Frames ; redescendez avant de relâcher pour rester dans l’application. " +
-                        "Ce retour n’ouvre jamais le dock. Si le multitâche Android s’ouvre quand même, Meego Update le couvre en noir uni et rebondit vers Active Frames."
+                        "Ce retour n’ouvre jamais le dock. Le bord extrême reste le geste d’Android, qu’aucun lanceur ne peut prendre."
                 )
                 gestureOn -> t(
                     "Needs Meego Update's accessibility service. It reads no window content; it keeps the thin bottom strip, " +
@@ -1442,10 +1442,8 @@ class SettingsActivity : Activity() {
                         "pour la minimiser sous le doigt. Cette image est effacée à la fin du geste."
                 )
                 else -> t(
-                    "From any app, slide up from the very bottom edge to land on Active Frames, " +
-                        "instead of Android's multitasking gesture.",
-                    "Depuis n’importe quelle application, glissez depuis le tout bas de l’écran pour arriver " +
-                        "sur Active Frames, au lieu du geste multitâche Android."
+                    "From any app, slide up from the small accent pill above the bottom edge to land on Active Frames.",
+                    "Depuis n’importe quelle application, glissez depuis la petite barre colorée au-dessus du bord bas pour arriver sur Active Frames."
                 )
             },
             gestureOn

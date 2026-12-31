@@ -24,6 +24,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import rikka.shizuku.ShizukuBinderWrapper
@@ -71,8 +72,9 @@ object Sleep {
  * window content. It does two things, each only when its option is on:
  *
  *  - turn the screen off for double tap to sleep ([lock]);
- *  - carry the "slide up from the bottom to Active Frames" gesture: a thin transparent strip at
- *    the bottom of other apps (see [ActiveFramesGesture]). While the finger is down, an ephemeral
+ *  - carry the "slide up from the bottom to Active Frames" gesture: a thin strip just above
+ *    Android's own bottom gesture zone in other apps (see [ActiveFramesGesture]). While the
+ *    finger is down, an ephemeral
  *    in-memory image of the current window (never saved or shared, discarded at the end of the
  *    gesture) shrinks gently under the finger; only releasing past the threshold opens Active
  *    Frames, and sliding back down before release stays in the current app. Window-state events
@@ -88,25 +90,34 @@ class SleepService : AccessibilityService() {
     private var strip: BottomStripView? = null
     private var veil: PeekVeilView? = null
     private var foregroundPackage: String? = null
+    private var imeVisible = false
     private var lastBounceAt = 0L
     private var captureGeneration = 0
+    private var captureInFlight = false
+    private var captureTried = false
 
-    // Release-only semantics (31 Dec report: swiping up switched straight
-    // to Active Frames with the finger still on the screen). Two paths used
-    // to open frames before release: Android cancelling the strip's touch
-    // stream to take its own bottom gesture over (committed at once), and
-    // the Recents bounce firing while the swipe-up-and-hold was still held.
-    // Now neither opens anything while the finger may still be down: the
-    // minimised window stays under the finger, and opening waits for the
-    // strip's ACTION_UP — or, if Android stole the stream so no ACTION_UP
-    // will ever arrive, for a touch-interaction end / Home coming to the
-    // front / a quiet settle after the takeover, whichever comes first.
+    // Release-only semantics, honestly bounded (audit, 31 Dec, after 1.0.50
+    // still "ne marche pas"): Android owns the very bottom edge. A strip
+    // sitting on that edge gets its touch stream cancelled by the system
+    // home/Recents gesture (systemGestureExclusionRects does not stop that
+    // gesture; it mainly protects the side back gestures), so the strip
+    // never sees the release. The 1.0.49/1.0.50 fallback -- open after an
+    // 800ms timer once Android took over -- therefore fired while the
+    // finger was still down holding the window: exactly the reported
+    // "bascule directement doigt posé". That timer is deleted. Instead the
+    // strip now sits just ABOVE Android's bottom gesture inset, marked by
+    // a discreet accent pill: a slide starting on the pill is never
+    // pilfered, the window follows the finger, and only ACTION_UP past
+    // the threshold opens Active Frames. Sliding back down cancels.
+    // A system cancellation now always means "back to the app", never
+    // "open". The very bottom edge stays Android's (quick swipe = Home,
+    // swipe-and-hold = its Recents); a Recents arriving that way is only
+    // bounced once the touch has ended, never under a held finger.
     private var stripFingerDown = false
-    private var pendingRelease = false
-    private var pendingVelocity = 0f
+    private var recentsBounceArmed = false
     private var lastStripTouchAt = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val pendingFallback = Runnable { firePendingRelease() }
+    private val recentsBounceFallback = Runnable { fireRecentsBounce() }
 
     override fun onServiceConnected() {
         instance = this
@@ -125,7 +136,7 @@ class SleepService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        clearPendingRelease()
+        clearRecentsBounce()
         removeStrip()
         removeVeil()
         if (instance === this) instance = null
@@ -136,7 +147,7 @@ class SleepService : AccessibilityService() {
         super.onConfigurationChanged(newConfig)
         // Rotation: rebuild the strip at the new width/height, drop any veil mid-gesture.
         stripFingerDown = false
-        clearPendingRelease()
+        clearRecentsBounce()
         removeVeil()
         removeStrip()
         refreshBottomGesture()
@@ -147,54 +158,57 @@ class SleepService : AccessibilityService() {
         // A real finger release, when the phone reports touch interactions:
         // this is what a pending takeover has been waiting for.
         if (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_END) {
-            if (pendingRelease && !stripFingerDown) firePendingRelease()
+            // The finger really left the screen: a bounced Android Recents
+            // may now land on Active Frames.
+            if (recentsBounceArmed && !stripFingerDown) fireRecentsBounce()
             return
         }
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString().orEmpty()
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) foregroundPackage = pkg
+        // Never sit over the keyboard: the strip would cover the space bar.
+        if (cls.contains("InputMethod", ignoreCase = true)) {
+            imeVisible = true
+            if (!stripFingerDown) { removeVeil(); removeStrip() }
+            return
+        }
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            foregroundPackage = pkg
+            imeVisible = false
+        }
         if (!ActiveFramesGesture.enabled(this)) {
-            clearPendingRelease()
+            clearRecentsBounce()
             removeStrip()
             return
         }
-        // Android's own Recents won the swipe-up-and-hold. If that swipe is
-        // ours (finger still on the strip, or a takeover already pending, or
-        // the strip was touched moments ago) do NOT bounce yet: the finger
-        // may still be down holding the window minimised, and switching to
-        // Active Frames now is exactly the reported bug. Keep the veil and
-        // wait for release. Only a Recents that arrives with no bottom
-        // gesture of ours in play (multitasking button, …) bounces at once.
+        // Android's own Recents won a swipe from the very bottom edge (below
+        // the pill), or the multitasking button was used. Never bounce
+        // under a finger still holding that swipe: arm the bounce and let
+        // the touch-interaction end fire it at real release. A long quiet
+        // fallback covers phones that never report touch interactions; by
+        // then the finger has been released into Recents. If the user
+        // leaves Recents before that (back, Home), the bounce is dropped.
         // TYPE_WINDOWS_CHANGED is listened to as well as window-state changes because
         // it can fire while the Recents window is still being put up, before the
         // state change that used to arrive about a second late on the TCL.
         val stateChanged = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         if (ActiveFramesGesture.isSystemRecents(this, pkg, cls) &&
             (stateChanged || foregroundPackage != packageName)) {
-            val now = SystemClock.uptimeMillis()
-            val ourGesture = stripFingerDown || pendingRelease || now - lastStripTouchAt < 3000L
+            if (stripFingerDown) return // our pill gesture owns this finger
             ActiveFramesGesture.markActivity(this)
-            if (ourGesture) {
-                // No opaque black cover: in the 31 Dec video it was the whole
-                // black screens flashing between panels (and it could stay up
-                // when Meego was already in front, since no window-state
-                // change ever came to lift it). The veil, when there is one,
-                // already sits over Recents; when there is none, landing on
-                // Active Frames at release is the whole effect.
-                armPendingRelease(0f)
-            } else if (now - lastBounceAt > 400L) {
-                lastBounceAt = now
-                removeVeil()
-                ActiveFramesGesture.openFrames(this, "redirected")
+            if (!recentsBounceArmed) {
+                recentsBounceArmed = true
+                mainHandler.removeCallbacks(recentsBounceFallback)
+                mainHandler.postDelayed(recentsBounceFallback, 1800L)
             }
             return
         }
-        if (pendingRelease && stateChanged && pkg == packageName && !stripFingerDown) {
-            // Android's swipe finished on Home: the finger has been released.
-            firePendingRelease()
-            return
+        if (recentsBounceArmed && stateChanged && !stripFingerDown &&
+            !ActiveFramesGesture.isSystemRecents(this, pkg, cls)) {
+            // Left Recents without releasing into it (or swipe finished on
+            // Home): no bounce, the user already chose where to go.
+            clearRecentsBounce()
         }
         // Refresh on windows-changed too: a missed state change (shade, dialog,
         // OEM recents) must not leave the strip missing over the next app.
@@ -205,47 +219,56 @@ class SleepService : AccessibilityService() {
 
     fun lock(): Boolean = Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
 
-    /**
-     * Android took the gesture over (touch stream cancelled, or its Recents
-     * window appeared) while the finger may still be down. Hold the
-     * minimised window where it is and wait for release instead of opening
-     * Active Frames under the finger. The fallback only fires once the
-     * strip stream is dead AND things have been quiet for a while, so a
-     * held finger on a live strip never triggers it; a touch-interaction
-     * end or Home coming to the front fires it sooner, at real release.
-     */
-    private fun armPendingRelease(velocity: Float) {
-        if (velocity > 0f) pendingVelocity = velocity
-        pendingRelease = true
-        mainHandler.removeCallbacks(pendingFallback)
-        mainHandler.postDelayed(pendingFallback, 800L)
+    private fun clearRecentsBounce() {
+        recentsBounceArmed = false
+        mainHandler.removeCallbacks(recentsBounceFallback)
     }
 
-    private fun clearPendingRelease() {
-        pendingRelease = false
-        pendingVelocity = 0f
-        mainHandler.removeCallbacks(pendingFallback)
-    }
-
-    private fun firePendingRelease() {
-        if (!pendingRelease) return
+    private fun fireRecentsBounce() {
+        if (!recentsBounceArmed) return
         if (stripFingerDown) {
-            // Finger still on the strip: its ACTION_UP decides, never this.
-            mainHandler.removeCallbacks(pendingFallback)
-            mainHandler.postDelayed(pendingFallback, 700L)
+            mainHandler.removeCallbacks(recentsBounceFallback)
+            mainHandler.postDelayed(recentsBounceFallback, 700L)
             return
         }
-        val velocity = pendingVelocity
-        clearPendingRelease()
+        clearRecentsBounce()
         lastBounceAt = SystemClock.uptimeMillis()
-        veil?.finish(commit = true, durationMs = 520L) { removeVeil() }
-        ActiveFramesGesture.openFrames(this, "redirected", velocity)
+        removeVeil()
+        ActiveFramesGesture.openFrames(this, "redirected")
+    }
+
+    /**
+     * How far above the very bottom edge the strip sits: Android's own
+     * bottom system-gesture inset, so a slide starting on the pill is
+     * outside the zone the system pilfers for Home/Recents. Clamped to a
+     * sane band; with button navigation the strip sits above the buttons.
+     */
+    private fun stripBottomOffsetPx(): Int {
+        if (navigationMode() != 2) return dp(52f)
+        val inset = runCatching {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val wm = getSystemService(WindowManager::class.java)
+                val insets = wm?.currentWindowMetrics?.windowInsets
+                val gestures = insets?.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemGestures()
+                )?.bottom ?: 0
+                val mandatory = insets?.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.mandatorySystemGestures()
+                )?.bottom ?: 0
+                maxOf(gestures, mandatory)
+            } else 0
+        }.getOrDefault(0)
+        val density = resources.displayMetrics.density
+        val insetDp = if (density > 0f) inset / density else 0f
+        // A little above the reported zone: contact centres land a few dp
+        // above where the finger visually starts.
+        return dp((insetDp + 4f).coerceIn(22f, 40f))
     }
 
     /** Install or remove the bottom strip to match the option and the app in front. */
     fun refreshBottomGesture() {
         val pkg = foregroundPackage
-        val wanted = ActiveFramesGesture.enabled(this) &&
+        val wanted = ActiveFramesGesture.enabled(this) && !imeVisible &&
             (pkg == null || !ActiveFramesGesture.stripHiddenFor(this, pkg))
         if (!wanted) {
             removeVeil()
@@ -255,9 +278,10 @@ class SleepService : AccessibilityService() {
         if (strip != null) return
         val wm = getSystemService(WindowManager::class.java) ?: return
         val view = BottomStripView(this)
+        val screenW = resources.displayMetrics.widthPixels
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            dp(if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 32f else 44f),
+            (screenW * 0.68f).toInt().coerceAtLeast(dp(200f)),
+            dp(if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 32f else 40f),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -265,14 +289,20 @@ class SleepService : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.BOTTOM
-            // With button navigation the strip sits just above the buttons instead of over them;
-            // with gesture navigation it owns the bottom edge the finger starts from.
-            y = if (navigationMode() == 2) 0 else dp(52f)
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            // Just above Android's bottom gesture zone (see the audit note
+            // at the top of this class): the very edge stays the system's,
+            // the pill marks where Meego's slide starts.
+            y = stripBottomOffsetPx()
             setTitle("Meego Update Active Frames")
         }
         runCatching { wm.addView(view, params) }
-            .onSuccess { strip = view }
+            .onSuccess {
+                strip = view
+                ActiveFramesGesture.recordStripOffset(
+                    this, (params.y / resources.displayMetrics.density).toInt()
+                )
+            }
             .onFailure { ActiveFramesGesture.record(this, "failed") }
     }
 
@@ -309,6 +339,7 @@ class SleepService : AccessibilityService() {
 
     private fun removeVeil() {
         captureGeneration++
+        captureInFlight = false
         val view = veil ?: return
         veil = null
         view.dispose()
@@ -323,13 +354,16 @@ class SleepService : AccessibilityService() {
      * black veil (still with no label).
      */
     private fun captureWindowForVeil() {
-        if (Build.VERSION.SDK_INT < 30) return
+        if (Build.VERSION.SDK_INT < 30 || captureInFlight) return
+        captureInFlight = true
+        captureTried = true
         val generation = ++captureGeneration
         val main = Handler(Looper.getMainLooper())
         val executor = Executor { command -> main.post(command) }
         runCatching {
             takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : TakeScreenshotCallback {
                 override fun onSuccess(result: ScreenshotResult) {
+                    captureInFlight = false
                     val bitmap = runCatching {
                         val buffer = result.hardwareBuffer
                         try {
@@ -370,7 +404,8 @@ class SleepService : AccessibilityService() {
                 }
 
                 override fun onFailure(errorCode: Int) {
-                    // Plain black veil fallback; no label either way.
+                    captureInFlight = false
+                    // Light dim + accent line fallback; no label either way.
                 }
             })
         }
@@ -382,7 +417,8 @@ class SleepService : AccessibilityService() {
      * The transparent bottom strip.
      *
      * Gesture semantics, kept deliberately distinct from the dock:
-     *  - slide up from the very bottom: the current window minimises gently
+     *  - slide up from the accent pill just above Android's bottom gesture
+     *    zone: the current window minimises gently
      *    under the finger, following it (see [PeekVeilView]);
      *  - release past the threshold: Active Frames opens — only then;
      *  - slide back down before releasing: the window grows back to full
@@ -390,11 +426,10 @@ class SleepService : AccessibilityService() {
      *    opens the dock (the dock is the down-then-back-up aller-retour
      *    on Home).
      *
-     * If Android itself cancels the touch stream to take its own bottom
-     * gesture over, nothing opens there either: the finger is usually
-     * still down, so the minimised window is held and opening waits for
-     * release (see armPendingRelease). Below a clear upward travel, a
-     * cancellation is treated as a return to the app.
+     * If Android itself cancels the touch stream, that is always a return
+     * to the current app, never an opening: the finger may still be down,
+     * and opening under it was the reported bug. Starting on the pill,
+     * above the system gesture zone, should make cancellation rare.
      */
     private inner class BottomStripView(ctx: Context) : View(ctx) {
         private var downX = 0f
@@ -409,10 +444,33 @@ class SleepService : AccessibilityService() {
         private var downAt = 0L
 
         private val commitThreshold: Float get() = dp(84f).toFloat()
-        // Android may cancel the stream well before the release threshold when
-        // its own bottom gesture takes over; a clear upward travel by then is
-        // the gesture, not a cancel back into the app.
-        private val cancelThreshold: Float get() = dp(52f).toFloat()
+        private var pillPast = false
+        private var pillHidden = false
+        private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        /** The discreet accent pill marking where the slide starts. */
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (pillHidden || width == 0 || height == 0) return
+            val acc = MeegoTheme.accent(context)
+            pillPaint.color = Color.argb(
+                if (pillPast) 235 else 150,
+                Color.red(acc), Color.green(acc), Color.blue(acc)
+            )
+            val pillW = dp(56f).toFloat()
+            val pillH = dp(4f).toFloat()
+            val left = (width - pillW) / 2f
+            val top = height - pillH - dp(3f)
+            canvas.drawRoundRect(RectF(left, top, left + pillW, top + pillH),
+                pillH / 2f, pillH / 2f, pillPaint)
+        }
+
+        private fun setPill(past: Boolean, hidden: Boolean) {
+            if (pillPast == past && pillHidden == hidden) return
+            pillPast = past
+            pillHidden = hidden
+            invalidate()
+        }
 
         /** Upward finger speed in dp/s, with a mean-speed floor for slow slides. */
         private fun velocity(event: MotionEvent, dy: Float): Float {
@@ -460,11 +518,9 @@ class SleepService : AccessibilityService() {
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
-            // Keep Android's own bottom-edge gesture from stealing this strip:
-            // without an exclusion rect the system cancels the touch stream
-            // before the finger reaches the release threshold, so releasing
-            // never opened Active Frames (the 1.0.46 report). The strip is
-            // well inside Android's 200dp exclusion limit.
+            // Exclusion rect kept for the side/back gestures; it does NOT
+            // stop Android's bottom Home/Recents gesture, which is why the
+            // strip sits above that gesture's inset instead of on the edge.
             if (Build.VERSION.SDK_INT >= 29 && w > 0 && h > 0) {
                 systemGestureExclusionRects = listOf(Rect(0, 0, w, h))
             }
@@ -475,7 +531,9 @@ class SleepService : AccessibilityService() {
                 MotionEvent.ACTION_DOWN -> {
                     stripFingerDown = true
                     lastStripTouchAt = SystemClock.uptimeMillis()
-                    clearPendingRelease()
+                    clearRecentsBounce()
+                    captureTried = false
+                    setPill(past = false, hidden = true)
                     downX = event.rawX
                     downY = event.rawY
                     lastDx = 0f
@@ -488,14 +546,15 @@ class SleepService : AccessibilityService() {
                     ActiveFramesGesture.record(this@SleepService, "touched")
                     ActiveFramesGesture.markActivity(this@SleepService)
                     tracker?.recycle(); tracker = VelocityTracker.obtain().also { it.addMovement(event) }
-                    // Capture before the veil exists, so the shrinking image
-                    // can never contain the veil itself.
-                    captureWindowForVeil()
+                    // Capture once the slide is real (see ACTION_MOVE), so a
+                    // plain tap on the strip costs no screenshot and the
+                    // rate-limited capture is spent on actual gestures.
                     showVeil()?.setDrag(0f, false)
                     return true
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     cancelled = true
+                    setPill(past = false, hidden = false)
                     veil?.setDrag(0f, false)
                     return true
                 }
@@ -515,6 +574,10 @@ class SleepService : AccessibilityService() {
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     }
                     wasPast = past
+                    setPill(past = past, hidden = true)
+                    if (!cancelled && dy > dp(14f) && !captureTried && veil?.hasWindow() != true) {
+                        captureWindowForVeil()
+                    }
                     // Follow the finger only. Nothing opens while it is down,
                     // however far or however long the slide is held.
                     veil?.setDrag(drag, past)
@@ -523,7 +586,8 @@ class SleepService : AccessibilityService() {
                 MotionEvent.ACTION_UP -> {
                     stripFingerDown = false
                     lastStripTouchAt = SystemClock.uptimeMillis()
-                    clearPendingRelease()
+                    clearRecentsBounce()
+                    setPill(past = false, hidden = false)
                     if (finished) return true
                     val dy = downY - event.rawY
                     val dx = event.rawX - downX
@@ -535,24 +599,15 @@ class SleepService : AccessibilityService() {
                 MotionEvent.ACTION_CANCEL -> {
                     stripFingerDown = false
                     lastStripTouchAt = SystemClock.uptimeMillis()
+                    setPill(past = false, hidden = false)
                     if (finished) return true
-                    // Android's system gesture took the stream over — but the
-                    // finger is usually still on the screen at this point, so
-                    // committing here switched straight to Active Frames with
-                    // the finger down (the 1.0.48 report). Instead: freeze the
-                    // minimised window under the finger and wait for release
-                    // (see armPendingRelease). Below a clear upward travel it
-                    // is a return to the current app.
-                    if (tracking && !cancelled &&
-                        lastDy >= cancelThreshold && lastDy > abs(lastDx)) {
-                        tracking = false
-                        val v = velocity(event, lastDy)
-                        tracker?.recycle(); tracker = null
-                        veil?.setDrag(lastDy.coerceAtLeast(0f), lastDy >= commitThreshold)
-                        armPendingRelease(v)
-                    } else {
-                        cancelBack(record = lastDy > dp(24f))
-                    }
+                    // Android took the stream over, or the window went away.
+                    // The finger may still be down, so this NEVER opens
+                    // Active Frames: the window grows back and the user
+                    // stays in the app. Opening under a held finger was
+                    // the 1.0.49/1.0.50 bug; starting on the pill, above
+                    // the system gesture zone, should make this rare.
+                    cancelBack(record = lastDy > dp(24f))
                     return true
                 }
             }
@@ -584,6 +639,8 @@ class SleepService : AccessibilityService() {
         private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 0, 0, 0) }
         private val card = RectF()
         private val clip = Path()
+
+        fun hasWindow(): Boolean = window != null && window?.isRecycled != true
 
         fun setWindow(bitmap: Bitmap) {
             window?.recycle()
@@ -644,18 +701,18 @@ class SleepService : AccessibilityService() {
             val eased = progress * progress * (3f - 2f * progress)
             val bitmap = window
             if (bitmap == null || bitmap.isRecycled) {
-                // Fallback: plain black veil rising from the bottom, accent
-                // edge on top, no label.
-                val veilH = (drag * 0.85f).coerceAtMost(height * 0.42f)
-                val top = height - veilH
-                val alpha = (veilH / (height * 0.42f) * 235f * fade).toInt().coerceIn(0, 235)
-                fill.color = Color.argb(alpha, 0, 0, 0)
-                canvas.drawRect(0f, top, width.toFloat(), height.toFloat(), fill)
+                // No capture (secure window, rate limit, older Android):
+                // only a light dim and the accent line following the
+                // finger. Never a rising black block -- that read as the
+                // black screens of the 31 December video.
+                fill.color = Color.argb((120f * eased * fade).toInt().coerceIn(0, 120), 0, 0, 0)
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
                 val acc = MeegoTheme.accent(context)
                 edge.style = Paint.Style.FILL
-                edge.color = Color.argb(((if (past) 255 else 150) * fade).toInt(),
+                edge.color = Color.argb(((if (past) 255 else 160) * fade).toInt(),
                     Color.red(acc), Color.green(acc), Color.blue(acc))
-                canvas.drawRect(0f, top, width.toFloat(), top + dp(3f), edge)
+                val lineY = (height - drag).coerceIn(dp(24f).toFloat(), height.toFloat())
+                canvas.drawRect(width * 0.16f, lineY, width * 0.84f, lineY + dp(3f), edge)
                 edge.style = Paint.Style.STROKE
                 return
             }

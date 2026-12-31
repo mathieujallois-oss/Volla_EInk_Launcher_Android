@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.50-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.51-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -117,6 +117,11 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
 
+
+## 1.0.51-beta — geste du bas : audit honnête et autre approche
+
+- **Audit** : le bord extrême du bas appartient à Android, aucun lanceur ne peut le prendre ni empêcher son geste d'annuler un toucher qui y commence (la zone d'exclusion ne couvre pas ce geste). En 1.0.49/1.0.50, après cette annulation, un minuteur de 800 ms ouvrait les Active Frames alors que le doigt était encore posé : c'était la bascule directe signalée.
+- **Autre approche** : la bande du geste est relevée juste au-dessus de la zone geste Android, marquée par une petite barre colorée discrète au centre. Glisser depuis cette barre : la fenêtre se minimise sous le doigt, seul le relâchement après le seuil ouvre les Active Frames, redescendre reste dans l'application et n'ouvre jamais le dock. Une annulation système ne fait plus que revenir dans l'application, jamais ouvrir. Le bord extrême reste le geste d'Android (rapide = accueil, maintenu = son multitâche, ensuite redirigé vers Active Frames une fois le doigt levé). Le diagnostic indique à quelle hauteur du bas se trouve la barre.
 
 ## 1.0.50-beta — geste du bas : écrans noirs et bascules corrigés
 
