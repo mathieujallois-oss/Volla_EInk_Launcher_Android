@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.45-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.46-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -117,6 +117,13 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
 
+
+## 1.0.46-beta — Active Frames au doigt, sans libellé Aperçu
+
+- **Plus d’affichage « Aperçu » pendant le multitâche** : ni sur le voile du geste, ni sur le fond noir qui masque le multitâche Android quand il gagne quand même.
+- **La fenêtre se minimise doucement sous le doigt** : en glissant depuis le bas dans une application, une image éphémère de la fenêtre (mémoire seulement, jamais enregistrée ni partagée) rétrécit progressivement en suivant le doigt sur fond noir OLED. **Seul le relâchement après le seuil ouvre les Active Frames** ; redescendre avant de relâcher ramène la fenêtre à pleine taille et on reste dans l’application en cours.
+- **Dock et Active Frames mieux distingués** : Active Frames = monter depuis le tout bas puis relâcher ; redescendre annule et ne montre jamais le dock. Sur l’accueil, le dock reste le geste aller-retour **vers le bas puis retour vers le haut** ; monter depuis le bas puis redescendre n’ouvre plus le dock.
+- **Petite icône discrète en bas de chaque Active Frame**, centrée, sur un fond sombre très léger, pour reconnaître l’application sans charger la tuile.
 
 ## 1.0.45-beta — Thème : noir OLED, image du téléphone, jaquette par nom
 

@@ -144,14 +144,16 @@ class HomeActivity : Activity() {
     // ---- the MeeGo dock: swipe down, then back (aller-retour) ----
     //
     // A deliberate vertical aller-retour on home brings the bottom dock up:
-    // swipe down, then come back up to where the finger started (or, from the
-    // bottom, swipe up then come back down). Letting go at the bottom of the
-    // pull still opens search / quick settings (PannableView, on release);
-    // coming back cancels that and shows the dock instead.
+    // swipe down, then come back up to where the finger started. That is kept
+    // deliberately distinct from Active Frames (slide up from the very bottom
+    // and release): sliding up from the bottom then back down cancels and
+    // never shows the dock. Letting go at the bottom of the pull still opens
+    // search / quick settings (PannableView, on release); coming back cancels
+    // that and shows the dock instead.
     private var dockDownX = 0f
     private var dockDownY = 0f
     private var dockDownAt = 0L
-    private var dockPhase = 0 // 0 waiting, 1 went down, 2 went up from the bottom, -1 given up
+    private var dockPhase = 0 // 0 waiting, 1 went down, -1 given up
     private var dockExtremeY = 0f
     private var dockConsuming = false
 
@@ -193,23 +195,10 @@ class HomeActivity : Activity() {
                 val dy = ev.rawY - dockDownY
                 if (dx > N9.px(64f) && dx > kotlin.math.abs(dy)) { dockPhase = -1; return false }
                 when (dockPhase) {
-                    0 -> when {
-                        dy >= N9.px(80f) && dy > dx * 1.2f -> { dockPhase = 1; dockExtremeY = ev.rawY }
-                        dy <= -N9.px(80f) && -dy > dx * 1.2f &&
-                            dockDownY > root.height - N9.px(240f) -> { dockPhase = 2; dockExtremeY = ev.rawY }
-                    }
+                    0 -> if (dy >= N9.px(80f) && dy > dx * 1.2f) { dockPhase = 1; dockExtremeY = ev.rawY }
                     1 -> {
                         dockExtremeY = maxOf(dockExtremeY, ev.rawY)
                         if (dockExtremeY - dockDownY >= N9.px(80f) && ev.rawY <= dockDownY + N9.px(28f)) {
-                            dockPhase = -1; dockConsuming = true
-                            cancelTouch(ev)
-                            dock.toggle()
-                            return true
-                        }
-                    }
-                    2 -> {
-                        dockExtremeY = minOf(dockExtremeY, ev.rawY)
-                        if (dockDownY - dockExtremeY >= N9.px(80f) && ev.rawY >= dockDownY - N9.px(28f)) {
                             dockPhase = -1; dockConsuming = true
                             cancelTouch(ev)
                             dock.toggle()

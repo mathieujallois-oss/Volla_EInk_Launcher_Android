@@ -1,6 +1,13 @@
 # Changelog
 
 
+## 1.0.46-beta — 31 December 2026
+
+- **No “Overview/Aperçu” label during multitasking**: removed from both the bottom-gesture veil and the plain black cover used when Android Recents still wins.
+- **The window minimises gently under the finger**: sliding up from the bottom in an app progressively shrinks an ephemeral in-memory image of the current window (never saved or shared) over OLED black. **Only releasing past the threshold opens Active Frames**; sliding back down before release restores the window and stays in the current app.
+- **Dock vs Active Frames kept distinct**: Active Frames is slide up from the very bottom and release; sliding back down cancels and never shows the dock. On Home, the dock remains the down-then-back-up aller-retour; slide up from the bottom then back down no longer opens the dock.
+- **Small discreet app icon at the bottom centre of every Active Frame**, over a very light dark backing.
+
 ## 1.0.45-beta — 31 December 2026
 
 - **Theme in Settings** (Settings → Appearance → **Theme**, also linked from Today → Wallpaper): **Noir OLED**, **Picture from the phone**, or **Cover or theme by name** — film and music covers (iTunes catalogue), series posters (TVmaze), game capsules (Steam) and free images (Openverse / Wikimedia Commons), searched by the name you type and applied by tapping a result.

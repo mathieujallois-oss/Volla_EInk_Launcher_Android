@@ -1426,17 +1426,20 @@ class SettingsActivity : Activity() {
             t("Slide up from the bottom", "Glisser depuis le bas vers Active Frames"),
             when {
                 gestureOn && serviceOn -> t(
-                    "Active: in any app, slide up from the very bottom edge to land on Active Frames. " +
-                        "Sliding back down before it triggers cancels. If Android's own Recents still opens, Meego Update covers it in black and bounces to Active Frames.",
-                    "Actif : dans n’importe quelle application, glissez depuis le tout bas de l’écran pour arriver " +
-                        "sur Active Frames. Redescendre avant le déclenchement annule. Si le multitâche Android s’ouvre quand même, " +
-                        "Meego Update le couvre en noir et rebondit vers Active Frames."
+                    "Active: in any app, slide up from the very bottom edge — the window minimises gently under your finger. " +
+                        "Release past the threshold to land on Active Frames; slide back down before releasing to stay in the app. " +
+                        "That return never opens the dock. If Android's own Recents still opens, Meego Update covers it in plain black and bounces to Active Frames.",
+                    "Actif : dans n’importe quelle application, glissez depuis le tout bas de l’écran — la fenêtre se minimise doucement sous le doigt. " +
+                        "Relâchez après le seuil pour arriver sur Active Frames ; redescendez avant de relâcher pour rester dans l’application. " +
+                        "Ce retour n’ouvre jamais le dock. Si le multitâche Android s’ouvre quand même, Meego Update le couvre en noir uni et rebondit vers Active Frames."
                 )
                 gestureOn -> t(
-                    "Needs Meego Update's accessibility service. It reads no window content; it only keeps the thin " +
-                        "bottom strip and recognises Android's Recents window.",
-                    "Nécessite le service d’accessibilité de Meego Update. Il ne lit pas le contenu de l’écran ; il garde " +
-                        "seulement la fine bande du bas et reconnaît la fenêtre du multitâche Android."
+                    "Needs Meego Update's accessibility service. It reads no window content; it keeps the thin bottom strip, " +
+                        "recognises Android's Recents window, and during the slide only keeps an in-memory image of the window " +
+                        "so it can shrink under your finger. That image is discarded at the end of the gesture.",
+                    "Nécessite le service d’accessibilité de Meego Update. Il ne lit pas le contenu de l’écran ; il garde la fine bande du bas, " +
+                        "reconnaît la fenêtre du multitâche Android et, pendant le glisser seulement, garde en mémoire une image de la fenêtre " +
+                        "pour la minimiser sous le doigt. Cette image est effacée à la fin du geste."
                 )
                 else -> t(
                     "From any app, slide up from the very bottom edge to land on Active Frames, " +
@@ -1461,11 +1464,13 @@ class SettingsActivity : Activity() {
                         .setTitle(t("Turn on the gesture service", "Activer le service du geste"))
                         .setMessage(t(
                             "To catch the slide from the bottom in other apps, Meego Update needs its accessibility " +
-                                "service (it reads nothing on screen). In the next screen, tap " +
+                                "service (it reads no window content; during the slide only it keeps an in-memory image " +
+                                "of the window to shrink it under your finger, then discards it). In the next screen, tap " +
                                 "\"Meego Update: gestures and double tap\" and switch it on. " +
                                 "If Android says restricted settings, allow them for Meego Update in its app info first.",
                             "Pour capter le glisser depuis le bas dans les autres applications, Meego Update a besoin de " +
-                                "son service d’accessibilité (il ne lit rien à l’écran). Dans l’écran suivant, touchez " +
+                                "son service d’accessibilité (il ne lit pas le contenu de l’écran ; pendant le glisser seulement, " +
+                                "il garde en mémoire une image de la fenêtre pour la minimiser sous le doigt, puis l’efface). Dans l’écran suivant, touchez " +
                                 "« Meego Update : gestes et double toucher » et activez-le. Si Android parle de " +
                                 "paramètres restreints, autorisez-les d’abord pour Meego Update dans ses infos d’application."
                         ))

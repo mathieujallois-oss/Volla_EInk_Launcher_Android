@@ -4,14 +4,20 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Display
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -19,10 +25,9 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import android.widget.TextView
 import rikka.shizuku.ShizukuBinderWrapper
 import rikka.shizuku.SystemServiceHelper
-import java.util.Locale
+import java.util.concurrent.Executor
 import kotlin.math.abs
 
 /**
@@ -66,9 +71,13 @@ object Sleep {
  *
  *  - turn the screen off for double tap to sleep ([lock]);
  *  - carry the "slide up from the bottom to Active Frames" gesture: a thin transparent strip at
- *    the bottom of other apps (see [ActiveFramesGesture]). Window-state events tell it which app
- *    is in front, so the strip hides over Meego Update, Settings and permission dialogs, and so
- *    Android's own Recents window can be bounced to Active Frames when the system gesture wins.
+ *    the bottom of other apps (see [ActiveFramesGesture]). While the finger is down, an ephemeral
+ *    in-memory image of the current window (never saved or shared, discarded at the end of the
+ *    gesture) shrinks gently under the finger; only releasing past the threshold opens Active
+ *    Frames, and sliding back down before release stays in the current app. Window-state events
+ *    tell it which app is in front, so the strip hides over Meego Update, Settings and permission
+ *    dialogs, and so Android's own Recents window can be bounced to Active Frames when the system
+ *    gesture wins.
  *
  * The component keeps its historical name so an already-enabled service stays enabled.
  */
@@ -80,6 +89,7 @@ class SleepService : AccessibilityService() {
     private var cover: View? = null
     private var foregroundPackage: String? = null
     private var lastBounceAt = 0L
+    private var captureGeneration = 0
 
     override fun onServiceConnected() {
         instance = this
@@ -221,28 +231,86 @@ class SleepService : AccessibilityService() {
     }
 
     private fun removeVeil() {
+        captureGeneration++
         val view = veil ?: return
         veil = null
+        view.dispose()
         runCatching { getSystemService(WindowManager::class.java)?.removeView(view) }
+    }
+
+    /**
+     * Capture the current window for the finger-following minimise. The image
+     * lives only in [PeekVeilView] for this one gesture: it is never written
+     * to storage, never shared, and is recycled when the veil is removed.
+     * Secure windows and older Android versions simply fall back to the plain
+     * black veil (still with no label).
+     */
+    private fun captureWindowForVeil() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val generation = ++captureGeneration
+        val main = Handler(Looper.getMainLooper())
+        val executor = Executor { command -> main.post(command) }
+        runCatching {
+            takeScreenshot(Display.DEFAULT_DISPLAY, executor, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    val bitmap = runCatching {
+                        val buffer = result.hardwareBuffer
+                        try {
+                            val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                                ?: return@runCatching null
+                            try {
+                                val software = if (hardware.config == Bitmap.Config.HARDWARE) {
+                                    hardware.copy(Bitmap.Config.ARGB_8888, false)
+                                } else hardware
+                                if (software == null) return@runCatching null
+                                val maxWidth = 760
+                                if (software.width <= maxWidth) {
+                                    if (software === hardware) software.copy(Bitmap.Config.ARGB_8888, false) else software
+                                } else {
+                                    val scale = maxWidth.toFloat() / software.width
+                                    val scaled = Bitmap.createScaledBitmap(
+                                        software,
+                                        maxWidth,
+                                        (software.height * scale).toInt().coerceAtLeast(1),
+                                        true
+                                    )
+                                    if (software !== hardware) software.recycle()
+                                    scaled
+                                }
+                            } finally {
+                                if (!hardware.isRecycled) hardware.recycle()
+                            }
+                        } finally {
+                            buffer.close()
+                        }
+                    }.getOrNull()
+                    val target = veil
+                    if (bitmap == null || target == null || generation != captureGeneration) {
+                        bitmap?.recycle()
+                    } else {
+                        target.setWindow(bitmap)
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    // Plain black veil fallback; no label either way.
+                }
+            })
+        }
     }
 
     /**
      * Opaque OLED-black cover put up the instant Android's Recents is recognised,
      * so its grey multitasking screen is never what the user is left looking at
-     * while Meego Update comes to the front. Lifted when Meego Update is in front,
-     * and always lifted by the safety delay even if that event never arrives.
+     * while Meego Update comes to the front. Plain black only: no "Aperçu" /
+     * "Overview" label is shown during multitasking. Lifted when Meego Update
+     * is in front, and always lifted by the safety delay even if that event
+     * never arrives.
      */
     private fun showCover() {
         if (cover != null) return
         val wm = getSystemService(WindowManager::class.java) ?: return
-        val view = TextView(this).apply {
-            setBackgroundColor(Color.BLACK)
-            gravity = Gravity.CENTER
-            text = if (Locale.getDefault().language == "fr") "Aperçu" else "Overview"
-            setTextColor(Color.WHITE)
-            textSize = 22f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }
+        val view = View(this).apply { setBackgroundColor(Color.BLACK) }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -269,14 +337,22 @@ class SleepService : AccessibilityService() {
     internal fun dp(v: Float): Int = (v * resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
     /**
-     * The transparent bottom strip. A slide up from it raises the veil under the finger
-     * and opens Active Frames as soon as the slide is unmistakable, while the finger is
-     * still down: waiting for release is what let Android's own swipe-up-and-hold win,
-     * because the system cancels this strip's touch stream (ACTION_CANCEL) and the old
-     * code then did nothing at all. That cancellation is now treated as the gesture it
-     * is — if the finger had already travelled up, Active Frames opens from there too.
-     * Sliding back down before the threshold, or sideways, still cancels; a plain tap
-     * does nothing.
+     * The transparent bottom strip.
+     *
+     * Gesture semantics, kept deliberately distinct from the dock:
+     *  - slide up from the very bottom: the current window minimises gently
+     *    under the finger, following it (see [PeekVeilView]);
+     *  - release past the threshold: Active Frames opens — only then;
+     *  - slide back down before releasing: the window grows back to full
+     *    size and the user stays in the current app. This return never
+     *    opens the dock (the dock is the down-then-back-up aller-retour
+     *    on Home).
+     *
+     * The one exception is Android itself cancelling the touch stream to
+     * take its own bottom gesture over: if the finger had already passed
+     * the same threshold, Active Frames opens from there rather than
+     * leaving the grey Android multitasking on screen. Below the
+     * threshold, a cancellation is treated as a return to the app.
      */
     private inner class BottomStripView(ctx: Context) : View(ctx) {
         private var downX = 0f
@@ -285,9 +361,12 @@ class SleepService : AccessibilityService() {
         private var lastDy = 0f
         private var tracking = false
         private var cancelled = false
-        private var triggered = false
+        private var finished = false
+        private var wasPast = false
         private var tracker: VelocityTracker? = null
         private var downAt = 0L
+
+        private val commitThreshold: Float get() = dp(64f).toFloat()
 
         /** Upward finger speed in dp/s, with a mean-speed floor for slow slides. */
         private fun velocity(event: MotionEvent, dy: Float): Float {
@@ -300,24 +379,34 @@ class SleepService : AccessibilityService() {
             return maxOf(instant, mean * 0.6f)
         }
 
-        private fun trigger(velocity: Float) {
-            if (triggered) return
-            triggered = true
+        /** Release past the threshold: only now do Active Frames open. */
+        private fun commit(velocity: Float) {
+            if (finished) return
+            finished = true
             tracking = false
             tracker?.recycle(); tracker = null
             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             val finishMs = when {
-                velocity >= 1400f -> 150L
-                velocity >= 800f -> 200L
-                velocity >= 350f -> 260L
-                else -> 340L
+                velocity >= 1400f -> 230L
+                velocity >= 800f -> 300L
+                velocity >= 350f -> 380L
+                else -> 460L
             }
-            veil?.finish(finishMs) { removeVeil() }
+            veil?.finish(commit = true, durationMs = finishMs) { removeVeil() }
             ActiveFramesGesture.openFrames(this@SleepService, "opened", velocity)
         }
 
+        /** Back down (or released too soon): window back to full size, stay in the app. */
+        private fun cancelBack(record: Boolean) {
+            if (finished) return
+            finished = true
+            tracking = false
+            tracker?.recycle(); tracker = null
+            veil?.finish(commit = false, durationMs = 210L) { removeVeil() }
+            if (record) ActiveFramesGesture.record(this@SleepService, "cancelled")
+        }
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            val threshold = dp(56f).toFloat()
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
@@ -326,9 +415,13 @@ class SleepService : AccessibilityService() {
                     lastDy = 0f
                     tracking = true
                     cancelled = false
-                    triggered = false
+                    finished = false
+                    wasPast = false
                     downAt = event.eventTime
                     tracker?.recycle(); tracker = VelocityTracker.obtain().also { it.addMovement(event) }
+                    // Capture before the veil exists, so the shrinking image
+                    // can never contain the veil itself.
+                    captureWindowForVeil()
                     showVeil()?.setDrag(0f, false)
                     return true
                 }
@@ -338,47 +431,45 @@ class SleepService : AccessibilityService() {
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (!tracking) return true
+                    if (!tracking || finished) return true
                     tracker?.addMovement(event)
                     val dx = event.rawX - downX
                     val dy = downY - event.rawY
                     lastDx = dx
                     lastDy = dy
-                    if (!cancelled && abs(dx) > dp(64f) && abs(dx) > abs(dy)) cancelled = true
+                    if (!cancelled && abs(dx) > dp(72f) && abs(dx) > abs(dy) * 1.2f) cancelled = true
                     val drag = if (cancelled) 0f else dy.coerceAtLeast(0f)
-                    val past = !cancelled && dy >= threshold && dy > abs(dx)
+                    val past = !cancelled && dy >= commitThreshold && dy > abs(dx)
+                    if (past && !wasPast) {
+                        // A discreet tick at the threshold: releasing now opens
+                        // Active Frames, sliding back down still cancels.
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                    wasPast = past
+                    // Follow the finger only. Nothing opens while it is down,
+                    // however far or however long the slide is held.
                     veil?.setDrag(drag, past)
-                    // Open now, finger still down, before Android's hold can take over.
-                    if (past) trigger(velocity(event, dy))
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (triggered) return true
+                    if (finished) return true
                     val dy = downY - event.rawY
                     val dx = event.rawX - downX
-                    val open = tracking && !cancelled && dy >= threshold && dy > abs(dx)
-                    if (open) {
-                        trigger(velocity(event, dy))
-                    } else {
-                        tracking = false
-                        tracker?.recycle(); tracker = null
-                        veil?.finish(170L) { removeVeil() }
-                        if (dy > dp(24f)) ActiveFramesGesture.record(this@SleepService, "cancelled")
-                    }
+                    val open = tracking && !cancelled && dy >= commitThreshold && dy > abs(dx)
+                    if (open) commit(velocity(event, dy))
+                    else cancelBack(record = lastDy > dp(24f))
                     return true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    // Android's system gesture has taken the touch stream over. If the
-                    // finger had already slid up, that is the gesture: open Active
-                    // Frames from here instead of dropping it and leaving the grey
-                    // Android multitasking on screen.
-                    if (!triggered && tracking && !cancelled &&
-                        lastDy >= dp(28f) && lastDy > abs(lastDx)) {
-                        trigger(velocity(event, lastDy))
+                    if (finished) return true
+                    // Android's system gesture took the stream over. Past the
+                    // same release threshold, that is the gesture; below it,
+                    // treat it as a return to the current app.
+                    if (tracking && !cancelled &&
+                        lastDy >= commitThreshold && lastDy > abs(lastDx)) {
+                        commit(velocity(event, lastDy))
                     } else {
-                        tracking = false
-                        tracker?.recycle(); tracker = null
-                        veil?.finish(170L) { removeVeil() }
+                        cancelBack(record = lastDy > dp(24f))
                     }
                     return true
                 }
@@ -387,39 +478,68 @@ class SleepService : AccessibilityService() {
         }
     }
 
-    /** The black veil that rises from the bottom under the finger, theme-accent edge on top. */
+    /**
+     * The current window minimising gently under the finger over OLED black.
+     *
+     * With the ephemeral capture, the window itself is drawn shrinking from
+     * full screen towards a frame as the finger rises, and growing back as
+     * it comes down. Without a capture (secure window, older Android), a
+     * plain black veil rises instead. Either way there is no "Aperçu" /
+     * "Overview" label: only the window, a discreet theme-accent edge once
+     * past the release threshold, and black.
+     */
     private inner class PeekVeilView(ctx: Context) : View(ctx) {
         private var drag = 0f
         private var past = false
+        private var window: Bitmap? = null
+        private var finishing = false
+        private var fade = 1f
+        private var animator: android.animation.ValueAnimator? = null
+
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val edge = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 0, 0, 0) }
+        private val card = RectF()
+        private val clip = Path()
+
+        fun setWindow(bitmap: Bitmap) {
+            window?.recycle()
+            window = bitmap
+            invalidate()
+        }
+
+        fun dispose() {
+            animator?.cancel()
+            animator = null
+            window?.recycle()
+            window = null
         }
 
         fun setDrag(px: Float, pastThreshold: Boolean) {
-            drag = px
+            if (finishing) return
+            drag = px.coerceAtLeast(0f)
             past = pastThreshold
             invalidate()
         }
 
-        private var finishing = false
-        private var fade = 1f
-
-        /** Rise to full cover while fading out, revealing Active Frames underneath. */
-        fun finish(durationMs: Long, onDone: () -> Unit) {
+        /**
+         * Commit: finish shrinking towards a frame while fading, revealing
+         * Active Frames underneath. Cancel: grow back to full size (drag to
+         * zero), revealing the current app exactly as it was.
+         */
+        fun finish(commit: Boolean, durationMs: Long, onDone: () -> Unit) {
             if (finishing) { onDone(); return }
             finishing = true
             val from = drag
-            val to = if (height > 0) height / 0.85f else from
-            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            val to = if (commit) fullDrag() * 1.18f else 0f
+            animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = durationMs
                 interpolator = android.view.animation.DecelerateInterpolator()
                 addUpdateListener {
                     val t = it.animatedFraction
                     drag = from + (to - from) * t
-                    fade = 1f - t
+                    fade = if (commit) 1f - t * t else 1f
                     invalidate()
                 }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -430,23 +550,63 @@ class SleepService : AccessibilityService() {
             }
         }
 
+        /** Finger travel (px) for the full minimise; the release threshold sits well inside it. */
+        private fun fullDrag(): Float = dp(230f).toFloat()
+
         override fun onDraw(canvas: Canvas) {
             if (drag <= 0f || width == 0 || height == 0) return
-            val veilH = (drag * 0.85f).coerceAtMost(height * 0.42f)
-            val top = height - veilH
-            val alpha = (veilH / (height * 0.42f) * 235f * fade).toInt().coerceIn(0, 235)
-            fill.color = Color.argb(alpha, 0, 0, 0)
-            canvas.drawRect(0f, top, width.toFloat(), height.toFloat(), fill)
-            val acc = MeegoTheme.accent(context)
-            edge.color = Color.argb(((if (past) 255 else 160) * fade).toInt(),
-                Color.red(acc), Color.green(acc), Color.blue(acc))
-            canvas.drawRect(0f, top, width.toFloat(), top + dp(3f), edge)
-            if (veilH > dp(56f)) {
-                label.color = Color.argb(((if (past) 255 else 170) * fade).toInt(), 255, 255, 255)
-                label.textSize = dp(22f).toFloat()
-                val text = if (Locale.getDefault().language == "fr") "Aperçu" else "Overview"
-                canvas.drawText(text, width / 2f, top + dp(44f), label)
+            val progress = (drag / fullDrag()).coerceIn(0f, 1f)
+            // Gentle ease-out: the window starts minimising slowly, never jumps.
+            val eased = 1f - (1f - progress) * (1f - progress)
+            val bitmap = window
+            if (bitmap == null || bitmap.isRecycled) {
+                // Fallback: plain black veil rising from the bottom, accent
+                // edge on top, no label.
+                val veilH = (drag * 0.85f).coerceAtMost(height * 0.42f)
+                val top = height - veilH
+                val alpha = (veilH / (height * 0.42f) * 235f * fade).toInt().coerceIn(0, 235)
+                fill.color = Color.argb(alpha, 0, 0, 0)
+                canvas.drawRect(0f, top, width.toFloat(), height.toFloat(), fill)
+                val acc = MeegoTheme.accent(context)
+                edge.style = Paint.Style.FILL
+                edge.color = Color.argb(((if (past) 255 else 150) * fade).toInt(),
+                    Color.red(acc), Color.green(acc), Color.blue(acc))
+                canvas.drawRect(0f, top, width.toFloat(), top + dp(3f), edge)
+                edge.style = Paint.Style.STROKE
+                return
             }
+            // OLED black behind, deepening as the window minimises.
+            fill.color = Color.argb((242f * eased * fade).toInt().coerceIn(0, 242), 0, 0, 0)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+            // The window itself, shrinking gently and rising a little with
+            // the finger. At full drag it is about 70% of the screen: clearly
+            // a frame in the making, still fully readable.
+            val scale = 1f - 0.30f * eased
+            val cardW = width * scale
+            val cardH = height * scale
+            val cx = width / 2f
+            val cy = height / 2f - drag * 0.16f
+            card.set(cx - cardW / 2f, cy - cardH / 2f, cx + cardW / 2f, cy + cardH / 2f)
+            val radius = dp(20f) * eased
+            // Soft shadow under the shrinking window.
+            shadowPaint.alpha = (150f * eased * fade).toInt().coerceIn(0, 150)
+            canvas.drawRoundRect(
+                RectF(card.left, card.top + dp(10f), card.right, card.bottom + dp(10f)),
+                radius, radius, shadowPaint
+            )
+            clip.reset()
+            clip.addRoundRect(card, radius, radius, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(clip)
+            bitmapPaint.alpha = (255f * fade).toInt().coerceIn(0, 255)
+            canvas.drawBitmap(bitmap, null, card, bitmapPaint)
+            canvas.restore()
+            // Discreet accent edge, brighter once releasing would open frames.
+            val acc = MeegoTheme.accent(context)
+            edge.strokeWidth = dp(2f).toFloat()
+            edge.color = Color.argb(((if (past) 235 else 110) * eased * fade).toInt().coerceIn(0, 255),
+                Color.red(acc), Color.green(acc), Color.blue(acc))
+            canvas.drawRoundRect(card, radius, radius, edge)
         }
     }
 }

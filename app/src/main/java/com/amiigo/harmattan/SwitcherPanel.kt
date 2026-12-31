@@ -125,6 +125,9 @@ class SwitcherTile(ctx: Context, var entry: AppEntry) : View(ctx) {
     var pxH = 0
     private val rect = RectF()
     private val dimPaint = Paint().apply { color = Color.BLACK }
+    private val iconPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val iconBackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(92, 0, 0, 0) }
+    private val iconRect = RectF()
 
     init {
         clipToOutline = true
@@ -145,6 +148,22 @@ class SwitcherTile(ctx: Context, var entry: AppEntry) : View(ctx) {
         // The app as you left it (Android's snapshot, via Shizuku), else its window card.
         val snap = Previews.get(entry)
         if (snap != null) Previews.draw(canvas, rect, snap) else WindowArt.drawCard(canvas, rect, entry)
+        // A small, discreet app icon at the bottom centre of every frame, so the
+        // app is recognisable at a glance without loading the tile. It stays
+        // subtle: about a seventh of the tile width, on a very light dark disc.
+        if (width > 0 && height > 0) {
+            val icon = minOf(N9.px(32f), width * 0.15f).coerceAtLeast(N9.px(18f))
+            val pad = icon * 0.18f
+            val cx = width / 2f
+            val bottom = height - N9.px(8f)
+            iconRect.set(cx - icon / 2f, bottom - icon, cx + icon / 2f, bottom)
+            canvas.drawRoundRect(
+                RectF(iconRect.left - pad, iconRect.top - pad, iconRect.right + pad, iconRect.bottom + pad),
+                (icon + 2f * pad) / 2f, (icon + 2f * pad) / 2f, iconBackPaint
+            )
+            iconPaint.alpha = 232
+            canvas.drawBitmap(entry.icon, null, iconRect, iconPaint)
+        }
         if (dim > 0f) { dimPaint.alpha = (dim * 255).toInt(); canvas.drawRect(rect, dimPaint) }
     }
 }
