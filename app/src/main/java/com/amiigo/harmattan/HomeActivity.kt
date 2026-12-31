@@ -714,6 +714,7 @@ class HomeActivity : Activity() {
             animator.reset()
             home.snapTo(SWITCHER, false)
             leftHome = false
+            root.post { SleepService.instance?.framesShown() }
         } else if (leftHome) {
             leftHome = false
             // On the N9, leaving an app put you in the open-applications view, with the
@@ -773,6 +774,7 @@ class HomeActivity : Activity() {
                 if (home.current != SWITCHER) {
                     home.snapTo(SWITCHER, true, framesSettleMs().coerceIn(420L, 680L))
                 }
+                root.post { SleepService.instance?.framesShown() }
                 pendingFramesVelocity = 0f; pendingFramesSource = null
             } else {
                 pendingShowFrames = true

@@ -60,6 +60,13 @@ object ActiveFramesGesture {
             .apply()
     }
 
+    /** Last front window seen (package/class only), for the diagnostic. */
+    fun recordWindow(ctx: Context, pkg: String, cls: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("bottom_frames_last_window", pkg + "/" + cls.substringAfterLast('.'))
+            .apply()
+    }
+
     /** Where the pill sits above the bottom edge, for the diagnostic. */
     fun recordStripOffset(ctx: Context, dpAboveEdge: Int) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -89,8 +96,11 @@ object ActiveFramesGesture {
         val pill = if (stripDp > 0 && enabled(ctx) && serviceOn(ctx)) {
             if (french) " · barre à $stripDp dp du bas" else " · pill $stripDp dp above edge"
         } else ""
+        val seen = prefs.getString("bottom_frames_last_window", null)
+            ?.takeIf { enabled(ctx) && serviceOn(ctx) }
+            ?.let { " · vu: " + it.take(42) } ?: ""
         return when {
-            time != null && last != null -> "$state · $time · $last$pill"
+            time != null && last != null -> "$state · $time · $last$pill$seen"
             enabled(ctx) && serviceOn(ctx) -> state + if (french) " · aucun geste" else " · no gesture yet"
             else -> state
         }
@@ -254,7 +264,8 @@ object ActiveFramesGesture {
     fun isSystemRecents(ctx: Context, pkg: String, cls: String): Boolean {
         if (pkg == ctx.packageName) return false
         val recentsClass = listOf(
-            "Recents", "Overview", "Quickstep", "RecentTasks", "Multitask", "TaskSwitcher"
+            "Recents", "Recent", "Overview", "Quickstep", "RecentTasks",
+            "Multitask", "TaskSwitcher", "TaskView", "Switcher"
         ).any { cls.contains(it, ignoreCase = true) }
         val configured = systemRecentsComponent()
         if (configured != null && pkg == configured.packageName) {
@@ -267,10 +278,21 @@ object ActiveFramesGesture {
             "com.google.android.apps.nexuslauncher",
             "com.tcl.android.launcher",
             "com.tcl.launcher",
+            "com.tcl.mie.tlauncher",
             "com.tct.launcher"
         )
         if (stockLauncher) return recentsClass || isDefaultHome(ctx)
-        return pkg.contains("launcher", ignoreCase = true) && recentsClass
+        if (pkg.contains("recents", ignoreCase = true) ||
+            pkg.contains("quickstep", ignoreCase = true)) return true
+        // Any other launcher coming to the front while Meego Update is
+        // Home is showing Recents (31 Dec video: TCL grey Recents stayed
+        // for seconds, unrecognised, while cards were swiped). Its own
+        // home screen is never hijacked when it is the default Home,
+        // because then isDefaultHome is false for Meego Update.
+        if (pkg.contains("launcher", ignoreCase = true)) {
+            return recentsClass || isDefaultHome(ctx)
+        }
+        return false
     }
 
     /** Packages over which the bottom strip must never sit: Meego Update, Settings, permission UI. */

@@ -88,8 +88,13 @@ class SleepService : AccessibilityService() {
     companion object { @Volatile var instance: SleepService? = null }
 
     private var strip: BottomStripView? = null
+    private var edgeStrip: EdgeStripView? = null
     private var veil: PeekVeilView? = null
     private var recentsCover: View? = null
+    private var recentsCoverShown = false
+    private var recentsFront = false
+    private var edgeCovered = false
+    private var touchActive = false
     private var foregroundPackage: String? = null
     private var imeVisible = false
     private var lastBounceAt = 0L
@@ -120,6 +125,23 @@ class SleepService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recentsBounceFallback = Runnable { fireRecentsBounce() }
     private val recentsCoverTimeout = Runnable { hideRecentsCover() }
+    private val recentsWatchdog: Runnable = object : Runnable {
+        override fun run() {
+            // Grey Recents must never persist: if it is still front, no
+            // finger is holding our strip and no touch is active, bounce
+            // even if every release signal was missed (TCL, 31 Dec video).
+            if (recentsFront && !stripFingerDown && !touchActive &&
+                ActiveFramesGesture.enabled(this@SleepService)) {
+                armRecentsBounce()
+                fireRecentsBounce()
+            } else if (recentsFront) {
+                mainHandler.postDelayed(this, 900L)
+            }
+        }
+    }
+    private val edgeCoverHide = Runnable {
+        if (!recentsBounceArmed && !recentsFront) { edgeCovered = false; hideRecentsCover() }
+    }
 
     override fun onServiceConnected() {
         instance = this
@@ -139,7 +161,8 @@ class SleepService : AccessibilityService() {
 
     override fun onDestroy() {
         clearRecentsBounce()
-        hideRecentsCover()
+        removeRecentsCover()
+        removeEdgeStrip()
         removeStrip()
         removeVeil()
         if (instance === this) instance = null
@@ -151,8 +174,9 @@ class SleepService : AccessibilityService() {
         // Rotation: rebuild the strip at the new width/height, drop any veil mid-gesture.
         stripFingerDown = false
         clearRecentsBounce()
-        hideRecentsCover()
+        removeRecentsCover()
         removeVeil()
+        removeEdgeStrip()
         removeStrip()
         refreshBottomGesture()
     }
@@ -161,10 +185,21 @@ class SleepService : AccessibilityService() {
         if (event == null) return
         // A real finger release, when the phone reports touch interactions:
         // this is what a pending takeover has been waiting for.
+        if (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START) {
+            touchActive = true
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_END) {
+            touchActive = false
             // The finger really left the screen: a bounced Android Recents
             // may now land on Active Frames.
-            if (recentsBounceArmed && !stripFingerDown) fireRecentsBounce()
+            if ((recentsBounceArmed || recentsFront) && !stripFingerDown) {
+                armRecentsBounce()
+                fireRecentsBounce()
+            } else if (edgeCovered && !recentsFront) {
+                mainHandler.removeCallbacks(edgeCoverHide)
+                mainHandler.postDelayed(edgeCoverHide, 320L)
+            }
             return
         }
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
@@ -180,10 +215,12 @@ class SleepService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             foregroundPackage = pkg
             imeVisible = false
+            ActiveFramesGesture.recordWindow(this, pkg, cls)
         }
         if (!ActiveFramesGesture.enabled(this)) {
             clearRecentsBounce()
-            hideRecentsCover()
+            removeRecentsCover()
+            removeEdgeStrip()
             removeStrip()
             return
         }
@@ -200,25 +237,33 @@ class SleepService : AccessibilityService() {
         val stateChanged = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         if (ActiveFramesGesture.isSystemRecents(this, pkg, cls) &&
             (stateChanged || foregroundPackage != packageName)) {
-            if (stripFingerDown) return // our pill gesture owns this finger
+            recentsFront = true
             // Mask Android's Recents the instant it is recognised, while
             // the bounce still waits for the real finger release: the
             // light-grey system screen must not flash through (31 Dec
-            // video: "on voit furtivement l'ancien multitâche").
+            // video: "on voit furtivement l'ancien multitâche"). Cover
+            // even while our pill finger is down: 1.0.52 returned early
+            // there, so a pilfered pill slide flashed Recents uncovered
+            // and no later event ever armed the bounce. The cover window
+            // is pre-created (alpha toggled), so showing it costs no
+            // window creation -- that creation was the flash in 1.0.52.
             showRecentsCover()
             ActiveFramesGesture.markActivity(this)
-            if (!recentsBounceArmed) {
-                recentsBounceArmed = true
-                mainHandler.removeCallbacks(recentsBounceFallback)
-                mainHandler.postDelayed(recentsBounceFallback, 1800L)
-            }
+            if (!stripFingerDown) armRecentsBounce()
+            mainHandler.removeCallbacks(recentsWatchdog)
+            mainHandler.postDelayed(recentsWatchdog, 1600L)
             return
+        }
+        if (stateChanged && pkg != "com.android.systemui") {
+            recentsFront = false
+            mainHandler.removeCallbacks(recentsWatchdog)
         }
         if (recentsBounceArmed && stateChanged && !stripFingerDown &&
             !ActiveFramesGesture.isSystemRecents(this, pkg, cls)) {
             // Left Recents without releasing into it (or swipe finished on
             // Home): no bounce, the user already chose where to go.
             clearRecentsBounce()
+            edgeCovered = false
             hideRecentsCover()
         }
         // Refresh on windows-changed too: a missed state change (shade, dialog,
@@ -235,6 +280,20 @@ class SleepService : AccessibilityService() {
         mainHandler.removeCallbacks(recentsBounceFallback)
     }
 
+    private fun armRecentsBounce() {
+        if (recentsBounceArmed) return
+        recentsBounceArmed = true
+        mainHandler.removeCallbacks(recentsBounceFallback)
+        mainHandler.postDelayed(recentsBounceFallback, 1800L)
+    }
+
+    /** Home has Active Frames on screen: the black cover can lift now. */
+    fun framesShown() {
+        if (!recentsCoverShown) return
+        mainHandler.removeCallbacks(recentsCoverTimeout)
+        mainHandler.postDelayed(recentsCoverTimeout, 140L)
+    }
+
     private fun fireRecentsBounce() {
         if (!recentsBounceArmed) return
         if (stripFingerDown) {
@@ -249,22 +308,31 @@ class SleepService : AccessibilityService() {
         // then lifts once the frames are in place: no grey flash between.
         showRecentsCover()
         ActiveFramesGesture.openFrames(this, "redirected")
+        // Lifted by Home.framesShown() once the frames are actually
+        // drawn; this is only the safety net (550ms was sometimes
+        // before Home's first frame, re-exposing grey Recents).
         mainHandler.removeCallbacks(recentsCoverTimeout)
-        mainHandler.postDelayed(recentsCoverTimeout, 550L)
+        mainHandler.postDelayed(recentsCoverTimeout, 1400L)
     }
 
     /**
-     * Opaque OLED-black cover over Android's own Recents, shown the moment
-     * that window is recognised and lifted once Active Frames is in place
-     * (or the user leaves Recents). No label. A safety timeout guarantees
-     * it can never stick as a black screen if an event is missed.
+     * Opaque OLED-black cover over Android's own Recents. The window is
+     * PRE-CREATED, transparent, as soon as the gesture is on: 1.0.52 only
+     * addView()ed it when the accessibility event recognised Recents,
+     * by which time the grey screen was already composited and window
+     * creation took a few more frames -- the reported flash. Toggling
+     * alpha on an existing surface is same-frame. It is shown even
+     * earlier still by the edge strip, the moment a slide starts on
+     * Android's own bottom edge, before Recents exists at all. No label.
+     * Safety timeouts guarantee it can never stick as a black screen.
      */
-    private fun showRecentsCover() {
-        mainHandler.removeCallbacks(recentsCoverTimeout)
-        mainHandler.postDelayed(recentsCoverTimeout, 4000L)
+    private fun ensureRecentsCover() {
         if (recentsCover != null) return
         val wm = getSystemService(WindowManager::class.java) ?: return
-        val view = View(this).apply { setBackgroundColor(Color.BLACK) }
+        val view = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            alpha = 0f
+        }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -281,8 +349,22 @@ class SleepService : AccessibilityService() {
         runCatching { wm.addView(view, params) }.onSuccess { recentsCover = view }
     }
 
+    private fun showRecentsCover() {
+        ensureRecentsCover()
+        mainHandler.removeCallbacks(recentsCoverTimeout)
+        mainHandler.postDelayed(recentsCoverTimeout, 4000L)
+        recentsCoverShown = true
+        recentsCover?.alpha = 1f
+    }
+
     private fun hideRecentsCover() {
         mainHandler.removeCallbacks(recentsCoverTimeout)
+        recentsCoverShown = false
+        recentsCover?.alpha = 0f
+    }
+
+    private fun removeRecentsCover() {
+        hideRecentsCover()
         val view = recentsCover ?: return
         recentsCover = null
         runCatching { getSystemService(WindowManager::class.java)?.removeView(view) }
@@ -319,13 +401,24 @@ class SleepService : AccessibilityService() {
     /** Install or remove the bottom strip to match the option and the app in front. */
     fun refreshBottomGesture() {
         val pkg = foregroundPackage
-        val wanted = ActiveFramesGesture.enabled(this) && !imeVisible &&
+        if (!ActiveFramesGesture.enabled(this)) {
+            removeVeil()
+            removeEdgeStrip()
+            removeStrip()
+            removeRecentsCover()
+            return
+        }
+        // Cover window exists before it is ever needed (see above).
+        ensureRecentsCover()
+        val wanted = !imeVisible &&
             (pkg == null || !ActiveFramesGesture.stripHiddenFor(this, pkg))
         if (!wanted) {
             removeVeil()
+            removeEdgeStrip()
             removeStrip()
             return
         }
+        ensureEdgeStrip()
         if (strip != null) return
         val wm = getSystemService(WindowManager::class.java) ?: return
         val view = BottomStripView(this)
@@ -355,6 +448,84 @@ class SleepService : AccessibilityService() {
                 )
             }
             .onFailure { ActiveFramesGesture.record(this, "failed") }
+    }
+
+    /**
+     * Thin watcher on Android's own bottom edge, below the pill. A slide
+     * starting there belongs to the system (Home / its Recents), and the
+     * accessibility event recognising Recents arrives after the grey
+     * screen is already visible. This strip sees the first upward moves
+     * before the system pilfers the stream and puts the pre-created
+     * black cover up immediately, so Recents is born covered. It never
+     * opens anything itself: release semantics stay with the pill
+     * gesture and the Recents bounce. If no Recents follows (quick Home
+     * swipe, slide back down), the cover lifts shortly after the touch
+     * ends. The zone is Android's gesture bar, where apps put no
+     * controls of their own.
+     */
+    private fun ensureEdgeStrip() {
+        if (edgeStrip != null) return
+        val wm = getSystemService(WindowManager::class.java) ?: return
+        val view = EdgeStripView(this)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            dp(if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 20f else 24f),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = 0
+            setTitle("Meego Update Active Frames")
+        }
+        runCatching { wm.addView(view, params) }.onSuccess { edgeStrip = view }
+    }
+
+    private fun removeEdgeStrip() {
+        val view = edgeStrip ?: return
+        edgeStrip = null
+        runCatching { getSystemService(WindowManager::class.java)?.removeView(view) }
+    }
+
+    private inner class EdgeStripView(ctx: Context) : View(ctx) {
+        private var downX = 0f
+        private var downY = 0f
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    mainHandler.removeCallbacks(edgeCoverHide)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = downY - event.rawY
+                    val dx = event.rawX - downX
+                    if (!edgeCovered && dy > dp(16f) && dy > abs(dx)) {
+                        edgeCovered = true
+                        ActiveFramesGesture.markActivity(this@SleepService)
+                        showRecentsCover()
+                    } else if (edgeCovered && dy < dp(6f) && !recentsFront && !recentsBounceArmed) {
+                        // Slid back down: staying in the app, uncover.
+                        edgeCovered = false
+                        hideRecentsCover()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (edgeCovered && !recentsFront && !recentsBounceArmed) {
+                        // Grace for the Recents event / Home transition to
+                        // land under the cover; touch-interaction end and
+                        // the 4s safety timeout bound it either way.
+                        mainHandler.removeCallbacks(edgeCoverHide)
+                        mainHandler.postDelayed(edgeCoverHide, 650L)
+                    }
+                }
+            }
+            return true
+        }
     }
 
     private fun navigationMode(): Int =
@@ -626,7 +797,7 @@ class SleepService : AccessibilityService() {
                     }
                     wasPast = past
                     setPill(past = past, hidden = true)
-                    if (!cancelled && dy > dp(14f) && !captureTried && veil?.hasWindow() != true) {
+                    if (!cancelled && dy > dp(6f) && !captureTried && veil?.hasWindow() != true) {
                         captureWindowForVeil()
                     }
                     // Follow the finger only. Nothing opens while it is down,
@@ -644,7 +815,15 @@ class SleepService : AccessibilityService() {
                     val dx = event.rawX - downX
                     val open = tracking && !cancelled && dy >= commitThreshold && dy > abs(dx)
                     if (open) commit(velocity(event, dy))
-                    else cancelBack(record = lastDy > dp(24f))
+                    else if (recentsFront) {
+                        finished = true
+                        tracking = false
+                        tracker?.recycle(); tracker = null
+                        veil?.finish(commit = false, durationMs = 200L) { removeVeil() }
+                        showRecentsCover()
+                        armRecentsBounce()
+                        fireRecentsBounce()
+                    } else cancelBack(record = lastDy > dp(24f))
                     return true
                 }
                 MotionEvent.ACTION_CANCEL -> {
@@ -654,11 +833,21 @@ class SleepService : AccessibilityService() {
                     if (finished) return true
                     // Android took the stream over, or the window went away.
                     // The finger may still be down, so this NEVER opens
-                    // Active Frames: the window grows back and the user
-                    // stays in the app. Opening under a held finger was
-                    // the 1.0.49/1.0.50 bug; starting on the pill, above
-                    // the system gesture zone, should make this rare.
-                    cancelBack(record = lastDy > dp(24f))
+                    // Active Frames directly: opening under a held finger
+                    // was the 1.0.49/1.0.50 bug. But if its Recents is
+                    // already up (covered black since recognition), arm
+                    // the bounce so the real release lands on Active
+                    // Frames instead of leaving grey Recents behind.
+                    if (recentsFront) {
+                        finished = true
+                        tracking = false
+                        tracker?.recycle(); tracker = null
+                        veil?.finish(commit = false, durationMs = 200L) { removeVeil() }
+                        showRecentsCover()
+                        armRecentsBounce()
+                    } else {
+                        cancelBack(record = lastDy > dp(24f))
+                    }
                     return true
                 }
             }
@@ -681,6 +870,8 @@ class SleepService : AccessibilityService() {
         private var past = false
         private var window: Bitmap? = null
         private var finishing = false
+        private var finishT = 0f
+        private var commitFinish = false
         private var fade = 1f
         private var bgFade = 1f
         private var animator: android.animation.ValueAnimator? = null
@@ -722,6 +913,7 @@ class SleepService : AccessibilityService() {
         fun finish(commit: Boolean, durationMs: Long, onDone: () -> Unit) {
             if (finishing) { onDone(); return }
             finishing = true
+            commitFinish = commit
             val from = drag
             val to = if (commit) fullDrag() * 1.18f else 0f
             animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
@@ -729,8 +921,13 @@ class SleepService : AccessibilityService() {
                 interpolator = android.view.animation.DecelerateInterpolator()
                 addUpdateListener {
                     val t = it.animatedFraction
+                    finishT = t
                     drag = from + (to - from) * t
-                    fade = if (commit) 1f - t * t else 1f
+                    // Card stays solid while it shrinks into place, then
+                    // melts into the Active Frames grid at the very end.
+                    fade = if (!commit) 1f
+                        else if (t < 0.68f) 1f
+                        else 1f - (t - 0.68f) / 0.32f
                     // The black behind stays opaque until the very end of
                     // a commit, so Android's Recents cannot flash through
                     // the fading window; Active Frames is revealed only
@@ -762,7 +959,10 @@ class SleepService : AccessibilityService() {
                 // only a light dim and the accent line following the
                 // finger. Never a rising black block -- that read as the
                 // black screens of the 31 December video.
-                fill.color = Color.argb((120f * eased * fade).toInt().coerceIn(0, 120), 0, 0, 0)
+                // Near-opaque black quickly: a translucent dim let the
+                // grey system Recents flash through (1.0.52).
+                val dim = (drag / dp(56f)).coerceIn(0f, 1f)
+                fill.color = Color.argb((242f * dim * fade).toInt().coerceIn(0, 242), 0, 0, 0)
                 canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
                 val acc = MeegoTheme.accent(context)
                 edge.style = Paint.Style.FILL
@@ -773,19 +973,29 @@ class SleepService : AccessibilityService() {
                 edge.style = Paint.Style.STROKE
                 return
             }
-            // OLED black behind, deepening as the window minimises.
-            fill.color = Color.argb((255f * eased * bgFade).toInt().coerceIn(0, 255), 0, 0, 0)
+            // OLED black behind, fully opaque within the first 40dp of
+            // travel: ramping it over the whole 380dp minimise left it
+            // mostly transparent at the release threshold, so Android's
+            // grey Recents flashed through it (1.0.52).
+            val bg = (drag / dp(40f)).coerceIn(0f, 1f)
+            fill.color = Color.argb((255f * bg * bgFade).toInt().coerceIn(0, 255), 0, 0, 0)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
             // The window itself, shrinking gently and rising a little with
             // the finger. At full drag it is about 62% of the screen: clearly
             // a frame in the making, still fully readable.
-            val scale = 1f - 0.38f * eased
+            // Under the finger: screenshot reduced as it rises, growing
+            // back as it redescends (drag drives both ways). On release
+            // upward, it keeps shrinking into a card joining Active
+            // Frames, rising towards the grid.
+            val cardShrink = if (commitFinish) 1f - 0.34f * finishT else 1f
+            val scale = (1f - 0.38f * eased) * cardShrink
             val cardW = width * scale
             val cardH = height * scale
             val cx = width / 2f
-            val cy = height / 2f - drag * 0.10f
+            val cy = height / 2f - drag * 0.10f -
+                if (commitFinish) height * 0.07f * finishT else 0f
             card.set(cx - cardW / 2f, cy - cardH / 2f, cx + cardW / 2f, cy + cardH / 2f)
-            val radius = dp(20f) * eased
+            val radius = dp(20f) * eased + if (commitFinish) dp(10f) * finishT else 0f
             // Soft shadow under the shrinking window.
             shadowPaint.alpha = (150f * eased * fade).toInt().coerceIn(0, 150)
             canvas.drawRoundRect(
