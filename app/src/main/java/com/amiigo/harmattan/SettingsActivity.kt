@@ -22,6 +22,7 @@ import android.widget.Toast
 class SettingsActivity : Activity() {
     private lateinit var list: LinearLayout
     private lateinit var scroll: ScrollView
+    private var settingsRoot: View? = null
     /** The sheet's fixed top: the header strip and the panel's preview. */
     private var pinned: LinearLayout? = null
     private var appsPreview: HomePreview? = null
@@ -35,10 +36,11 @@ class SettingsActivity : Activity() {
         EventStore.init(this)
         Weather.init(this)
         TodayExtras.init(this)
-        scroll = ScrollView(this).apply { setBackgroundColor(Color.BLACK); isFillViewport = true }
+        scroll = ScrollView(this).apply { setBackgroundColor(MeegoTheme.surface(this@SettingsActivity)); isFillViewport = true }
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(N9.ipx(16), N9.ipx(24), N9.ipx(16), N9.ipx(24)) }
         scroll.addView(list)
         if (panel == null) {
+            settingsRoot = scroll
             setContentView(scroll)
             scroll.setOnApplyWindowInsetsListener { v, insets ->
                 @Suppress("DEPRECATION")
@@ -47,7 +49,8 @@ class SettingsActivity : Activity() {
             }
         } else {
             // The Customize sheet: Done floats at the bottom over a dark gradient, as Back to top does.
-            val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+            val frame = android.widget.FrameLayout(this).apply { setBackgroundColor(MeegoTheme.surface(this@SettingsActivity)) }
+            settingsRoot = frame
             val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             pinned = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(N9.ipx(16), 0, N9.ipx(16), 0)
@@ -135,6 +138,19 @@ class SettingsActivity : Activity() {
 
     /** Dock app chooser opened from Applications options. */
     private var dockPage = false
+
+    /** Theme chooser opened from Appearance, and its cover/image search. */
+    private var themePage = false
+    private var themeSearchPage = false
+    private var themeKind = MeegoTheme.KIND_FILM
+    private var themeQuery = ""
+    private var themeResults: List<MeegoTheme.Result> = emptyList()
+    private var themeSearching = false
+    private var themeSearchError: String? = null
+    private var pickingThemeImage = false
+    private val themeThumbs = HashMap<String, android.graphics.Bitmap>()
+    private var themePreviewStamp = -1L
+    private var themePreviewBmp: android.graphics.Bitmap? = null
 
     private fun feedMenuTitle(): String = when (feedPage) {
         "rss" -> "Flux RSS et podcasts"
@@ -481,7 +497,8 @@ class SettingsActivity : Activity() {
 
     private val sections: List<Section> by lazy { listOf(
         Section("Permissions", R.drawable.n9_settings_passcode, { permissionsSummary() }) { permissions() },
-        Section("Appearance", R.drawable.n9_settings_personalize, { t("Sizes, icons, gesture bar", "Tailles, icônes, barre de gestes") }) { appearancePage() },
+        Section("Appearance", R.drawable.n9_settings_personalize, {
+            t("Theme: ", "Thème : ") + MeegoTheme.summary(this) }) { appearancePage() },
         Section("Status bar", R.drawable.n9_settings_battery, { if (Apps.systemStatusBar) "Android's status bar" else "N9 status bar" }) { statusBar() },
         Section("Applications", R.drawable.n9_settings_applications, {
             val n = Apps.hidden.count { k -> Apps.installed.any { it.key == k } }
@@ -519,6 +536,9 @@ class SettingsActivity : Activity() {
 
     private fun build() {
         val y = scroll.scrollY
+        N9.init(this)
+        settingsRoot?.setBackgroundColor(MeegoTheme.surface(this))
+        scroll.setBackgroundColor(MeegoTheme.surface(this))
         list.removeAllViews()
         pinned?.setPadding(indent, 0, indent, 0)
         list.setPadding(indent, N9.ipx(24), indent, N9.ipx(24))
@@ -559,7 +579,12 @@ class SettingsActivity : Activity() {
             list.addView(View(this), LinearLayout.LayoutParams(1, N9.ipx(8)))
             for (sec in sections) item(sectionTitle(sec.name), sec.summary(), sec.icon) { goTo(sec.name) }
         } else {
-            header(if (p.name == "Feed") feedMenuTitle() else sectionTitle(p.name))
+            header(when {
+                p.name == "Feed" -> feedMenuTitle()
+                p.name == "Appearance" && themeSearchPage -> t("Cover or theme by name", "Jaquette ou thème par nom")
+                p.name == "Appearance" && themePage -> t("Theme", "Thème")
+                else -> sectionTitle(p.name)
+            })
             p.content()
         }
         list.addView(View(this), LinearLayout.LayoutParams(1, N9.ipx(40)))
@@ -575,6 +600,7 @@ class SettingsActivity : Activity() {
     private fun goTo(to: String?) {
         if (paging) return
         if (to == "Feed") feedPage = null
+        if (to != "Appearance") { themePage = false; themeSearchPage = false }
         paging = true
         val forward = to != null
         val shift = scroll.width * 0.3f * (if (forward) 1f else -1f)
@@ -587,7 +613,9 @@ class SettingsActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        if (editingDedicatedIcon != null) { editingDedicatedIcon = null; build() }
+        if (themeSearchPage) { themeSearchPage = false; build(); scroll.post { scroll.scrollTo(0, 0) } }
+        else if (themePage) { themePage = false; build(); scroll.post { scroll.scrollTo(0, 0) } }
+        else if (editingDedicatedIcon != null) { editingDedicatedIcon = null; build() }
         else if (dedicatedIconsPage) { dedicatedIconsPage = false; build() }
         else if (dockPage) { dockPage = false; build() }
         else if (editingFolderId != null) { editingFolderId = null; build() }
@@ -613,6 +641,13 @@ class SettingsActivity : Activity() {
     }
 
     private fun appearancePage() {
+        if (themeSearchPage) { themeSearch(); return }
+        if (themePage) { themeSettings(); return }
+        item(t("Theme", "Thème"), MeegoTheme.summary(this), R.drawable.n9_settings_personalize) {
+            themePage = true; build(); scroll.post { scroll.scrollTo(0, 0) }
+        }
+        note(t("OLED black current wallpaper, a picture from the phone, or a film / series / music / game cover found by name. Colours follow the picture.",
+            "Fond actuel noir OLED, image du téléphone, ou jaquette de film, série, musique ou jeu trouvée par nom. Les couleurs suivent l’image."))
         appearance()
         group("Gestures")
         switchItem("Double tap to sleep", "On an empty part of home or the status bar", Sleep.enabled(this)) { on ->
@@ -638,6 +673,253 @@ class SettingsActivity : Activity() {
               "La recherche s’ouvre en noir, meilleur résultat juste au-dessus du clavier"),
             SearchOverlay.blackBottom(this)) { SearchOverlay.setBlackBottom(this, it) }
         switchItem("Scroll bars", "Shown while a view scrolls", Apps.showScrollbars) { Apps.setShowScrollbars(it) }
+    }
+
+
+    // ---- Theme (Appearance → Theme) ----
+
+    private fun themePreview(): android.graphics.Bitmap? {
+        if (!Wallpaper.exists(this)) { themePreviewBmp = null; themePreviewStamp = -1L; return null }
+        val stamp = Wallpaper.stamp(this)
+        if (stamp != themePreviewStamp) {
+            themePreviewStamp = stamp
+            themePreviewBmp = Wallpaper.load(this)
+        }
+        return themePreviewBmp
+    }
+
+    private fun swatch(color: Int, labelText: String): View {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+        }
+        col.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(color)
+                setStroke(N9.ipx(2), 0xFF555555.toInt())
+            }
+        }, LinearLayout.LayoutParams(N9.ipx(54), N9.ipx(54)))
+        col.addView(text(labelText, 18f, N9.COLOR_INVERTED_SECONDARY_FOREGROUND, light = true).apply {
+            gravity = Gravity.CENTER; setPadding(0, N9.ipx(4), 0, 0)
+        })
+        return col
+    }
+
+    private fun themeSettings() {
+        item(t("‹ Appearance", "‹ Apparence"), null, drill = false) {
+            themePage = false; build(); scroll.post { scroll.scrollTo(0, 0) }
+        }
+        val mode = MeegoTheme.mode(this)
+        if (mode != MeegoTheme.MODE_OLED) {
+            themePreview()?.let { bmp ->
+                list.addView(android.widget.ImageView(this).apply {
+                    setImageBitmap(bmp)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    contentDescription = MeegoTheme.name(this@SettingsActivity)
+                }, LinearLayout.LayoutParams(-1, N9.ipx(240)).apply {
+                    topMargin = N9.ipx(8); bottomMargin = N9.ipx(8)
+                })
+            }
+            label(MeegoTheme.name(this))
+            val palette = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                setPadding(0, N9.ipx(6), 0, N9.ipx(10))
+            }
+            palette.addView(swatch(MeegoTheme.accent(this), "Accent"),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            palette.addView(swatch(MeegoTheme.accent2(this), "Accent 2"),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            palette.addView(swatch(MeegoTheme.surface(this), t("Background", "Fond")),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            list.addView(palette)
+            lastRow = null
+            note(t("Buttons, switches, sliders and selections use these colours, taken from the picture.",
+                "Boutons, interrupteurs, curseurs et sélections utilisent ces couleurs, prises dans l’image."))
+        }
+        group(t("Theme", "Thème"), labelled = true)
+        item((if (mode == MeegoTheme.MODE_OLED) "✓ " else "") + "Noir OLED",
+            t("Current wallpaper pure black", "Fond actuel noir pur")) {
+            Thread {
+                val ok = MeegoTheme.applyOled(this)
+                runOnUiThread {
+                    N9.init(this)
+                    Toast.makeText(this,
+                        if (ok) "Thème Noir OLED : fond actuel noir pur"
+                        else "Thème Noir OLED appliqué dans Meego Update",
+                        Toast.LENGTH_SHORT).show()
+                    build()
+                }
+            }.start()
+        }
+        note(t("Checked on every Meego activation: if Android's wallpaper was changed elsewhere, pure black is put back (unless Multitâche noir is off).",
+            "Vérifié à chaque activation de Meego : si le fond Android a été changé ailleurs, le noir pur est remis (sauf si Multitâche noir est coupé)."))
+        item((if (mode == MeegoTheme.MODE_IMAGE) "✓ " else "") +
+            t("Picture from the phone", "Image du téléphone"),
+            t("Choose a photo or picture", "Choisir une photo ou une image")) {
+            pickWallpaper(fromTheme = true)
+        }
+        item((if (mode == MeegoTheme.MODE_COVER) "✓ " else "") +
+            t("Cover or theme by name", "Jaquette ou thème par nom"),
+            t("Film, series, music, game, image", "Film, série, musique, jeu, image")) {
+            themeSearchPage = true; build(); scroll.post { scroll.scrollTo(0, 0) }
+        }
+        if (mode != MeegoTheme.MODE_OLED) {
+            item(t("Another picture", "Une autre image"), null) {
+                if (mode == MeegoTheme.MODE_COVER) {
+                    themeSearchPage = true; build(); scroll.post { scroll.scrollTo(0, 0) }
+                } else pickWallpaper(fromTheme = true)
+            }
+            note(t("Darkness, blur and parallax for the picture are in Today → Wallpaper. The phone's own wallpaper follows the theme (darkened), or the picture itself with Phone wallpaper too.",
+                "Obscurité, flou et parallaxe de l’image sont dans Aujourd’hui → Wallpaper. Le fond du téléphone suit le thème (assombri), ou l’image elle-même avec Phone wallpaper too."))
+        }
+    }
+
+    private fun themeKindLabels() = listOf(
+        MeegoTheme.KIND_FILM to "Film",
+        MeegoTheme.KIND_SERIES to t("Series", "Série"),
+        MeegoTheme.KIND_MUSIC to t("Music", "Musique"),
+        MeegoTheme.KIND_GAME to t("Game", "Jeu"),
+        MeegoTheme.KIND_IMAGE to "Image",
+    )
+
+    private fun themeSearch() {
+        item(t("‹ Theme", "‹ Thème"), null, drill = false) {
+            themeSearchPage = false; build(); scroll.post { scroll.scrollTo(0, 0) }
+        }
+        label(t("What are you looking for?", "Que cherches-tu ?"))
+        val field = EditText(this).apply {
+            setText(themeQuery)
+            setSelection(text.length)
+            hint = t("e.g. Breaking Bad, Daft Punk, Zelda, Marseille…",
+                "Ex. Breaking Bad, Daft Punk, Zelda, Marseille…")
+            setSingleLine(true)
+            setTextColor(Color.BLACK)
+            setHintTextColor(0xFF666666.toInt())
+            typeface = N9.regular
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, N9.px(24f))
+            setPadding(N9.ipx(16), N9.ipx(12), N9.ipx(16), N9.ipx(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE); cornerRadius = N9.px(10f)
+            }
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setOnEditorActionListener { _, id, _ ->
+                if (id == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                    themeQuery = text.toString(); runThemeSearch(); true
+                } else false
+            }
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
+                    themeQuery = s?.toString().orEmpty()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        list.addView(field, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = N9.ipx(6); bottomMargin = N9.ipx(12)
+        })
+        val kinds = themeKindLabels()
+        list.addView(Segments(this, kinds.map { it.second },
+            kinds.indexOfFirst { it.first == themeKind }.coerceAtLeast(0)) { i ->
+            themeKind = kinds[i].first
+            themeResults = emptyList(); themeSearchError = null
+            build()
+        }, LinearLayout.LayoutParams(-1, -2))
+        aboutButton(t("Search", "Rechercher")) { runThemeSearch() }
+        lastRow = null
+        note(t("Film and music covers: iTunes catalogue. Series: TVmaze. Games: Steam. Free images: Openverse / Wikimedia Commons. Tap a result to apply it; colours are taken from the cover.",
+            "Jaquettes film et musique : catalogue iTunes. Séries : TVmaze. Jeux : Steam. Images libres : Openverse / Wikimedia Commons. Touche un résultat pour l’appliquer ; les couleurs sont prises dans la jaquette."))
+        when {
+            themeSearching -> label(t("Searching…", "Recherche…"))
+            themeSearchError != null -> label(themeSearchError!!)
+            themeResults.isNotEmpty() -> {
+                group(t("Results", "Résultats"), labelled = true)
+                for (r in themeResults) themeResultRow(r)
+            }
+        }
+    }
+
+    private fun themeResultRow(r: MeegoTheme.Result) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = N9.ipx(104)
+            setPadding(indent, N9.ipx(8), indent, N9.ipx(8))
+            background = pressedBg()
+            setOnClickListener { applyThemeResult(r) }
+        }
+        val thumb = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(MeegoTheme.mix(MeegoTheme.surface(this@SettingsActivity), Color.WHITE, 0.10f))
+            tag = r.thumbUrl
+            contentDescription = r.title
+        }
+        themeThumbs[r.thumbUrl]?.let { thumb.setImageBitmap(it) } ?: worker.execute {
+            val bmp = MeegoTheme.thumbnail(r.thumbUrl)
+            if (bmp != null) {
+                synchronized(themeThumbs) { themeThumbs[r.thumbUrl] = bmp }
+                runOnUiThread { if (thumb.tag == r.thumbUrl) thumb.setImageBitmap(bmp) }
+            }
+        }
+        row.addView(thumb, LinearLayout.LayoutParams(N9.ipx(64), N9.ipx(88)).apply {
+            marginEnd = N9.ipx(16)
+        })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(text(r.title, 25f, Color.WHITE, bold = true).apply {
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        val sub = listOf(r.subtitle, r.source).filter { it.isNotBlank() }.joinToString(" · ")
+        if (sub.isNotBlank()) texts.addView(text(sub, 21f, N9.COLOR_INVERTED_SECONDARY_FOREGROUND, light = true).apply {
+            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        list.addView(row, fullWidth())
+    }
+
+    private fun runThemeSearch() {
+        val q = themeQuery.trim()
+        if (q.length < 2) {
+            Toast.makeText(this, t("Type a name first", "Écris d’abord un nom"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        themeSearching = true
+        themeResults = emptyList()
+        themeSearchError = null
+        build()
+        val kind = themeKind
+        Thread {
+            val found = MeegoTheme.search(kind, q)
+            runOnUiThread {
+                themeSearching = false
+                themeResults = found
+                themeSearchError = if (found.isEmpty())
+                    t("Nothing found for “$q” — try another name or kind.",
+                        "Rien trouvé pour « $q » — essaie un autre nom ou un autre type.")
+                else null
+                build()
+            }
+        }.start()
+    }
+
+    private fun applyThemeResult(r: MeegoTheme.Result) {
+        Toast.makeText(this, t("Applying theme…", "Application du thème…"), Toast.LENGTH_SHORT).show()
+        Thread {
+            val ok = MeegoTheme.applyRemote(this, r)
+            runOnUiThread {
+                if (ok) {
+                    N9.init(this)
+                    themeSearchPage = false
+                    themePage = true
+                    Toast.makeText(this, "Thème « ${r.title} » appliqué, couleurs coordonnées",
+                        Toast.LENGTH_SHORT).show()
+                    scroll.post { scroll.scrollTo(0, 0) }
+                } else {
+                    Toast.makeText(this, t("Couldn't download that cover — try another result.",
+                        "Jaquette impossible à télécharger — essaie un autre résultat."),
+                        Toast.LENGTH_LONG).show()
+                }
+                build()
+            }
+        }.start()
     }
 
     private fun statusBar() {
@@ -1264,6 +1546,10 @@ class SettingsActivity : Activity() {
         }
         feedExtrasOptions()
         group("Wallpaper")
+        if (panel == null) item(t("Theme", "Thème"), MeegoTheme.summary(this)) {
+            page = "Appearance"; themePage = true; themeSearchPage = false
+            build(); scroll.post { scroll.scrollTo(0, 0) }
+        }
         switchItem("Multitâche noir", "Le fond du multitâche Android suit le fond d'écran du téléphone : noir, ou ton fond très assombri", Wallpaper.recentsBlack(this)) { on ->
             Wallpaper.setRecentsBlack(this, on)
             if (on) Thread {
@@ -1274,7 +1560,11 @@ class SettingsActivity : Activity() {
         note("L'écran multitâche est dessiné par le système du téléphone, pas par Meego Update : son fond clair est le fond d'écran Android flouté. Ce réglage met un fond d'écran Android noir (ton fond très assombri si tu en as choisi un) pour qu'il devienne noir. L'écran de verrouillage garde le sien ; couper le réglage ne remet pas l'ancien fond du téléphone.")
         val hasWall = Wallpaper.exists(this)
         item(if (hasWall) "Change wallpaper" else "Wallpaper", null) { pickWallpaper() }
-        switchItem("Now Playing", null, NowPlayingWall.enabled(this)) { NowPlayingWall.init(this); NowPlayingWall.setEnabled(this, it) }
+        switchItem("Now Playing", null, NowPlayingWall.enabled(this) && !MeegoTheme.isOled(this)) { on ->
+            if (on && MeegoTheme.isOled(this)) {
+                Toast.makeText(this, "Thème Noir OLED : choisis une image ou une jaquette pour utiliser Now Playing", Toast.LENGTH_LONG).show()
+            } else { NowPlayingWall.init(this); NowPlayingWall.setEnabled(this, on) }
+        }
         note("While music plays, the wallpaper is the artist's photo (looked up on Deezer), or the album art when there isn't one. Needs notification access.")
         if (hasWall || NowPlayingWall.enabled(this)) {
             val steps = listOf(0f, 0.2f, 0.4f, 0.6f, 0.8f)
@@ -1291,18 +1581,19 @@ class SettingsActivity : Activity() {
             switchItem("Dark top", null, Wallpaper.topShade(this)) { Wallpaper.setTopShade(this, it); todayPreview?.invalidate() }
             if (hasWall) switchItem("Phone wallpaper too", null, Wallpaper.shareWithSystem(this)) { on ->
                 Wallpaper.setShareWithSystem(this, on)
-                // Turning it on applies the current picture straight away.
-                if (on) Thread {
-                    val ok = Wallpaper.applyToSystem(this)
+                // On: the picture itself. Off: back to the darkened theme wallpaper.
+                Thread {
+                    val ok = MeegoTheme.ensureCurrentWallpaper(this, force = true)
                     runOnUiThread { Toast.makeText(this, if (ok) "Set as the phone's wallpaper" else "Android didn't accept the wallpaper", Toast.LENGTH_SHORT).show() }
                 }.start()
             }
             if (hasWall) {
                 note("Also sets the picture as Android's home wallpaper, so Recents shows the same one. The lock screen keeps its own.")
                 item("Remove wallpaper", null, drill = false) {
-                    Wallpaper.remove(this)
-                    if (Wallpaper.recentsBlack(this)) Thread { Wallpaper.applyRecentsBlack(this) }.start()
-                    build()
+                    Thread {
+                        MeegoTheme.applyOled(this)
+                        runOnUiThread { build() }
+                    }.start()
                 }
             }
         }
@@ -1745,7 +2036,8 @@ class SettingsActivity : Activity() {
 
     /** Weather beside the date: the phone's location, a city, or off. */
     /** Android's photo picker (no storage permission needed). */
-    private fun pickWallpaper() {
+    private fun pickWallpaper(fromTheme: Boolean = false) {
+        pickingThemeImage = fromTheme
         // Android's file chooser rather than the photo picker: the picker serves a filtered copy
         // (location removed) that came out damaged for some Samsung photos, cutting the wallpaper off.
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
@@ -1800,11 +2092,19 @@ class SettingsActivity : Activity() {
             return
         }
         if (requestCode != REQ_WALLPAPER || resultCode != RESULT_OK || uri == null) return
+        val fromTheme = pickingThemeImage
+        pickingThemeImage = false
         Thread {
-            val ok = Wallpaper.save(this, uri)
-            if (ok && Wallpaper.shareWithSystem(this)) Wallpaper.applyToSystem(this)
-            else if (ok && Wallpaper.recentsBlack(this)) Wallpaper.applyRecentsBlack(this)
-            runOnUiThread { if (!ok) Toast.makeText(this, "Couldn't use that picture", Toast.LENGTH_SHORT).show(); build() }
+            // A chosen picture becomes the image theme: palette extracted from
+            // it, current Android wallpaper updated to match.
+            val ok = Wallpaper.save(this, uri) &&
+                MeegoTheme.applyFromSavedWallpaper(this, MeegoTheme.MODE_IMAGE, "Image du téléphone")
+            runOnUiThread {
+                if (!ok) Toast.makeText(this, "Couldn't use that picture", Toast.LENGTH_SHORT).show()
+                else if (fromTheme) Toast.makeText(this, "Thème image appliqué, couleurs coordonnées", Toast.LENGTH_SHORT).show()
+                N9.init(this)
+                build()
+            }
         }.start()
     }
 

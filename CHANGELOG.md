@@ -1,6 +1,12 @@
 # Changelog
 
 
+## 1.0.45-beta — 31 December 2026
+
+- **Theme in Settings** (Settings → Appearance → **Theme**, also linked from Today → Wallpaper): **Noir OLED**, **Picture from the phone**, or **Cover or theme by name** — film and music covers (iTunes catalogue), series posters (TVmaze), game capsules (Steam) and free images (Openverse / Wikimedia Commons), searched by the name you type and applied by tapping a result.
+- **Current wallpaper is OLED black when Meego activates**: in Noir OLED mode the picture is cleared, Now Playing wallpaper is off, and on every Home activation Meego Update checks Android's current home wallpaper and puts pure black back if something else replaced it (unless Multitâche noir is off), so Android Recents stays black too.
+- **Colours follow the picture**: for a chosen picture or cover, the accent, second accent, near-black surface tint and secondary text are extracted from the image itself; buttons, switches, sliders, segments, selections, settings background and the Active Frames edge use them. The phone's own wallpaper follows the theme darkened towards the surface tint, or the picture itself with Phone wallpaper too. Darkness/blur/parallax stay in Today → Wallpaper.
+
 ## 1.0.44-beta — 31 December 2026
 
 - **Android Recents no longer stays on screen**: on TCL phones the stock launcher can show Recents from its ordinary Launcher activity, with no "Recents"/"Overview" in the class name, so the 1.0.42/1.0.43 bounce let the grey multitasking screen through (31 December video). While Meego Update is the default Home, any window of the configured Recents provider or a known stock launcher is now recognised and bounced to Active Frames; SystemUI still needs a Recents-shaped class, so the shade is left alone.

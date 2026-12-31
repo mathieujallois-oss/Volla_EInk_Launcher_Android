@@ -429,6 +429,8 @@ class HomeActivity : Activity() {
         MediaWatcher.init(this)
         Weather.init(this)
         TodayExtras.init(this)
+        // Current wallpaper = the theme's (pure OLED black by default), checked
+        // again on every activation in onResume.
         Wallpaper.applyRecentsBlackOnce(this)
 
         root = FrameLayout(this).apply { setBackgroundColor(N9.COLOR_INVERTED_BACKGROUND) }
@@ -669,6 +671,9 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Meego activated: the current wallpaper must be the theme's — pure
+        // OLED black unless a picture/cover theme was chosen in Settings.
+        MeegoTheme.ensureOnActivation(this)
         LiveIcons.start(this) // Clock hands + Maps north needle, only while home is on screen
         EventStore.ensureNotificationListener()
         // Interface scale changed in Home settings: rebuild everything at the new size.
@@ -684,8 +689,11 @@ class HomeActivity : Activity() {
             pendingTour = false
             root.post { tour.start() }
         } else tour.onResume()
+        N9.init(this)
+        root.setBackgroundColor(N9.COLOR_INVERTED_BACKGROUND)
         wallpaper.topH = statusBar.barHeight + N9.px(110f) * Apps.todayScale
         wallpaper.refresh()
+        events.wallpaperLayer.refresh()
         wallpaper.blurAmount = WallpaperView.distance(home.offset, EVENTS, 3)
         wallpaper.ring(home.offset, 3)
         reopenCustomize?.let { p ->

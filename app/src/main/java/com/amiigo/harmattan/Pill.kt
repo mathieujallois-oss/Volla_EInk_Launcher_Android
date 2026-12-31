@@ -41,7 +41,10 @@ class Pill(private val kind: Kind) : Drawable() {
                 rim.shader = LinearGradient(0f, o.top, 0f, o.bottom,
                     intArrayOf(c(0x50FFFFFF, a), c(0x18FFFFFF, a), c(0x0AFFFFFF, a)), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
                 canvas.drawRoundRect(o, rad + u, rad + u, rim)
-                body.shader = LinearGradient(0f, r.top, 0f, r.bottom, c(0xFF2C2C2C.toInt(), a), c(0xFF171717.toInt(), a), Shader.TileMode.CLAMP)
+                body.shader = LinearGradient(0f, r.top, 0f, r.bottom,
+                    c(MeegoTheme.mix(N9.COLOR_INVERTED_BACKGROUND, android.graphics.Color.WHITE, 0.16f), a),
+                    c(MeegoTheme.mix(N9.COLOR_INVERTED_BACKGROUND, android.graphics.Color.WHITE, 0.07f), a),
+                    Shader.TileMode.CLAMP)
                 canvas.drawRoundRect(r, rad, rad, body)
                 // 1px lighter inner top edge.
                 edge.strokeWidth = u
@@ -54,15 +57,18 @@ class Pill(private val kind: Kind) : Drawable() {
                 rim.shader = LinearGradient(0f, o.top, 0f, o.bottom,
                     intArrayOf(c(0x14000000, a), c(0x00000000, a), c(0x6EBFBFBF, a)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
                 canvas.drawRoundRect(o, rad + u, rad + u, rim)
+                val acc = N9.COLOR_ACCENT1
                 body.shader = LinearGradient(0f, r.top, 0f, r.bottom,
-                    intArrayOf(c(0xFF234765.toInt(), a), c(0xFF1C5586.toInt(), a), c(0xFF0D4F85.toInt(), a), c(0xFF0A4D84.toInt(), a), c(0xFF083F6C.toInt(), a)),
+                    intArrayOf(c(MeegoTheme.darken(acc, 0.42f), a), c(MeegoTheme.darken(acc, 0.28f), a),
+                        c(MeegoTheme.darken(acc, 0.36f), a), c(MeegoTheme.darken(acc, 0.40f), a),
+                        c(MeegoTheme.darken(acc, 0.50f), a)),
                     floatArrayOf(0f, 0.12f, 0.5f, 0.85f, 1f), Shader.TileMode.CLAMP)
                 canvas.drawRoundRect(r, rad, rad, body)
                 // Darker sides: the inner shadow of a pressed button.
                 edge.shader = null
                 for ((w, al) in listOf(1f to 0.55f, 2.5f to 0.25f)) {
                     edge.strokeWidth = u * w
-                    edge.color = c(0xFF0A3156.toInt(), a * al)
+                    edge.color = c(MeegoTheme.darken(N9.COLOR_ACCENT1, 0.62f), a * al)
                     val e = RectF(r.left + u * w / 2, r.top + u * w / 2, r.right - u * w / 2, r.bottom - u * w / 2)
                     canvas.drawRoundRect(e, rad - u * w / 2, rad - u * w / 2, edge)
                 }

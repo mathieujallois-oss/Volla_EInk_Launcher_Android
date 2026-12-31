@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.44-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.45-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -117,6 +117,12 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
 
+
+## 1.0.45-beta — Thème : noir OLED, image du téléphone, jaquette par nom
+
+- **Réglages → Apparence → Thème** (aussi depuis Aujourd’hui → Wallpaper) : **Noir OLED**, **Image du téléphone**, ou **Jaquette ou thème par nom** — film et musique (catalogue iTunes), série (TVmaze), jeu (Steam), image libre (Openverse / Wikimedia Commons). On tape le nom, on touche le résultat, le thème s’applique.
+- **Fond actuel noir OLED à l’activation de Meego** : en Noir OLED, l’image est effacée, Now Playing est coupé, et à chaque activation de l’accueil Meego Update vérifie le fond d’écran Android actuel et remet le noir pur s’il a été changé ailleurs (sauf si Multitâche noir est coupé) ; le multitâche Android reste donc noir aussi.
+- **Couleurs coordonnées avec l’image** : accent, second accent, fond presque noir teinté et texte secondaire sont extraits de l’image ou de la jaquette ; boutons, interrupteurs, curseurs, sélections, fond des réglages et bord Active Frames les utilisent. Le fond du téléphone suit le thème assombri, ou l’image elle-même avec Phone wallpaper too.
 
 ## 1.0.44-beta — Active Frames : le multitâche Android ne reste plus affiché
 

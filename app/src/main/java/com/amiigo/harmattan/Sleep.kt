@@ -387,7 +387,7 @@ class SleepService : AccessibilityService() {
         }
     }
 
-    /** The black veil that rises from the bottom under the finger, MeeGo magenta edge on top. */
+    /** The black veil that rises from the bottom under the finger, theme-accent edge on top. */
     private inner class PeekVeilView(ctx: Context) : View(ctx) {
         private var drag = 0f
         private var past = false
@@ -437,7 +437,9 @@ class SleepService : AccessibilityService() {
             val alpha = (veilH / (height * 0.42f) * 235f * fade).toInt().coerceIn(0, 235)
             fill.color = Color.argb(alpha, 0, 0, 0)
             canvas.drawRect(0f, top, width.toFloat(), height.toFloat(), fill)
-            edge.color = Color.argb(((if (past) 255 else 160) * fade).toInt(), 230, 0, 126)
+            val acc = MeegoTheme.accent(context)
+            edge.color = Color.argb(((if (past) 255 else 160) * fade).toInt(),
+                Color.red(acc), Color.green(acc), Color.blue(acc))
             canvas.drawRect(0f, top, width.toFloat(), top + dp(3f), edge)
             if (veilH > dp(56f)) {
                 label.color = Color.argb(((if (past) 255 else 170) * fade).toInt(), 255, 255, 255)

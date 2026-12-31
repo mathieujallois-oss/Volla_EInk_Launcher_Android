@@ -26,7 +26,8 @@ import kotlin.math.min
 
 /** Settings controls drawn in the Harmattan style: choice rows, picture choices, the home preview, app grids. */
 
-private const val ACCENT = N9.COLOR_ACCENT1
+/** Theme accent, read at draw time so a picture theme recolours the controls. */
+private fun accent(ctx: Context) = MeegoTheme.accent(ctx)
 private const val TRACK = 0xFF2E2E2E.toInt()
 private const val DIM = 0xFF8C8C8C.toInt()
 
@@ -56,7 +57,7 @@ class Segments(ctx: Context, private val labels: List<String>, var selected: Int
             val x = left(i)
             val w = segW(i)
             r.set(x, N9.px(4f), x + w, height - N9.px(4f))
-            if (i == selected) { fill.color = 0xFF057CE3.toInt(); c.drawRoundRect(r, rad, rad, fill) }
+            if (i == selected) { fill.color = MeegoTheme.darken(accent(context), 0.12f); c.drawRoundRect(r, rad, rad, fill) }
             val p = if (i == selected) bold else text
             val tw = p.measureText(labels[i])
             val fm = p.fontMetrics
@@ -86,10 +87,10 @@ class StepSlider(
     enum class Glyph { TEXT, ICON }
 
     private val groove = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF3A3A3A.toInt(); strokeCap = Paint.Cap.ROUND; strokeWidth = N9.px(6f) }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT; strokeCap = Paint.Cap.ROUND; strokeWidth = N9.px(6f) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = N9.px(6f) }
     private val tick = Paint(Paint.ANTI_ALIAS_FLAG)
     private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-    private val handleRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT; style = Paint.Style.STROKE; strokeWidth = N9.px(3f) }
+    private val handleRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = N9.px(3f) }
     private val small = TextPaint(N9.textPaint(N9.regular, 18f, Color.WHITE, scaled = false))
     private val large = TextPaint(N9.textPaint(N9.regular, 32f, Color.WHITE, scaled = false))
     private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = N9.px(2.5f) }
@@ -126,7 +127,10 @@ class StepSlider(
         val gh = N9.px(8f)
         val hx = xOf(selected)
         grooveArt.setBounds(trackL.toInt(), (cy - gh / 2f).toInt(), trackR.toInt(), (cy + gh / 2f).toInt()); grooveArt.draw(c)
-        elapsedArt.setBounds(trackL.toInt(), (cy - gh / 2f).toInt(), hx.toInt().coerceAtLeast(trackL.toInt() + 1), (cy + gh / 2f).toInt()); elapsedArt.draw(c)
+        elapsedArt.setBounds(trackL.toInt(), (cy - gh / 2f).toInt(), hx.toInt().coerceAtLeast(trackL.toInt() + 1), (cy + gh / 2f).toInt())
+        elapsedArt.colorFilter = android.graphics.PorterDuffColorFilter(accent(context), android.graphics.PorterDuff.Mode.SRC_IN)
+        elapsedArt.draw(c)
+        elapsedArt.colorFilter = null
         val hs = N9.px(64f)
         c.drawBitmap(if (dragging) handleDown else handleUp, null, RectF(hx - hs / 2f, cy - hs / 2f, hx + hs / 2f, cy + hs / 2f), artPaint)
     }
@@ -165,8 +169,8 @@ class Choice(val id: String, val label: String, var icons: List<Bitmap> = emptyL
 class ChoiceStrip(ctx: Context, val choices: List<Choice>, var selected: String, private val iconsPer: Int, private val onPick: (String) -> Unit) : View(ctx) {
     private val label = TextPaint(N9.textPaint(N9.regular, N9.FONT_XXSMALL, DIM, scaled = false))
     private val labelOn = TextPaint(N9.textPaint(N9.bold, N9.FONT_XXSMALL, Color.WHITE, scaled = false))
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = N9.px(3f); color = ACCENT }
-    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF161616.toInt() }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = N9.px(3f) }
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val r = RectF()
     private val icon = N9.px(56f)
@@ -183,8 +187,12 @@ class ChoiceStrip(ctx: Context, val choices: List<Choice>, var selected: String,
         choices.forEachIndexed { i, ch ->
             val x = i * (tileW + gap)
             r.set(x, 0f, x + tileW, tileH)
+            bg.color = MeegoTheme.mix(MeegoTheme.surface(context), Color.WHITE, 0.07f)
             c.drawRoundRect(r, rad, rad, bg)
-            if (ch.id == selected) { r.inset(stroke.strokeWidth / 2, stroke.strokeWidth / 2); c.drawRoundRect(r, rad, rad, stroke) }
+            if (ch.id == selected) {
+                stroke.color = accent(context)
+                r.inset(stroke.strokeWidth / 2, stroke.strokeWidth / 2); c.drawRoundRect(r, rad, rad, stroke)
+            }
             ch.icons.take(iconsPer).forEachIndexed { j, b ->
                 val ix = x + pad + j * (icon + N9.px(6f))
                 c.drawBitmap(b, null, RectF(ix, pad, ix + icon, pad + icon), bmpPaint)
@@ -271,7 +279,7 @@ private class AppCell(ctx: Context) : View(ctx) {
     var dimChosen = false
     private val text = TextPaint(N9.textPaint(N9.regular, N9.FONT_XSMALL, Color.WHITE, scaled = false))
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT }
+    private val tick = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tickLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; strokeWidth = N9.px(3.5f)
     }
@@ -293,6 +301,7 @@ private class AppCell(ctx: Context) : View(ctx) {
             val r = N9.px(15f)
             val cx = ix + isz - N9.px(4f); val cy = iy + N9.px(4f)
             c.drawCircle(cx, cy, r + N9.px(2.5f), ring)
+            tick.color = accent(context)
             c.drawCircle(cx, cy, r, tick)
             val p = Path().apply {
                 moveTo(cx - r * 0.45f, cy + r * 0.02f); lineTo(cx - r * 0.1f, cy + r * 0.38f); lineTo(cx + r * 0.48f, cy - r * 0.32f)
@@ -403,9 +412,14 @@ class N9Switch(ctx: Context, var on: Boolean, private val onChange: (Boolean) ->
     override fun onDraw(c: Canvas) {
         val r = RectF(0f, 0f, width.toFloat(), height.toFloat())
         p.alpha = 255
+        p.colorFilter = null
         c.drawBitmap(trackOff, null, r, p)
         p.alpha = (t * 255).toInt()
+        // The on-track follows the theme accent (blanco blue in OLED mode).
+        p.colorFilter = android.graphics.PorterDuffColorFilter(
+            MeegoTheme.darken(accent(context), 0.18f), android.graphics.PorterDuff.Mode.SRC_IN)
         c.drawBitmap(trackOn, null, r, p)
+        p.colorFilter = null
         p.alpha = 255
         val k = width / 66f
         val ts = 30f * k
@@ -459,7 +473,11 @@ class IconChoices(ctx: Context, private val labels: List<String>, var selected: 
         val cw = width / columns.toFloat()
         for (i in labels.indices) {
             val r = cell(i)
-            tile.color = when { i == selected -> 0xFF1A83DA.toInt(); i == down -> 0xFF4A4A4A.toInt(); else -> 0xFF333333.toInt() }
+            tile.color = when {
+                i == selected -> MeegoTheme.darken(accent(context), 0.15f)
+                i == down -> 0xFF4A4A4A.toInt()
+                else -> MeegoTheme.mix(MeegoTheme.surface(context), Color.WHITE, 0.14f)
+            }
             c.drawRoundRect(r, N9.px(12f), N9.px(12f), tile)
             icons[i]?.let { b ->
                 val inset = N9.px(9f)

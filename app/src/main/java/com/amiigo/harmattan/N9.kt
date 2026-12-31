@@ -50,6 +50,12 @@ object N9 {
         landscape = dm.widthPixels > dm.heightPixels
         // Text size (Home settings): panel text.
         textScale = ctx.getSharedPreferences("home", Context.MODE_PRIVATE).getFloat("text_scale", 1f).coerceIn(0.7f, 1.5f)
+        // Theme colours (Settings → Appearance → Theme): OLED defaults, or the
+        // palette extracted from the chosen picture / cover. Read on every init
+        // so a theme change is picked up when Home/settings next build.
+        COLOR_ACCENT1 = MeegoTheme.accent(ctx)
+        COLOR_INVERTED_SECONDARY_FOREGROUND = MeegoTheme.secondary(ctx)
+        COLOR_INVERTED_BACKGROUND = MeegoTheme.surface(ctx)
         if (ready) return
         val r = ctx.resources
         light = r.getFont(R.font.nokia_pure_light)
@@ -74,9 +80,15 @@ object N9 {
 
     // ---- blanco palette (constants.ini [Palette]) ----
     const val COLOR_INVERTED_FOREGROUND = 0xFFFFFFFF.toInt()
-    const val COLOR_INVERTED_SECONDARY_FOREGROUND = 0xFFC8C8C8.toInt()
-    const val COLOR_INVERTED_BACKGROUND = 0xFF000000.toInt()
-    const val COLOR_ACCENT1 = 0xFF4591FF.toInt()
+    /** Tinted by the theme picture (plain #C8C8C8 in OLED mode). Set in [init]. */
+    var COLOR_INVERTED_SECONDARY_FOREGROUND = 0xFFC8C8C8.toInt()
+        private set
+    /** Pure OLED black, or the picture's near-black surface tint. Set in [init]. */
+    var COLOR_INVERTED_BACKGROUND = 0xFF000000.toInt()
+        private set
+    /** Blanco accent1 blue, or the theme picture's accent. Set in [init]. */
+    var COLOR_ACCENT1 = 0xFF4591FF.toInt()
+        private set
 
     /** The theme bitmaps are stored at this multiple of their N9 size (tools/hd_assets.py). */
     const val HD = 3

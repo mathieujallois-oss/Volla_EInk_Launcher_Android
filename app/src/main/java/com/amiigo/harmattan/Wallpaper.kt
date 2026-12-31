@@ -61,10 +61,31 @@ object Wallpaper {
         val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return false
         val tmp = File(ctx.filesDir, "wallpaper.tmp")
         tmp.outputStream().use { if (!b.compress(Bitmap.CompressFormat.JPEG, 92, it)) return false }
+        tmp.setLastModified(max(System.currentTimeMillis(), stamp(ctx) + 1000L))
         tmp.renameTo(file(ctx))
     }.getOrDefault(false)
 
     fun remove(ctx: Context) { file(ctx).delete() }
+
+    /**
+     * Save an already-decoded picture (a downloaded cover, say) as the wallpaper,
+     * atomically like [save]. Blocking.
+     */
+    fun saveBitmap(ctx: Context, bmp: Bitmap): Boolean = runCatching {
+        val dm = ctx.resources.displayMetrics
+        val target = max(dm.widthPixels, dm.heightPixels) * 2
+        val side = max(bmp.width, bmp.height)
+        val scaled = if (side > target) {
+            val k = target.toFloat() / side
+            Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt().coerceAtLeast(1),
+                (bmp.height * k).toInt().coerceAtLeast(1), true)
+        } else bmp
+        val tmp = File(ctx.filesDir, "wallpaper.tmp")
+        tmp.outputStream().use { if (!scaled.compress(Bitmap.CompressFormat.JPEG, 92, it)) return false }
+        // The stamp is the file time: make sure a same-second replacement still reads as new.
+        tmp.setLastModified(max(System.currentTimeMillis(), stamp(ctx) + 1000L))
+        tmp.renameTo(file(ctx))
+    }.getOrDefault(false)
 
     /** Also make it Android's home wallpaper, so Recents (and anything else showing it) matches. */
     fun shareWithSystem(ctx: Context) = prefs(ctx).getBoolean("wallpaper_share_system", false)
@@ -96,27 +117,14 @@ object Wallpaper {
      * one, so Recents still echoes it), so the system multitasking backdrop turns black.
      * Blocking. The lock screen keeps its own wallpaper.
      */
-    fun applyRecentsBlack(ctx: Context): Boolean = runCatching {
-        val src = load(ctx)
-        val b = if (src == null) {
-            Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF000000.toInt()) }
-        } else {
-            Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888).also { out ->
-                val c = Canvas(out)
-                c.drawBitmap(src, 0f, 0f, null)
-                c.drawColor(0xE6000000.toInt()) // 90% black over the picture
-            }
-        }
-        android.app.WallpaperManager.getInstance(ctx).setBitmap(b, null, true, android.app.WallpaperManager.FLAG_SYSTEM)
-        true
-    }.getOrDefault(false)
+    fun applyRecentsBlack(ctx: Context): Boolean = MeegoTheme.ensureCurrentWallpaper(ctx, force = true)
 
-    /** Apply the black Recents wallpaper once after the update that introduced it. */
-    fun applyRecentsBlackOnce(ctx: Context) {
-        if (!recentsBlack(ctx) || prefs(ctx).getBoolean("recents_black_applied", false)) return
-        prefs(ctx).edit().putBoolean("recents_black_applied", true).apply()
-        Thread { applyRecentsBlack(ctx) }.start()
-    }
+    /**
+     * On every Home activation, make sure Android's current wallpaper matches
+     * the theme — pure OLED black by default — and put it back if something
+     * else replaced it. (Was: apply once after the update that introduced it.)
+     */
+    fun applyRecentsBlackOnce(ctx: Context) = MeegoTheme.ensureOnActivation(ctx)
 
     /** [b] drawn to cover [dst], centred. */
     fun drawCover(c: Canvas, b: Bitmap, dst: Rect, p: Paint) {
@@ -130,13 +138,14 @@ object Wallpaper {
      * The darkening over the picture: the chosen darkness everywhere, and over it, by [top] (0..1),
      * a black shade through the date row that fades out below it.
      */
-    fun drawShade(c: Canvas, width: Int, height: Int, topH: Float, dim: Float, p: Paint, top: Float = 1f) {
+    fun drawShade(c: Canvas, width: Int, height: Int, topH: Float, dim: Float, p: Paint, top: Float = 1f,
+                  tint: Int = 0xFF000000.toInt()) {
         val d = (dim * 255).toInt().coerceIn(0, 255)
         p.shader = null
-        p.color = d shl 24
+        p.color = (d shl 24) or (tint and 0xFFFFFF)
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), p)
         if (top <= 0.004f || topH <= 1f) return
-        p.color = 0xFF000000.toInt() // full alpha, or it would fade the gradient too
+        p.color = tint or 0xFF000000.toInt() // full alpha, or it would fade the gradient too
         val end = topH * 1.8f
         fun a(x: Int) = ((x * top).toInt().coerceIn(0, 255)) shl 24
         p.shader = LinearGradient(0f, 0f, 0f, end, intArrayOf(a(0xF2), a(0xE0), 0), floatArrayOf(0f, topH / end, 1f), Shader.TileMode.CLAMP)
@@ -180,8 +189,8 @@ class WallpaperView(ctx: Context) : View(ctx) {
     var active = true
         set(v) { field = v; visibility = if (shown() != null && v) VISIBLE else GONE }
 
-    /** The picture drawn: the Now Playing one while music plays, else the chosen one. */
-    private fun shown(): Bitmap? = NowPlayingWall.picture ?: bmp
+    /** The picture drawn: none in OLED theme, else Now Playing while music plays, else the chosen one. */
+    private fun shown(): Bitmap? = if (MeegoTheme.isOled(context)) null else NowPlayingWall.picture ?: bmp
     private var lastShown: Bitmap? = null
     private var previous: Bitmap? = null
     private var fade = 1f
@@ -270,7 +279,8 @@ class WallpaperView(ctx: Context) : View(ctx) {
         // Today: the dark top for the date and weather fades in as Today arrives (it doesn't slide).
         val t = 1f - blurAmount
         val scrolled = 1f - (todayScroll / topH.coerceAtLeast(1f)).coerceIn(0f, 1f)
-        Wallpaper.drawShade(c, width, h, topH, Wallpaper.dim(context), shade, if (topShade) t * t * scrolled else 0f)
+        Wallpaper.drawShade(c, width, h, topH, Wallpaper.dim(context), shade, if (topShade) t * t * scrolled else 0f,
+            MeegoTheme.surface(context))
         c.restore()
     }
 
