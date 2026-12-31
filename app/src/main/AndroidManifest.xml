@@ -21,8 +21,6 @@
     <!-- Only granted through Shizuku/ADB when the user turns on the bottom Active Frames
          gesture, so Meego Update can switch its own accessibility service on. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
-    <!-- N9 status menu: Profil Silencieux/Bip/Sonnerie and the Volume bar. -->
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <queries>
         <intent>
@@ -91,17 +89,6 @@
                 
             </intent-filter>
         </activity>
-
-
-        <!-- The N9 status menu: Profil, Volume, Wi-Fi, Bluetooth, quick tiles. -->
-        <activity
-            android:name=".QuickSettingsActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize|uiMode"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:label="Profil"
-            android:screenOrientation="user"
-            android:taskAffinity="org.einklauncher.home.quicksettings" />
 
         <activity
             android:name=".EpubReaderActivity"

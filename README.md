@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.48-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.49-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -117,6 +117,11 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
 
+
+## 1.0.49-beta — panneau d'origine restauré, Active Frames seulement au relâchement
+
+- **Panneau esprit N9 retiré** : toucher la barre de statut (ou tirer vers le bas si Réglages rapides est choisi) rouvre le **panneau d'origine du smartphone** (réglages rapides Android), et tirer vers le bas ouvre ses notifications, comme avant la 1.0.48. Le menu Profil / Volume / Wi-Fi / Bluetooth de Meego Update est supprimé entièrement.
+- **Le swipe vers le haut ne bascule plus directement sur les Active Frames doigt encore posé** : deux chemins ouvraient avant le relâchement — Android annulant le toucher de la bande basse pour prendre son geste (ouverture immédiate), et le rebond depuis le multitâche Android pendant le glisser-maintenir. Les deux attendent maintenant le relâchement : la fenêtre reste minimisée sous le doigt, redescendre annule toujours, et seul relâcher après le seuil arrive sur les Active Frames. Si Android a volé le flux tactile (plus de relâchement visible pour la bande), l'ouverture attend la fin du toucher signalée par le téléphone, l'arrivée sur l'accueil, ou un court délai après la prise de contrôle système — jamais pendant que le doigt est encore sur la bande.
 
 ## 1.0.48-beta — geste Active Frames ralenti, menu statut esprit Nokia N9
 

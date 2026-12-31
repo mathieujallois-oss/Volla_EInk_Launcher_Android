@@ -431,21 +431,14 @@ class StatusBarView(ctx: Context) : View(ctx) {
 
     @SuppressLint("WrongConstant")
     private fun expand(settings: Boolean) {
-        // Tapping the status area opens Meego Update's N9 status menu
-        // (Profil Silencieux/Bip/Sonnerie, Volume, Wi-Fi, Bluetooth and
-        // the quick tiles), as on the N9; pulling down still opens
-        // Android's notification shade.
-        if (settings) {
-            runCatching {
-                context.startActivity(Intent(context, QuickSettingsActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-            return
-        }
+        // The phone's own Android panel, as before 1.0.48: tapping the
+        // status area opens Android quick settings, pulling down opens
+        // Android's notification shade. (The N9-style status menu was
+        // removed in 1.0.49 at the user's request.)
         runCatching {
             val sb = context.getSystemService("statusbar")
             val cls = Class.forName("android.app.StatusBarManager")
-            cls.getMethod("expandNotificationsPanel").invoke(sb)
+            cls.getMethod(if (settings) "expandSettingsPanel" else "expandNotificationsPanel").invoke(sb)
         }
     }
 }

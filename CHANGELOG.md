@@ -1,6 +1,11 @@
 # Changelog
 
 
+## 1.0.49-beta — 31 December 2026
+
+- **N9 status menu removed, phone's original panel restored**: tapping the status area (or pull-down when Quick settings is chosen) opens Android's own quick-settings panel again (`expandSettingsPanel`), pulling down opens Android's notification shade, exactly as before 1.0.48. `QuickSettingsActivity`, its manifest entry and its audio-settings permission are deleted.
+- **Slide up no longer switches straight to Active Frames with the finger still down** (31 December report): the two paths that opened frames before release are gone — Android cancelling the bottom strip's touch stream to take its own gesture over no longer commits at once, and the Android-Recents bounce no longer fires during our swipe-up-and-hold. The minimised window now stays under the finger, sliding back down still cancels, and only releasing past the threshold opens Active Frames. If Android stole the touch stream so the strip never sees the release, opening waits for a touch-interaction end, Home coming to the front, or a short quiet settle after the takeover — never while the finger is still on the strip. A Recents arriving with no bottom gesture in play (multitasking button) still bounces at once under the black cover.
+
 ## 1.0.48-beta — 31 December 2026
 
 - **Active Frames gesture slowed right down** (31 December video: "ça va beaucoup trop vite" — the whole thing was over before it could be seen): the window now minimises over a longer finger travel (380dp instead of 230dp) with a smoothstep curve that starts and ends gently instead of ease-out shrinking fastest at the start, the release threshold rises to 84dp (cancel threshold 52dp), the veil finish takes 560–940ms by finger speed instead of 230–460ms, cancelling grows back over 460ms, and Active Frames settles over 520–960ms instead of 140–500ms, Android-Recents bounce included. Semantics unchanged: only releasing past the threshold opens Active Frames, sliding back down stays in the app and never opens the dock.
