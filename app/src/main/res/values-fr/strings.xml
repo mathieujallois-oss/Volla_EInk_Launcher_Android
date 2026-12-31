@@ -5,8 +5,8 @@
     <string name="home_editor">Éditeur de l’accueil</string>
     <string name="feeds">Feed</string>
     <string name="settings">Réglages</string>
-    <string name="sleep_service_label">Meego Update : gestes et double toucher</string>
-    <string name="sleep_service_description">Permet à Meego Update d’éteindre l’écran au double toucher sur une partie vide de l’accueil et, si l’option est activée, d’ouvrir Active Frames en glissant depuis le bas dans les autres applications. Il ne lit pas le contenu de l’écran. Pendant ce glisser seulement, il garde en mémoire une image de la fenêtre pour la minimiser doucement sous le doigt ; elle est effacée à la fin du geste, jamais enregistrée ni partagée.</string>
+    <string name="sleep_service_label">Meego Update : double toucher pour éteindre</string>
+    <string name="sleep_service_description">Permet à Meego Update d’éteindre l’écran au double toucher sur une partie vide de l’accueil. Il ne lit rien et ne dessine rien par-dessus les autres applications.</string>
     <string name="search">Recherche</string>
     <string name="search_kind_app">Application</string>
     <string name="search_kind_web">Web</string>

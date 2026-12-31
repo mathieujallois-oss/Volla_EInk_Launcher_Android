@@ -26,13 +26,6 @@ class HomeActivity : Activity() {
         const val SWITCHER = 1
         const val EVENTS = 2
 
-        /** Slide up from the bottom (ActiveFramesGesture): land on Overview, not Applications. */
-        const val EXTRA_SHOW_FRAMES = "show_frames"
-        /** Finger speed (dp/s) at release, so Active Frames settles at the gesture's pace. */
-        const val EXTRA_FRAMES_VELOCITY = "frames_velocity"
-        /** "opened" (our strip) or "redirected" (Android Recents bounced). */
-        const val EXTRA_FRAMES_SOURCE = "frames_source"
-
         /** About → Take the tour: show the tour when home is shown again. */
         var pendingTour = false
 
@@ -50,34 +43,6 @@ class HomeActivity : Activity() {
     private lateinit var animator: LaunchAnimator
     private var leftHome = false
     private var resumed = false
-    private var pendingShowFrames = false
-    private var pendingFramesVelocity = 0f
-    private var pendingFramesSource: String? = null
-
-    /**
-     * How long Active Frames takes to settle, matched to how it was triggered: a fast flick
-     * lands quickly, a slow deliberate slide settles gently, and a bounce from Android's own
-     * Recents (already animated by the system, finger held) is shortest of all, so the two
-     * animations read as one motion instead of a second, slower minimise.
-     */
-    private fun framesSettleMs(): Long = when {
-        // The veil is the one animation of the bottom gesture; this only
-        // paces a panel slide when frames are asked for while already home.
-        pendingFramesSource == "redirected" -> 420L
-        pendingFramesVelocity >= 1400f -> 440L
-        pendingFramesVelocity >= 800f -> 520L
-        pendingFramesVelocity >= 350f -> 600L
-        pendingShowFrames || pendingFramesSource != null -> 680L
-        else -> LaunchAnimator.CLOSE_MS
-    }
-
-    /** Wait for the system's home transition before settling: less when the gesture was fast. */
-    private fun framesWaitMs(): Long = when {
-        pendingFramesSource == "redirected" -> 60L
-        pendingFramesVelocity >= 800f -> 120L
-        pendingFramesVelocity >= 350f -> 180L
-        else -> LaunchAnimator.MAX_WAIT_MS
-    }
 
     // ---- Home settings: the panels zoomed out (see CustomizeOverlay) ----
     private lateinit var customize: CustomizeOverlay
@@ -412,6 +377,16 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // v1.0.54-beta safety rollback: forget the removed bottom-gesture
+        // switch so no stale preference can ever re-arm an overlay.
+        getSharedPreferences("home", Context.MODE_PRIVATE).edit()
+            .remove("bottom_frames_gesture")
+            .remove("bottom_frames_last_result")
+            .remove("bottom_frames_last_at")
+            .remove("bottom_frames_last_window")
+            .remove("bottom_frames_strip_dp")
+            .remove("bottom_frames_activity_at")
+            .apply()
         N9.init(this)
         Apps.init(this)
         // App previews (screenshots) were removed; drop any pictures left from them.
@@ -483,10 +458,7 @@ class HomeActivity : Activity() {
             wallpaper.blurAmount = WallpaperView.distance(o, EVENTS, 3)
             wallpaper.ring(o, 3)
         }
-        pendingShowFrames = intent?.getBooleanExtra(EXTRA_SHOW_FRAMES, false) == true
-        pendingFramesVelocity = intent?.getFloatExtra(EXTRA_FRAMES_VELOCITY, 0f) ?: 0f
-        pendingFramesSource = intent?.getStringExtra(EXTRA_FRAMES_SOURCE)
-        home.snapTo(if (pendingShowFrames) SWITCHER else LAUNCHER, false)
+        home.snapTo(LAUNCHER, false)
         NowPlayingWall.init(this)
         NowPlayingWall.addListener { wallpaper.pictureChanged(); events.wallpaperLayer.pictureChanged() }
         events.onScroll = { pos -> wallpaper.todayScroll = pos * Apps.todayScale }
@@ -697,25 +669,7 @@ class HomeActivity : Activity() {
         Apps.refreshSystemRecents()
         switcher.refreshPreviews() // the app just left has a new snapshot
         statusBar.refresh()
-        val showFrames = pendingShowFrames
-        pendingShowFrames = false
-        if (showFrames) {
-            // Slide up from the bottom: Active Frames, whatever home was doing before.
-            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
-            if (search.isOpen) search.close(animated = false)
-            if (::dock.isInitialized) dock.show(false)
-            if (customizing) exitCustomize(animated = false)
-            launcher.exitEditMode(); switcher.exitEditMode()
-            // One animation only: the veil already minimised the window under
-            // the finger and is fading over us. Replaying home's own dimmed
-            // (alpha 0.25) minimise underneath it was the black screens and
-            // the second jump in the 31 Dec video. Frames are simply here,
-            // fully lit, when the veil lifts.
-            animator.reset()
-            home.snapTo(SWITCHER, false)
-            leftHome = false
-            root.post { SleepService.instance?.framesShown() }
-        } else if (leftHome) {
+        if (leftHome) {
             leftHome = false
             // On the N9, leaving an app put you in the open-applications view, with the
             // app's window settling into its place in the grid.
@@ -725,17 +679,16 @@ class HomeActivity : Activity() {
         }
         switcher.visibleNow = home.current == SWITCHER
         if (home.current == EVENTS) events.onShown()
-        pendingFramesVelocity = 0f; pendingFramesSource = null
     }
 
     /** The app's window card shrinks into its switcher tile; with no tile, home zooms back out. */
     private fun minimise(e: AppEntry?) {
         val tile = e?.let { switcher.tileFor(it) }
         if (e == null || tile == null || home.current != SWITCHER) {
-            animator.homeZoomOut(framesSettleMs()); return
+            animator.homeZoomOut(); return
         }
         switcher.grid.skipIncoming(e)
-        animator.close(e, tile, framesSettleMs(), framesWaitMs())
+        animator.close(e, tile)
     }
 
     /** Home's window has finished sliding/fading in: now the app can shrink into its tile, visibly. */
@@ -758,29 +711,6 @@ class HomeActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         Demo.handle(this, intent)
-        if (intent?.getBooleanExtra(EXTRA_SHOW_FRAMES, false) == true) {
-            setIntent(intent)
-            pendingFramesVelocity = intent.getFloatExtra(EXTRA_FRAMES_VELOCITY, 0f)
-            pendingFramesSource = intent.getStringExtra(EXTRA_FRAMES_SOURCE)
-            if (resumed) {
-                if (search.isOpen) search.close(animated = false)
-                if (::dock.isInitialized) dock.show(false)
-                if (customizing) exitCustomize()
-                launcher.exitEditMode(); switcher.exitEditMode()
-                animator.reset()
-                // Already home: slide to Active Frames at the gesture's pace.
-                // Already on Active Frames: stay exactly put — re-snapping the
-                // panel you are looking at reads as a bascule.
-                if (home.current != SWITCHER) {
-                    home.snapTo(SWITCHER, true, framesSettleMs().coerceIn(420L, 680L))
-                }
-                root.post { SleepService.instance?.framesShown() }
-                pendingFramesVelocity = 0f; pendingFramesSource = null
-            } else {
-                pendingShowFrames = true
-            }
-            return
-        }
         if (intent?.hasCategory(Intent.CATEGORY_HOME) != true) return
         if (search.isOpen) { search.close(); return }
         if (::dock.isInitialized) dock.show(false)
@@ -788,17 +718,8 @@ class HomeActivity : Activity() {
         if (customizing) { reopenCustomize = null; exitCustomize(wasVisible); return }
         launcher.exitEditMode(); switcher.exitEditMode()
         if (wasVisible) {
-            // A swipe-up release is also reported by Android as a Home intent.
-            // Right after bottom-gesture activity it must stay on Active
-            // Frames, not jump to Applications and back (31 Dec video).
-            val justGestured = ActiveFramesGesture.enabled(this) &&
-                System.currentTimeMillis() - ActiveFramesGesture.lastActivityAt(this) < 2500L
-            if (justGestured) {
-                if (home.current != SWITCHER) home.snapTo(SWITCHER, true, 420L)
-            } else {
-                // Home pressed while already home: go to the applications grid, then to its top.
-                if (home.current != LAUNCHER) home.snapTo(LAUNCHER, true) else launcher.pannable.scrollToTop(true)
-            }
+            // Home pressed while already home: go to the applications grid, then to its top.
+            if (home.current != LAUNCHER) home.snapTo(LAUNCHER, true) else launcher.pannable.scrollToTop(true)
         }
     }
 

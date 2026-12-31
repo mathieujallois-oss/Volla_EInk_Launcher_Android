@@ -1,6 +1,18 @@
 # Changelog
 
 
+## 1.0.54-beta — 31 December 2026
+
+- **Safety rollback of the bottom Active Frames gesture (v1.0.42-v1.0.53)**: the accessibility
+  overlay (bottom strip, black veil, window screenshot, Recents bounce) is removed entirely
+  after v1.0.53 could cover the whole screen and lock the user out. The accessibility service
+  is back to double-tap-to-sleep only: it reads nothing, draws nothing over other apps, takes
+  no screenshot and never intercepts Android's multitasking. The old gesture preference is
+  cleared on first start. Theme by image/cover (v1.0.45), the discreet app icon at the bottom
+  of each Active Frame (v1.0.46) and the phone's own quick-settings panel (v1.0.49) are kept.
+  Same package and stable signature, versionCode 299: installs over any earlier build, or
+  reinstalls cleanly after an uninstall.
+
 ## 1.0.53-beta — 31 December 2026
 
 - **Android Recents flash, second attempt** (1.0.52 still "ça ne fonctionne pas"). Three causes: the black cover was only created (addView) when the accessibility event recognised Recents, after the grey screen was already composited, so window creation itself was the flash — the cover window is now pre-created transparent whenever the gesture is on and shown by toggling alpha in the same frame; a thin watcher on Android's own bottom edge now puts that cover up at the first upward moves of an edge slide, before Recents exists at all, and lifts it shortly after the touch ends if no Recents follows; and recognition no longer returns early while the pill finger is down, so a pilfered pill slide is covered and its bounce armed at cancellation instead of leaving grey Recents behind. The black behind the minimising window is now fully opaque within the first 40dp of travel (it ramped over the whole 380dp, so was mostly transparent at the release threshold), the no-capture fallback dims to near-opaque instead of 120/255, and the cover lifts when Home reports Active Frames actually drawn rather than on a fixed 550ms timer that could precede Home's first frame. Recognition is also broadened for TCL: any launcher package coming to the front while Meego Update is Home counts as Recents (plus tlauncher/recents/quickstep packages and Recent/TaskView/Switcher classes), a watchdog bounces a still-front Recents once no touch is active so grey can never persist for seconds, the strip release path bounces too if Recents is already up, and the gesture diagnostic now shows the last front window seen (package/class) so a missed recognition is visible instead of guessed. The screenshot is captured from the first 6dp of travel so the reduced window follows the finger up and back down, and on release upward it keeps shrinking into a card rising into the Active Frames grid, melting in only at the end. Release-only semantics unchanged.

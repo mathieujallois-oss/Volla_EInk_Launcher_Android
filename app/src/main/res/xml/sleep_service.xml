@@ -1,14 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gestures only: double tap to sleep, and slide up from the bottom to Active Frames.
-     Window changes only (which app is in front); no window content is read. A screenshot is taken
-     only while the bottom gesture is being made, kept in memory to shrink the window under the
-     finger, and discarded as soon as the gesture ends; it is never saved or shared.
-     No notification timeout: the Recents bounce has to react the moment Android's
-     multitasking window starts coming up, not a beat later. -->
+<!-- Double tap to sleep: the service only turns the screen off; it listens to no events. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged|typeTouchInteractionStart|typeTouchInteractionEnd"
+    android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:notificationTimeout="0"
+    android:notificationTimeout="1000"
     android:canRetrieveWindowContent="false"
-    android:canTakeScreenshot="true"
     android:description="@string/sleep_service_description" />
