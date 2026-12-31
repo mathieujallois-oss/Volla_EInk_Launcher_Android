@@ -657,7 +657,7 @@ class SettingsActivity : Activity() {
                 if (android.os.Build.VERSION.SDK_INT < 28) Toast.makeText(this, "Needs Shizuku on this Android version", Toast.LENGTH_LONG).show()
                 else dialog().setTitle("Turn on the sleep service")
                     .setMessage("To turn the screen off, Meego Update needs its accessibility service (it doesn't read anything on screen). " +
-                        "In the next screen, tap \"Meego Update: gestures and double tap\" and switch it on.")
+                        "In the next screen, tap \"Meego Update: Active Frames and double tap\" and switch it on.")
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton("Open settings") { _, _ -> runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
                     .show()
@@ -827,8 +827,8 @@ class SettingsActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2))
         aboutButton(t("Search", "Rechercher")) { runThemeSearch() }
         lastRow = null
-        note(t("Film and music covers: iTunes catalogue. Series: TVmaze. Games: Steam. Free images: Openverse / Wikimedia Commons. Tap a result to apply it; colours are taken from the cover.",
-            "Jaquettes film et musique : catalogue iTunes. Séries : TVmaze. Jeux : Steam. Images libres : Openverse / Wikimedia Commons. Touche un résultat pour l’appliquer ; les couleurs sont prises dans la jaquette."))
+        note(t("Every kind is searched, the chosen one first: film, series and music covers from iTunes, series posters from TVmaze, games from Steam, free images from Openverse / Wikimedia Commons. So Breaking Bad searched as Film still finds the series. Tap a result to apply it; colours are taken from the cover.",
+            "Tous les types sont cherchés, celui choisi en premier : jaquettes film, série et musique iTunes, affiches de séries TVmaze, jeux Steam, images libres Openverse / Wikimedia Commons. Breaking Bad cherché en Film trouve donc la série. Touche un résultat pour l’appliquer ; les couleurs sont prises dans la jaquette."))
         when {
             themeSearching -> label(t("Searching…", "Recherche…"))
             themeSearchError != null -> label(themeSearchError!!)
@@ -892,8 +892,8 @@ class SettingsActivity : Activity() {
                 themeSearching = false
                 themeResults = found
                 themeSearchError = if (found.isEmpty())
-                    t("Nothing found for “$q” — try another name or kind.",
-                        "Rien trouvé pour « $q » — essaie un autre nom ou un autre type.")
+                    t("Nothing found for “$q” in any kind — check the spelling or try another name.",
+                        "Rien trouvé pour « $q », tous types confondus — vérifie l’orthographe ou essaie un autre nom.")
                 else null
                 build()
             }
@@ -1389,16 +1389,71 @@ class SettingsActivity : Activity() {
 
     private fun openApps() {
         group(t("Active Frames", "Active Frames"))
-        note(t(
-            "The bottom slide-up gesture from v1.0.42-v1.0.53 was removed in v1.0.54-beta: its " +
-                "accessibility overlay could cover the whole screen. Meego Update now draws nothing " +
-                "over other apps and never intercepts Android's multitasking. Active Frames remains " +
-                "the middle home panel; Android's own bottom gesture stays Android's.",
-            "Le glisser depuis le bas des v1.0.42 à v1.0.53 a été retiré en v1.0.54-beta : son " +
-                "overlay d’accessibilité pouvait couvrir tout l’écran. Meego Update ne dessine plus " +
-                "rien par-dessus les autres applications et n’intercepte jamais le multitâche Android. " +
-                "Active Frames reste le panneau central de l’accueil ; le geste du bas reste celui d’Android."
-        ))
+        // Clean-room companion principle, no overlay: Android keeps its bottom
+        // gesture, and when its Recents screen comes to the front the
+        // accessibility service brings Active Frames forward instead. Off by
+        // default, with a circuit breaker and this switch as emergency stop.
+        switchItem(
+            t("Active Frames instead of Android Recents", "Active Frames à la place du multitâche Android"),
+            t(
+                "Off by default. Android keeps its bottom gesture; when its Recents screen appears, " +
+                    "Meego Update opens Active Frames instead. No overlay, no screenshot, no touch " +
+                    "interception and no window content is read. Circuit breaker: three redirects " +
+                    "in twenty seconds, or an arrival Home does not confirm, switches this off by " +
+                    "itself. This switch is the emergency stop.",
+                "Coupé par défaut. Android garde son geste du bas ; quand son multitâche apparaît, " +
+                    "Meego Update ouvre Active Frames à la place. Aucun overlay, aucune capture, " +
+                    "aucun toucher intercepté, aucun contenu de fenêtre lu. Coupe-circuit : trois " +
+                    "redirections en vingt secondes, ou une arrivée non confirmée par l’accueil, " +
+                    "coupent l’option tout seuls. Cet interrupteur est l’arrêt d’urgence."
+            ),
+            ActiveFramesAccess.enabled(this)
+        ) { on ->
+            ActiveFramesAccess.setEnabled(this, on)
+            if (on && !Sleep.serviceOn(this)) {
+                dialog()
+                    .setTitle(t("Accessibility service needed", "Service d’accessibilité requis"))
+                    .setMessage(t(
+                        "In the next screen, tap “Meego Update: Active Frames and double tap” and " +
+                            "switch it on. It only notices which window comes to the front; it reads " +
+                            "no content, takes no screenshot and draws nothing over other apps. " +
+                            "If Android mentions restricted settings, allow them for Meego Update " +
+                            "in App info first, then come back here.",
+                        "Dans l’écran suivant, touche « Meego Update : Active Frames et double toucher » " +
+                            "et active-le. Il remarque seulement quelle fenêtre passe au premier plan ; " +
+                            "il ne lit aucun contenu, ne prend aucune capture et ne dessine rien " +
+                            "par-dessus les autres applications. Si Android parle de paramètres " +
+                            "restreints, autorise-les pour Meego Update dans les infos de l’application, " +
+                            "puis reviens ici."
+                    ))
+                    .setPositiveButton(t("Open settings", "Ouvrir les réglages")) { _, _ ->
+                        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    }
+                    .setNegativeButton(t("Later", "Plus tard"), null)
+                    .show()
+            }
+        }
+        list.addView(
+            text(
+                t("Diagnostic: ", "Diagnostic : ") + ActiveFramesAccess.diagnostic(this),
+                20f, 0xFF8C8C8C.toInt(), light = true
+            ).apply { setPadding(0, N9.ipx(4), 0, N9.ipx(12)) }
+        )
+        if (ActiveFramesAccess.enabled(this) || ActiveFramesAccess.tripped(this)) {
+            item(
+                t("Circuit breaker: stop now", "Coupe-circuit : arrêter maintenant"),
+                t("Turns the access off at once", "Coupe l’accès immédiatement"),
+                drill = false
+            ) {
+                ActiveFramesAccess.setEnabled(this, false)
+                Toast.makeText(
+                    this,
+                    t("Active Frames access stopped", "Accès Active Frames arrêté"),
+                    Toast.LENGTH_SHORT
+                ).show()
+                build()
+            }
+        }
         if (!Apps.hasUsageAccess() && !(Apps.matchRecents && SystemRecents.granted()))
             item("Allow usage access", "So Recents follows apps you open from elsewhere") {
                 startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))

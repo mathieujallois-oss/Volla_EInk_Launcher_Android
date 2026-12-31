@@ -377,29 +377,63 @@ object MeegoTheme {
     }
 
     /**
-     * Search covers/images by the name the user indicates. Film and music
-     * covers from the iTunes catalogue (FR), series posters from TVmaze,
-     * game capsules from Steam, free images from Openverse then Wikimedia
-     * Commons. Adult-flagged free images are filtered out.
+     * Search covers/images by the name the user indicates, in every kind:
+     * the chosen kind first, then the others, so "Breaking Bad" searched as
+     * Film still finds the series instead of "nothing found". Film, series
+     * and music covers from the iTunes catalogue (FR, then US when FR has
+     * nothing), series posters from TVmaze, game capsules from Steam, free
+     * images from Openverse then Wikimedia Commons. Each result keeps its
+     * real kind as its source label. Adult-flagged free images are filtered
+     * out. Sources run in parallel and one failing never empties the rest.
      * Blocking; call off the main thread.
      */
     fun search(kind: String, query: String): List<Result> {
         val q = query.trim()
         if (q.length < 2) return emptyList()
-        return runCatching {
-            when (kind) {
-                KIND_FILM -> itunes(q, "movie", "Film")
-                KIND_MUSIC -> itunes(q, "album", "Musique")
-                KIND_SERIES -> tvmaze(q)
-                KIND_GAME -> steam(q)
-                else -> openverse(q).ifEmpty { wikimedia(q) }
+        val byKind: List<Pair<String, () -> List<Result>>> = listOf(
+            KIND_FILM to { itunes(q, "movie", "movie", "Film") },
+            KIND_SERIES to { tvmaze(q) + itunes(q, "tvShow", "tvSeason", "Série") },
+            KIND_MUSIC to { itunes(q, "music", "album", "Musique") },
+            KIND_GAME to { steam(q) },
+            KIND_IMAGE to { openverse(q).ifEmpty { wikimedia(q) } },
+        )
+        val ordered = byKind.sortedBy { if (it.first == kind) 0 else 1 }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(ordered.size)
+        try {
+            val futures = ordered.map { (k, fn) ->
+                k to pool.submit<List<Result>> { runCatching { fn() }.getOrDefault(emptyList()) }
             }
-        }.getOrDefault(emptyList())
+            val out = ArrayList<Result>()
+            val seen = HashSet<String>()
+            for ((k, future) in futures) {
+                val found = runCatching { future.get() }.getOrDefault(emptyList())
+                // The chosen kind keeps its full list; the others contribute
+                // their best matches without flooding the results.
+                val cap = if (k == kind) 14 else 8
+                var added = 0
+                for (r in found) {
+                    if (added >= cap) break
+                    val key = r.title.lowercase() + "|" + r.source.lowercase() + "|" + r.imageUrl
+                    if (!seen.add(key)) continue
+                    out += r
+                    added++
+                }
+            }
+            return out
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
-    private fun itunes(q: String, entity: String, source: String): List<Result> {
-        val url = "https://itunes.apple.com/search?term=${enc(q)}&country=FR&media=" +
-            (if (entity == "movie") "movie" else "music") +
+    private fun itunes(q: String, media: String, entity: String, source: String): List<Result> {
+        // FR first; a title absent from the French catalogue (or a series
+        // searched as a film) is then looked up in the US catalogue.
+        val fr = itunesCountry(q, media, entity, source, "FR")
+        return fr.ifEmpty { itunesCountry(q, media, entity, source, "US") }
+    }
+
+    private fun itunesCountry(q: String, media: String, entity: String, source: String, country: String): List<Result> {
+        val url = "https://itunes.apple.com/search?term=${enc(q)}&country=$country&media=$media" +
             "&entity=$entity&limit=14"
         val results = httpJson(url)?.optJSONArray("results") ?: return emptyList()
         val out = ArrayList<Result>()
@@ -407,7 +441,12 @@ object MeegoTheme {
             val o = results.optJSONObject(i) ?: continue
             val art = o.optString("artworkUrl100")
             if (art.isBlank()) continue
-            val title = o.optString("trackName").ifBlank { o.optString("collectionName") }
+            // Seasons and albums are named by their collection; a track name
+            // there would be one episode or one song.
+            val title = if (entity == "movie")
+                o.optString("trackName").ifBlank { o.optString("collectionName") }
+            else
+                o.optString("collectionName").ifBlank { o.optString("trackName") }
             if (title.isBlank()) continue
             val artist = o.optString("artistName")
             val year = o.optString("releaseDate").take(4)

@@ -46,13 +46,39 @@ object Sleep {
     }.getOrDefault(false)
 }
 
-/** Only used to turn the screen off (Settings → Accessibility → Meego Update). Reads nothing. */
+/**
+ * Meego Update's accessibility service. It reads no window content, takes no
+ * screenshot, performs no gesture and draws nothing over other apps. It only
+ * (a) turns the screen off for double-tap-to-sleep and (b) when the opt-in
+ * Active Frames access is on, notices Android's Recents window coming to the
+ * front so Active Frames can replace it (see [ActiveFramesAccess], including
+ * its circuit breaker). Only package/class names of foreground windows are
+ * looked at, in memory.
+ */
 class SleepService : AccessibilityService() {
     companion object { @Volatile var instance: SleepService? = null }
 
-    override fun onServiceConnected() { instance = this }
+    private var lastForegroundPackage: String? = null
+
+    override fun onServiceConnected() {
+        instance = this
+        lastForegroundPackage = null
+    }
+
     override fun onDestroy() { instance = null; super.onDestroy() }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString().orEmpty()
+        if (pkg.isBlank() || pkg == "android") return
+        val cls = event.className?.toString().orEmpty()
+        val previous = lastForegroundPackage
+        ActiveFramesAccess.onWindowChanged(this, pkg, cls, previous)
+        // Dialogs and popup windows of the same app keep that app as the
+        // previous foreground window; every real foreground change replaces it.
+        if (pkg != previous) lastForegroundPackage = pkg
+    }
+
     override fun onInterrupt() {}
 
     fun lock(): Boolean = Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)

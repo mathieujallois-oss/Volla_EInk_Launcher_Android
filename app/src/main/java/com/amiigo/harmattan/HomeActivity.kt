@@ -31,6 +31,9 @@ class HomeActivity : Activity() {
 
         /** Go back into Home settings on this panel when home is shown again (after the sheet, or a rebuild). */
         var reopenCustomize: Int? = null
+
+        /** Android Recents was recognised: land on Active Frames when home is shown. */
+        var pendingActiveFrames = false
     }
 
     private lateinit var root: FrameLayout
@@ -377,6 +380,8 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(ActiveFramesAccess.EXTRA_OPEN_ACTIVE_FRAMES, false) == true)
+            pendingActiveFrames = true
         // v1.0.54-beta safety rollback: forget the removed bottom-gesture
         // switch so no stale preference can ever re-arm an overlay.
         getSharedPreferences("home", Context.MODE_PRIVATE).edit()
@@ -647,8 +652,17 @@ class HomeActivity : Activity() {
         }
         resumed = true
         inOwnSheet = false
+        // Android Recents recognised by the accessibility service: land
+        // straight on Active Frames and confirm arrival to its circuit breaker.
+        val openFrames = pendingActiveFrames
+        if (openFrames) {
+            pendingActiveFrames = false
+            leftHome = false
+            home.snapTo(SWITCHER, false)
+            ActiveFramesAccess.confirmArrival(this)
+        }
         // Once, on the first start (and again from About → Take the tour).
-        if (!customizing && Demo.items == null && (pendingTour || !TourOverlay.done(this)) && !tour.showing) {
+        if (!openFrames && !customizing && Demo.items == null && (pendingTour || !TourOverlay.done(this)) && !tour.showing) {
             pendingTour = false
             root.post { tour.start() }
         } else tour.onResume()
@@ -711,6 +725,18 @@ class HomeActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         Demo.handle(this, intent)
+        if (intent?.getBooleanExtra(ActiveFramesAccess.EXTRA_OPEN_ACTIVE_FRAMES, false) == true) {
+            if (::dock.isInitialized) dock.show(false)
+            launcher.exitEditMode(); switcher.exitEditMode()
+            if (resumed) {
+                pendingActiveFrames = false
+                leftHome = false
+                home.snapTo(SWITCHER, false)
+                switcher.visibleNow = true
+                ActiveFramesAccess.confirmArrival(this)
+            } else pendingActiveFrames = true
+            return
+        }
         if (intent?.hasCategory(Intent.CATEGORY_HOME) != true) return
         if (search.isOpen) { search.close(); return }
         if (::dock.isInitialized) dock.show(false)

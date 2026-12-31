@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.0.56-beta — 31 December 2026
+
+- **Active Frames access, clean-room and with a circuit breaker.** Inspired by the
+  companion-service principle of Ripe / Ripe Powerup, with no copied code: Android keeps
+  its bottom gesture, and when its Recents screen comes to the front, Meego Update opens
+  its own Active Frames panel instead. Unlike v1.0.42-v1.0.53 there is no accessibility
+  overlay, no bottom strip, no touch interception, no screenshot and no window-content
+  reading — the service only receives foreground-window changes (package/class names).
+  The option is **off by default** in Settings > Overview > "Active Frames instead of
+  Android Recents" (also in the Overview home sheet), with a visible diagnostic and a
+  "Circuit breaker: stop now" emergency stop. The breaker also trips by itself: three
+  redirects in twenty seconds, a launch Android refuses, or an arrival Home does not
+  confirm within four seconds switch the option off, leaving Android's Recents usable.
+  Broad recognition of the phone's Recents provider (TCL shows Recents from its launcher
+  activity) only applies while Meego Update is the default home and the previous window
+  was an ordinary app, so opening another launcher deliberately is untouched. Ripe
+  Powerup itself cannot be called: it is signature-protected for genuine Ripe builds.
+  Same package and stable signature, versionCode 301: installs over v1.0.55-beta, and
+  from then on "Check for updates" can install later builds from About.
+- **Cover search looks in every kind.** "Breaking Bad" searched as Film found nothing,
+  because only the chosen kind's catalogue was queried and Breaking Bad is a series.
+  Theme cover search now queries film, series, music, game and free images in parallel,
+  the chosen kind first and each result labelled with its real kind; iTunes falls back
+  from the FR catalogue to the US one, and series seasons are searched on iTunes too,
+  beside TVmaze.
+
 ## 1.0.55-beta — 31 December 2026
 
 - **About > Check for updates works from the phone.** It never could before: it only looked at

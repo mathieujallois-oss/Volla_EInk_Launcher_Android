@@ -5,8 +5,8 @@
     <string name="home_editor">Éditeur de l’accueil</string>
     <string name="feeds">Feed</string>
     <string name="settings">Réglages</string>
-    <string name="sleep_service_label">Meego Update : double toucher pour éteindre</string>
-    <string name="sleep_service_description">Permet à Meego Update d’éteindre l’écran au double toucher sur une partie vide de l’accueil. Il ne lit rien et ne dessine rien par-dessus les autres applications.</string>
+    <string name="sleep_service_label">Meego Update : Active Frames et double toucher</string>
+    <string name="sleep_service_description">Éteint l’écran au double toucher sur l’accueil et, seulement si tu l’actives dans les réglages, remarque le multitâche Android au premier plan pour ouvrir Active Frames à la place. Il ne lit aucun contenu de fenêtre, ne prend aucune capture, ne fait aucun geste et ne dessine rien par-dessus les autres applications.</string>
     <string name="search">Recherche</string>
     <string name="search_kind_app">Application</string>
     <string name="search_kind_web">Web</string>

@@ -122,9 +122,10 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-        <!-- Double tap to sleep only. No overlay, no bottom gesture, no Recents interception:
-             the v1.0.42-v1.0.53 accessibility overlay was removed in v1.0.54-beta after it
-             could cover the screen. Reads nothing. -->
+        <!-- Double tap to sleep, plus opt-in Active Frames access (off by default):
+             foreground-window changes only. No overlay, no bottom strip, no touch
+             interception, no screenshot, no window content. The v1.0.42-v1.0.53
+             overlay that could cover the screen stays removed. -->
         <service
             android:name=".SleepService"
             android:exported="false"
