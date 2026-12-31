@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.59-beta — 31 December 2026
+
+- **Black filter over the panels removed** (31 December photo: status bar
+  bright, everything else dark). The dock's black transparency wave could
+  freeze mid-dismissal while home was hidden — leaving for an app, rotating,
+  or a cancelled fade — and `DockView.show(false)` then no-opped because the
+  dock was already hidden, so nothing ever cleared the veil. The wave now
+  snaps away whenever the dock is hidden: on pause, on rotation, on every
+  resume and on every Home intent, together with any return-from-app fade
+  and any launcher-grid opacity left mid-fade. Edit mode and an open folder
+  keep their deliberate dimming. Same package and stable signature,
+  versionCode 304: installs over v1.0.58-beta, or through About > Check
+  for updates.
+
 ## 1.0.58-beta — 31 December 2026
 
 - **Visible way back from the Active Frames settings menu** (31 December

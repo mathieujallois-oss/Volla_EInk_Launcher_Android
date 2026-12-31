@@ -90,25 +90,68 @@ class HomeActivity : Activity() {
      */
     private fun fadeDockBackdrop(on: Boolean) {
         if (!::dockBackdrop.isInitialized) return
-        dockWave?.cancel()
+        dockWave?.cancel(); dockWave = null
         // Whatever an older fade left behind, the home itself stays opaque.
         for (v in listOf(wallpaper, home, gradient, statusBar)) {
             v.animate().cancel()
             if (v !== statusBar && v !== gradient || !customizing) v.alpha = 1f
         }
+        val target = if (on) 1f else 0f
+        if (dockBackdrop.progress == target) {
+            dockBackdrop.visibility = if (on) View.VISIBLE else View.INVISIBLE
+            return
+        }
         dockBackdrop.visibility = View.VISIBLE
         dockWave = android.animation.ValueAnimator
-            .ofFloat(dockBackdrop.progress, if (on) 1f else 0f).apply {
+            .ofFloat(dockBackdrop.progress, target).apply {
                 duration = if (on) 560 else 460
                 interpolator = Ease.inOutExpo
                 addUpdateListener { dockBackdrop.progress = it.animatedValue as Float }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationCancel(a: android.animation.Animator) {
+                        // A wave cancelled while the dock is hidden (leaving
+                        // home, rotating, a new fade) must never freeze as a
+                        // black filter over the panels: snap it away.
+                        if (!::dock.isInitialized || !dock.shown) {
+                            dockBackdrop.progress = 0f
+                            dockBackdrop.visibility = View.INVISIBLE
+                        }
+                    }
                     override fun onAnimationEnd(a: android.animation.Animator) {
-                        if (dockBackdrop.progress <= 0f) dockBackdrop.visibility = View.INVISIBLE
+                        if (dockWave !== a) return
+                        dockWave = null
+                        dockBackdrop.progress = target
+                        if (target <= 0f) dockBackdrop.visibility = View.INVISIBLE
                     }
                 })
                 start()
             }
+    }
+
+    /** Snap the dock's black wave away whenever the dock itself is hidden. */
+    private fun clearDockVeil() {
+        if (!::dockBackdrop.isInitialized) return
+        if (::dock.isInitialized && dock.shown) return
+        dockWave?.cancel(); dockWave = null
+        dockBackdrop.progress = 0f
+        dockBackdrop.visibility = View.INVISIBLE
+    }
+
+    /**
+     * No transient dimming may survive a return to home. The status bar
+     * staying bright while every panel sits under a black filter is the
+     * signature of a dock wave (or a return-from-app fade) frozen mid-way
+     * while home was hidden: clear them all, every resume, unconditionally.
+     */
+    private fun clearTransientVeils() {
+        clearDockVeil()
+        if (!customizing) {
+            wallpaper.animate().cancel(); wallpaper.alpha = 1f
+            home.animate().cancel()
+            home.alpha = 1f; home.scaleX = 1f; home.scaleY = 1f
+            gradient.alpha = 1f; statusBar.alpha = 1f
+        }
+        launcher.grid.restoreOpacities()
     }
 
     // ---- the MeeGo dock: swipe down, then back (aller-retour) ----
@@ -479,6 +522,7 @@ class HomeActivity : Activity() {
         super.onConfigurationChanged(newConfig)
         N9.init(this)
         if (::dock.isInitialized) dock.show(false)
+        clearDockVeil()
         if (::search.isInitialized) search.top0 = home.top
         wallpaper.topH = statusBar.barHeight + N9.px(110f) * Apps.todayScale
         wallpaper.refresh()
@@ -652,6 +696,7 @@ class HomeActivity : Activity() {
         }
         resumed = true
         inOwnSheet = false
+        clearTransientVeils()
         // Android Recents recognised by the accessibility service: land
         // straight on Active Frames and confirm arrival to its circuit breaker.
         val openFrames = pendingActiveFrames
@@ -714,6 +759,8 @@ class HomeActivity : Activity() {
     override fun onPause() {
         super.onPause()
         if (::dock.isInitialized) dock.show(false)
+        // The wave must not freeze mid-way while home is hidden.
+        clearDockVeil()
         LiveIcons.stop()
         resumed = false
         switcher.visibleNow = false
@@ -727,6 +774,7 @@ class HomeActivity : Activity() {
         Demo.handle(this, intent)
         if (intent?.getBooleanExtra(ActiveFramesAccess.EXTRA_OPEN_ACTIVE_FRAMES, false) == true) {
             if (::dock.isInitialized) dock.show(false)
+            clearTransientVeils()
             launcher.exitEditMode(); switcher.exitEditMode()
             if (resumed) {
                 pendingActiveFrames = false
@@ -740,6 +788,7 @@ class HomeActivity : Activity() {
         if (intent?.hasCategory(Intent.CATEGORY_HOME) != true) return
         if (search.isOpen) { search.close(); return }
         if (::dock.isInitialized) dock.show(false)
+        clearTransientVeils()
         val wasVisible = resumed && hasWindowFocus()
         if (customizing) { reopenCustomize = null; exitCustomize(wasVisible); return }
         launcher.exitEditMode(); switcher.exitEditMode()

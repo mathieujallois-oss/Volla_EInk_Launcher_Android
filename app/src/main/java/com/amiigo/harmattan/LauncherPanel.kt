@@ -232,6 +232,9 @@ class LauncherButton(ctx: Context, var item: LItem) : View(ctx) {
         }
     }
 
+    /** Snap to the resting opacity, cancelling any fade left mid-way. */
+    fun snapOpacity() { opacityAnim?.cancel(); opacityAnim = null; alpha = targetOpacity }
+
     /** zoom-duration 250, zoom-easing-curve outexpo (or as given). */
     fun animateZoom(to: Float, curve: android.animation.TimeInterpolator = Ease.outExpo, end: (() -> Unit)? = null) {
         zoomAnim?.cancel()
@@ -589,6 +592,18 @@ class LauncherGrid(ctx: Context, private val panel: LauncherPanel) : ViewGroup(c
             b.animateOpacity(to)
         }
         for (b in folderButtons) if (b !== dragged) b.animateOpacity(if (editMode) 0.5f else 1f)
+    }
+
+    /**
+     * Resting opacities, snapped: a fade frozen while home was hidden must
+     * not leave the whole grid under a black filter on return. Edit mode
+     * and an open folder keep their deliberate dimming.
+     */
+    fun restoreOpacities() {
+        if (editMode || openFolder != null) return
+        folderP = 0f
+        updateOpacities()
+        for (b in mainButtons + folderButtons) if (b !== dragged) b.snapOpacity()
     }
 
     fun toggleFolder(f: Folder) { if (openFolder?.id == f.id) closeFolder() else openFolderAnimated(f) }

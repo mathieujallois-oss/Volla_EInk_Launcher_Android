@@ -100,7 +100,12 @@ class DockView(ctx: Context) : View(ctx) {
     }
 
     fun show(on: Boolean) {
-        if (on == shown) return
+        if (on == shown) {
+            // Already hidden: still tell home, so a black wave frozen
+            // mid-dismissal is cleared instead of filtering the panels.
+            if (!on) onShownChanged?.invoke(false)
+            return
+        }
         shown = on
         onShownChanged?.invoke(on)
         if (on) refresh()
