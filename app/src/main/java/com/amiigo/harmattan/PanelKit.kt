@@ -120,10 +120,19 @@ class BackToTopButton(ctx: Context, private val label: String = "Back to top", p
     }
 }
 
-/** Android's notification panel (or quick settings with [settings]), as a pull on the status bar opens it. */
+/** Pulling down: notifications open Android's shade; quick settings opens
+ *  Meego Update's own N9 status menu (Profil / Volume / Wi-Fi / Bluetooth
+ *  and the TCL tiles), not Android's panel. */
 fun expandShade(ctx: Context, settings: Boolean = false) {
+    if (settings) {
+        runCatching {
+            ctx.startActivity(Intent(ctx, QuickSettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        return
+    }
     runCatching {
         val sb = ctx.getSystemService("statusbar")
-        Class.forName("android.app.StatusBarManager").getMethod(if (settings) "expandSettingsPanel" else "expandNotificationsPanel").invoke(sb)
+        Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sb)
     }
 }

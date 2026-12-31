@@ -61,19 +61,22 @@ class HomeActivity : Activity() {
      * animations read as one motion instead of a second, slower minimise.
      */
     private fun framesSettleMs(): Long = when {
-        pendingFramesSource == "redirected" -> 140L
-        pendingFramesVelocity >= 1400f -> 240L
-        pendingFramesVelocity >= 800f -> 310L
-        pendingFramesVelocity >= 350f -> 390L
-        pendingShowFrames || pendingFramesSource != null -> 500L
+        // Slowed right down (31 Dec video: the whole thing was over before
+        // it could be seen). Even the Android-Recents bounce now settles
+        // visibly instead of snapping.
+        pendingFramesSource == "redirected" -> 520L
+        pendingFramesVelocity >= 1400f -> 600L
+        pendingFramesVelocity >= 800f -> 720L
+        pendingFramesVelocity >= 350f -> 840L
+        pendingShowFrames || pendingFramesSource != null -> 960L
         else -> LaunchAnimator.CLOSE_MS
     }
 
     /** Wait for the system's home transition before settling: less when the gesture was fast. */
     private fun framesWaitMs(): Long = when {
-        pendingFramesSource == "redirected" -> 0L
-        pendingFramesVelocity >= 800f -> 40L
-        pendingFramesVelocity >= 350f -> 90L
+        pendingFramesSource == "redirected" -> 60L
+        pendingFramesVelocity >= 800f -> 120L
+        pendingFramesVelocity >= 350f -> 180L
         else -> LaunchAnimator.MAX_WAIT_MS
     }
 
@@ -762,7 +765,7 @@ class HomeActivity : Activity() {
                 if (customizing) exitCustomize()
                 launcher.exitEditMode(); switcher.exitEditMode()
                 // Already home: slide to Active Frames at the gesture's pace, not a fixed 250ms.
-                home.snapTo(SWITCHER, true, framesSettleMs().coerceIn(180L, 420L))
+                home.snapTo(SWITCHER, true, framesSettleMs().coerceIn(520L, 960L))
                 pendingFramesVelocity = 0f; pendingFramesSource = null
             } else {
                 pendingShowFrames = true

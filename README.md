@@ -1,6 +1,6 @@
 # Meego Update
 
-**Meego Update** — base Project AmiiGo 1.0.47-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
+**Meego Update** — base Project AmiiGo 1.0.48-beta (Harmattan Home), qui remplace l'ancien lanceur MeeGo dans le dépôt `Meego_Update`. Même package Android et même signature stable que MeeGo : installation par-dessus, sans désinstaller. Nom affiché sur le smartphone : **Meego Update**.
 
 ---
 
@@ -117,6 +117,11 @@ The Nokia Pure fonts, the Blanco theme artwork and the other firmware material i
 The N9 firmware image itself is **not** included and isn't needed to build the app.
 
 
+
+## 1.0.48-beta — geste Active Frames ralenti, menu statut esprit Nokia N9
+
+- **Le geste Active Frames est beaucoup plus lent et suit le doigt** (vidéo du 31 décembre : « ça va beaucoup trop vite ») : la fenêtre se minimise en douceur sur une course plus longue (380 dp au lieu de 230) avec une courbe qui démarre et finit lentement au lieu de rétrécir d'un coup, le seuil de relâchement monte à 84 dp, et l'arrivée sur les Active Frames prend de 560 à 940 ms selon la vitesse du geste au lieu de 230 à 460 ms. Redescendre avant de relâcher annule toujours et reste dans l'application.
+- **Menu statut esprit Nokia N9** : toucher la barre de statut (ou tirer vers le bas si Réglages rapides est choisi) ouvre maintenant le menu de Meego Update au lieu du panneau Android, dans l'esprit de la capture N9 — **Profil** avec le contrôle segmenté **Silencieux / Bip / Sonnerie**, **Volume** avec la barre violette, lignes **Wi-Fi** (nom du réseau, Connecté) et **Bluetooth** — en reprenant les éléments de la capture TCL d'origine : heure et date, lecture en cours, luminosité et Auto, Données mobiles, Mode Avion, Rotation automatique, Emplacement, Wallet, Vibreur, Lampe de poche, Mode sombre, économie d'énergie, Mode Lecture, Correction couleur, lecteur QR, Ne pas déranger, Point d'accès, commandes de contrôle, Confort des yeux, TCL Share et Très sombre, en tuiles rondes sur noir OLED. Ce qu'Android laisse un lanceur changer se change directement (profil, volume, lampe, vibreur, rotation et luminosité si l'autorisation est donnée, Ne pas déranger si l'accès est accordé) ; les autres tuiles ouvrent le réglage système correspondant, Android réservant ces interrupteurs à son propre panneau, et affichent l'état réel quand il est lisible.
 
 ## 1.0.47-beta — geste Active Frames : déclenchement corrigé
 

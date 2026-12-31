@@ -369,11 +369,11 @@ class SleepService : AccessibilityService() {
         private var tracker: VelocityTracker? = null
         private var downAt = 0L
 
-        private val commitThreshold: Float get() = dp(52f).toFloat()
+        private val commitThreshold: Float get() = dp(84f).toFloat()
         // Android may cancel the stream well before the release threshold when
         // its own bottom gesture takes over; a clear upward travel by then is
         // the gesture, not a cancel back into the app.
-        private val cancelThreshold: Float get() = dp(30f).toFloat()
+        private val cancelThreshold: Float get() = dp(52f).toFloat()
 
         /** Upward finger speed in dp/s, with a mean-speed floor for slow slides. */
         private fun velocity(event: MotionEvent, dy: Float): Float {
@@ -393,11 +393,14 @@ class SleepService : AccessibilityService() {
             tracking = false
             tracker?.recycle(); tracker = null
             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            // Deliberately slow (31 Dec video: "ça va beaucoup trop vite"):
+            // even a fast flick takes over half a second to settle, a slow
+            // slide nearly a second, so the minimise is actually seen.
             val finishMs = when {
-                velocity >= 1400f -> 230L
-                velocity >= 800f -> 300L
-                velocity >= 350f -> 380L
-                else -> 460L
+                velocity >= 1400f -> 560L
+                velocity >= 800f -> 680L
+                velocity >= 350f -> 800L
+                else -> 940L
             }
             veil?.finish(commit = true, durationMs = finishMs) { removeVeil() }
             ActiveFramesGesture.openFrames(this@SleepService, "opened", velocity)
@@ -409,7 +412,7 @@ class SleepService : AccessibilityService() {
             finished = true
             tracking = false
             tracker?.recycle(); tracker = null
-            veil?.finish(commit = false, durationMs = 210L) { removeVeil() }
+            veil?.finish(commit = false, durationMs = 460L) { removeVeil() }
             if (record) ActiveFramesGesture.record(this@SleepService, "cancelled")
         }
 
@@ -571,13 +574,15 @@ class SleepService : AccessibilityService() {
         }
 
         /** Finger travel (px) for the full minimise; the release threshold sits well inside it. */
-        private fun fullDrag(): Float = dp(230f).toFloat()
+        private fun fullDrag(): Float = dp(380f).toFloat()
 
         override fun onDraw(canvas: Canvas) {
             if (drag <= 0f || width == 0 || height == 0) return
             val progress = (drag / fullDrag()).coerceIn(0f, 1f)
-            // Gentle ease-out: the window starts minimising slowly, never jumps.
-            val eased = 1f - (1f - progress) * (1f - progress)
+            // Smoothstep, not ease-out: ease-out shrank fastest at the very
+            // start, which read as instant. This starts and ends gently and
+            // the window visibly follows the finger the whole way.
+            val eased = progress * progress * (3f - 2f * progress)
             val bitmap = window
             if (bitmap == null || bitmap.isRecycled) {
                 // Fallback: plain black veil rising from the bottom, accent
@@ -601,11 +606,11 @@ class SleepService : AccessibilityService() {
             // The window itself, shrinking gently and rising a little with
             // the finger. At full drag it is about 70% of the screen: clearly
             // a frame in the making, still fully readable.
-            val scale = 1f - 0.30f * eased
+            val scale = 1f - 0.26f * eased
             val cardW = width * scale
             val cardH = height * scale
             val cx = width / 2f
-            val cy = height / 2f - drag * 0.16f
+            val cy = height / 2f - drag * 0.10f
             card.set(cx - cardW / 2f, cy - cardH / 2f, cx + cardW / 2f, cy + cardH / 2f)
             val radius = dp(20f) * eased
             // Soft shadow under the shrinking window.
