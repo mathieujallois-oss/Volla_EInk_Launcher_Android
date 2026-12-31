@@ -715,7 +715,9 @@ class SettingsActivity : Activity() {
             themePreview()?.let { bmp ->
                 list.addView(android.widget.ImageView(this).apply {
                     setImageBitmap(bmp)
-                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    // Whole picture, never cropped, as home shows it.
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    setBackgroundColor(MeegoTheme.surface(this@SettingsActivity))
                     contentDescription = MeegoTheme.name(this@SettingsActivity)
                 }, LinearLayout.LayoutParams(-1, N9.ipx(240)).apply {
                     topMargin = N9.ipx(8); bottomMargin = N9.ipx(8)
@@ -770,8 +772,8 @@ class SettingsActivity : Activity() {
                     themeSearchPage = true; build(); scroll.post { scroll.scrollTo(0, 0) }
                 } else pickWallpaper(fromTheme = true)
             }
-            note(t("Darkness, blur and parallax for the picture are in Today → Wallpaper. The phone's own wallpaper follows the theme (darkened), or the picture itself with Phone wallpaper too.",
-                "Obscurité, flou et parallaxe de l’image sont dans Aujourd’hui → Wallpaper. Le fond du téléphone suit le thème (assombri), ou l’image elle-même avec Phone wallpaper too."))
+            note(t("The picture is fitted to the screen without being cropped: it stays whole, centred over its own darkened blur. Darkness, blur and parallax are in Today → Wallpaper. The phone's own wallpaper follows the theme (darkened), or the picture itself with Phone wallpaper too.",
+                "L’image est adaptée à l’écran sans être coupée : elle reste entière, centrée sur son écho flou assombri. Obscurité, flou et parallaxe sont dans Aujourd’hui → Wallpaper. Le fond du téléphone suit le thème (assombri), ou l’image elle-même avec Phone wallpaper too."))
         }
     }
 
@@ -849,7 +851,7 @@ class SettingsActivity : Activity() {
             setOnClickListener { applyThemeResult(r) }
         }
         val thumb = android.widget.ImageView(this).apply {
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setBackgroundColor(MeegoTheme.mix(MeegoTheme.surface(this@SettingsActivity), Color.WHITE, 0.10f))
             tag = r.thumbUrl
             contentDescription = r.title

@@ -288,7 +288,7 @@ object MeegoTheme {
         if (m != MODE_OLED && !share && !recentsBlack) return true // user opted out of touching Android's wallpaper
         if (m == MODE_OLED && !recentsBlack && !force) return true // explicit opt-out respected
 
-        val signature = listOf(m, Wallpaper.stamp(ctx), accent(ctx), surface(ctx), share, recentsBlack)
+        val signature = listOf(m, Wallpaper.stamp(ctx), accent(ctx), surface(ctx), share, recentsBlack, "fit1")
             .joinToString("|")
         val wm = android.app.WallpaperManager.getInstance(ctx)
         val currentId = runCatching {
@@ -303,12 +303,14 @@ object MeegoTheme {
         val bitmap: Bitmap = when {
             m == MODE_OLED -> Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
                 .apply { eraseColor(Color.BLACK) }
-            share -> Wallpaper.load(ctx) ?: return false
+            // Fitted to the screen, whole picture visible: handed the raw
+            // picture, Android would cover-crop it itself.
+            share -> Wallpaper.load(ctx)?.let { Wallpaper.fittedBitmap(ctx, it, surface(ctx)) }
+                ?: return false
             else -> {
                 val src = Wallpaper.load(ctx) ?: return false
-                Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888).also { out ->
+                Wallpaper.fittedBitmap(ctx, src, surface(ctx)).also { out ->
                     val c = Canvas(out)
-                    c.drawBitmap(src, 0f, 0f, null)
                     // 86% towards the theme surface: near-black, still the picture's hue.
                     c.drawColor(withAlpha(surface(ctx), 0xDB))
                     c.drawColor(0x59000000)

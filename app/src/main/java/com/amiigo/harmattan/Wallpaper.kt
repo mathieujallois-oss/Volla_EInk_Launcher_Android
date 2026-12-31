@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.net.Uri
@@ -97,7 +98,9 @@ object Wallpaper {
      */
     fun applyToSystem(ctx: Context): Boolean = runCatching {
         val b = load(ctx) ?: return false
-        android.app.WallpaperManager.getInstance(ctx).setBitmap(b, null, true, android.app.WallpaperManager.FLAG_SYSTEM)
+        android.app.WallpaperManager.getInstance(ctx)
+            .setBitmap(fittedBitmap(ctx, b, MeegoTheme.surface(ctx)), null, true,
+                android.app.WallpaperManager.FLAG_SYSTEM)
         true
     }.getOrDefault(false)
 
@@ -132,6 +135,61 @@ object Wallpaper {
         val w = (dst.width() / k).toInt(); val h = (dst.height() / k).toInt()
         val l = (b.width - w) / 2; val t = (b.height - h) / 2
         c.drawBitmap(b, Rect(l, t, l + w, t + h), dst, p)
+    }
+
+    /**
+     * [b] adapted to [w] x [h] without cutting anything off: the whole
+     * picture is scaled to fit inside, centred, and the space left around
+     * it is filled with [backdrop] plus, when [backdropBmp] is given (a
+     * tiny copy of the picture), that copy blown up cover-style, darkened
+     * hard — a blurred echo of the picture, never a second cropped copy
+     * competing with it. A cover found by name (poster, album, game
+     * capsule) therefore stays entirely visible on the tall screen
+     * instead of losing its sides or its top and bottom. [shift] only
+     * moves the blurred echo (parallax); the picture itself never moves,
+     * so no edge of it can ever leave the screen.
+     */
+    fun drawFitted(c: Canvas, b: Bitmap, w: Int, h: Int, shift: Float, p: Paint,
+                   backdrop: Int = 0xFF000000.toInt(), backdropBmp: Bitmap? = null) {
+        if (w <= 0 || h <= 0) return
+        val alpha = p.alpha
+        p.shader = null
+        p.color = (alpha shl 24) or (backdrop and 0xFFFFFF)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        if (backdropBmp != null) {
+            p.alpha = (alpha * 0.55f).toInt()
+            drawTiled(c, backdropBmp, w, h, shift, p)
+            p.alpha = (alpha * 0.55f).toInt()
+            p.color = 0xFF000000.toInt()
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        }
+        val k = min(w / b.width.toFloat(), h / b.height.toFloat())
+        val fw = b.width * k; val fh = b.height * k
+        val l = (w - fw) / 2f; val t = (h - fh) / 2f
+        p.alpha = alpha
+        c.drawBitmap(b, null, RectF(l, t, l + fw, t + fh), p)
+        p.alpha = alpha
+    }
+
+    /** A tiny copy of [b]: blown back up with filtering, it reads as a blur. */
+    fun blurredCopy(b: Bitmap): Bitmap {
+        val w = 28
+        val h = (28f * b.height / b.width).toInt().coerceIn(1, 64)
+        return Bitmap.createScaledBitmap(b, w, h, true)
+    }
+
+    /**
+     * [src] composed at the screen's own size, whole picture fitted in
+     * (see [drawFitted]), for handing to Android as its wallpaper: given
+     * the raw picture, Android cover-crops it to the screen itself.
+     */
+    fun fittedBitmap(ctx: Context, src: Bitmap, backdrop: Int): Bitmap {
+        val dm = ctx.resources.displayMetrics
+        val w = dm.widthPixels.coerceAtLeast(1); val h = dm.heightPixels.coerceAtLeast(1)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        drawFitted(Canvas(out), src, w, h, 0f, Paint(Paint.FILTER_BITMAP_FLAG),
+            backdrop, blurredCopy(src))
+        return out
     }
 
     /**
@@ -193,6 +251,15 @@ class WallpaperView(ctx: Context) : View(ctx) {
     private fun shown(): Bitmap? = if (MeegoTheme.isOled(context)) null else NowPlayingWall.picture ?: bmp
     private var lastShown: Bitmap? = null
     private var previous: Bitmap? = null
+    // Tiny blurred copies for the fitted backdrop, cached by picture.
+    private val blurredCache = ArrayList<Pair<Bitmap, Bitmap>>()
+    private fun blurred(b: Bitmap): Bitmap {
+        blurredCache.firstOrNull { it.first === b }?.let { return it.second }
+        val copy = Wallpaper.blurredCopy(b)
+        blurredCache.add(0, b to copy)
+        while (blurredCache.size > 2) blurredCache.removeAt(blurredCache.lastIndex)
+        return copy
+    }
     private var fade = 1f
     private var fadeAnim: android.animation.ValueAnimator? = null
 
@@ -271,10 +338,13 @@ class WallpaperView(ctx: Context) : View(ctx) {
         val shift = if (parallax) phase * width else 0f
         val old = previous
         if (old != null && fade < 1f) {
-            p.alpha = 255; Wallpaper.drawTiled(c, old, width, h, shift, p)
+            p.alpha = 255
+            Wallpaper.drawFitted(c, old, width, h, shift, p, MeegoTheme.surface(context), blurred(old))
             p.alpha = (fade * 255).toInt()
         }
-        Wallpaper.drawTiled(c, b, width, h, shift, p)
+        // Fitted, never cropped: the whole picture stays on screen; only
+        // its blurred echo behind it follows the parallax.
+        Wallpaper.drawFitted(c, b, width, h, shift, p, MeegoTheme.surface(context), blurred(b))
         p.alpha = 255
         // Today: the dark top for the date and weather fades in as Today arrives (it doesn't slide).
         val t = 1f - blurAmount

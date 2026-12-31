@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.61-beta — 31 December 2026
+
+- **Wallpaper picture fitted to the screen, never cropped** (31 December
+  report: a wallpaper changed through the cover search came out cropped,
+  "je veux qu'elle soit adaptée à l'écran et non coupée"). Home drew the
+  picture cover-style, so a poster, album or game capsule lost its sides
+  or its top and bottom on the tall screen, and Android cover-cropped it
+  again when it was handed over as the phone wallpaper. The whole picture
+  is now scaled to fit inside the screen and centred over its own blurred,
+  darkened echo filling the space around it; only that echo follows the
+  parallax, so no edge of the picture can leave the screen. The bitmap
+  handed to Android is composed fitted at the screen's own size (the
+  current picture is re-applied fitted on activation), and the theme
+  preview and search thumbnails show the whole picture too. Same package
+  and stable signature, versionCode 306: installs over v1.0.60-beta, or
+  through About > Check for updates.
+
 ## 1.0.60-beta — 31 December 2026
 
 - **EPUB page mode no longer asks to scroll** (31 December report: "Le mode

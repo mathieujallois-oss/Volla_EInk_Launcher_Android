@@ -98,7 +98,7 @@ class TodayPreview(ctx: Context) : PanelPreview(ctx) {
         // The wallpaper, as home shows it behind Today (the preview is the screen's top part).
         wall?.let {
             val screenH = (width * resources.displayMetrics.heightPixels / resources.displayMetrics.widthPixels.toFloat()).toInt()
-            Wallpaper.drawCover(c, it, android.graphics.Rect(0, 0, width, screenH), bmp)
+            Wallpaper.drawFitted(c, it, width, screenH, 0f, bmp, MeegoTheme.surface(context), Wallpaper.blurredCopy(it))
             Wallpaper.drawShade(c, width, screenH, (8f + 110f * scale) * u0, dim, shade)
         }
         // Status bar, as home shows it (the N9's or Android's).
