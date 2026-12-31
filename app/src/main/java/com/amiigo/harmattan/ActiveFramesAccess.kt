@@ -27,11 +27,17 @@ import java.util.Locale
  *   Update simply brings its own Active Frames panel to the front instead.
  *
  * Safety circuit breaker, because v1.0.53-beta could cover the whole screen:
- * the feature is off by default, duplicate events are ignored, three
- * redirects inside twenty seconds trip it off, and a redirect that Home does
- * not confirm within four seconds also trips it off. Tripping only turns this
- * option off: Android's Recents and every other screen stay usable, and the
- * switch in Settings > Overview is the manual emergency stop.
+ * the feature is off by default and duplicate events are ignored. The first
+ * version of the breaker (v1.0.56-beta) was far too sensitive — it counted
+ * every successful redirect, so simply testing the gesture three times in
+ * twenty seconds switched the service off, and a single refused or
+ * unconfirmed opening did the same. It now only trips on a real loop
+ * signature (six redirects in ten seconds with no ordinary app in between,
+ * which normal use — app, gesture, Active Frames, app again — never
+ * produces, because an ordinary app in the foreground resets the count) or
+ * on three consecutive failed openings. Tripping only turns this option
+ * off: Android's Recents and every other screen stay usable, and the switch
+ * in Settings > Overview is the manual emergency stop.
  */
 object ActiveFramesAccess {
     const val EXTRA_OPEN_ACTIVE_FRAMES = "com.amiigo.harmattan.OPEN_ACTIVE_FRAMES"
@@ -43,11 +49,19 @@ object ActiveFramesAccess {
     private const val KEY_LAST_AT = "active_frames_access_last_at"
     private const val KEY_LAST_WINDOW = "active_frames_access_last_window"
     private const val KEY_REDIRECTS = "active_frames_access_redirects"
+    private const val KEY_FAILURES = "active_frames_access_failures"
+    private const val KEY_BREAKER_V2 = "active_frames_access_breaker_v2"
 
     private const val DUPLICATE_WINDOW_MS = 1_200L
-    private const val LOOP_WINDOW_MS = 20_000L
-    private const val LOOP_LIMIT = 3
-    private const val CONFIRM_TIMEOUT_MS = 4_000L
+    // A loop is redirects bouncing Recents <-> Active Frames with no ordinary
+    // app in between. Normal repeated use always passes through an app,
+    // which resets the count, so this limit is never hit by testing.
+    private const val LOOP_WINDOW_MS = 10_000L
+    private const val LOOP_LIMIT = 6
+    // One refused/unconfirmed opening is a hiccup, not a reason to cut the
+    // service: only consecutive failures trip the breaker.
+    private const val FAILURE_LIMIT = 3
+    private const val CONFIRM_TIMEOUT_MS = 10_000L
 
     private val handler = Handler(Looper.getMainLooper())
     @Volatile private var pendingToken = 0L
@@ -59,18 +73,52 @@ object ActiveFramesAccess {
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun enabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_ENABLED, false)
+    @Volatile private var migrationChecked = false
 
-    fun tripped(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_TRIPPED, false)
+    /**
+     * One-time move to the gentler breaker: an option the over-sensitive
+     * v1.0.56-beta breaker switched off by itself (tripped, which a manual
+     * stop never sets) is switched back on with clean counters, so updating
+     * is enough — no need to find the switch again.
+     */
+    private fun ensureMigrated(ctx: Context) {
+        if (migrationChecked) return
+        migrationChecked = true
+        val p = prefs(ctx)
+        if (p.getBoolean(KEY_BREAKER_V2, false)) return
+        val e = p.edit().putBoolean(KEY_BREAKER_V2, true)
+        if (p.getBoolean(KEY_TRIPPED, false)) {
+            e.putBoolean(KEY_ENABLED, true)
+                .putBoolean(KEY_TRIPPED, false)
+                .remove(KEY_REDIRECTS)
+                .remove(KEY_FAILURES)
+                .putString(KEY_LAST_RESULT, "coupe-circuit assoupli, accès réactivé")
+                .putLong(KEY_LAST_AT, System.currentTimeMillis())
+        }
+        e.commit()
+    }
+
+    fun enabled(ctx: Context): Boolean {
+        ensureMigrated(ctx)
+        return prefs(ctx).getBoolean(KEY_ENABLED, false)
+    }
+
+    fun tripped(ctx: Context): Boolean {
+        ensureMigrated(ctx)
+        return prefs(ctx).getBoolean(KEY_TRIPPED, false)
+    }
 
     /** Manual switch / emergency stop. Turning it on always re-arms a tripped breaker. */
     fun setEnabled(ctx: Context, on: Boolean) {
+        migrationChecked = true
         pendingToken = 0L
         handler.removeCallbacksAndMessages(null)
         prefs(ctx).edit()
+            .putBoolean(KEY_BREAKER_V2, true)
             .putBoolean(KEY_ENABLED, on)
             .putBoolean(KEY_TRIPPED, false)
             .remove(KEY_REDIRECTS)
+            .remove(KEY_FAILURES)
             .putString(KEY_LAST_RESULT, if (on) "activé, en attente du multitâche Android" else "arrêté manuellement")
             .putLong(KEY_LAST_AT, System.currentTimeMillis())
             .commit()
@@ -105,7 +153,16 @@ object ActiveFramesAccess {
         if (!enabled(ctx) || tripped(ctx)) return false
         if (pkg.isBlank() || pkg == ctx.packageName) return false
         recordSeen(ctx, pkg, cls)
-        if (!isSystemRecents(ctx, pkg, cls, previousPackage)) return false
+        if (!isSystemRecents(ctx, pkg, cls, previousPackage)) {
+            // An ordinary app in the foreground is normal use, not a loop:
+            // forget the redirect count so repeated testing never trips.
+            if (isOrdinaryApp(ctx, pkg, cls) &&
+                prefs(ctx).getString(KEY_REDIRECTS, null) != null
+            ) {
+                prefs(ctx).edit().remove(KEY_REDIRECTS).apply()
+            }
+            return false
+        }
         if (!screenUsable(ctx)) return false
 
         val nowElapsed = SystemClock.elapsedRealtime()
@@ -138,25 +195,47 @@ object ActiveFramesAccess {
         val sent = runCatching { ctx.startActivity(intent); true }.getOrDefault(false)
         if (!sent) {
             pendingToken = 0L
-            trip(ctx, "ouverture refusée par Android, coupe-circuit déclenché")
+            registerFailure(ctx, "ouverture refusée par Android")
             return false
         }
 
         handler.postDelayed({
             if (pendingToken == token) {
                 pendingToken = 0L
-                trip(ctx, "arrivée Active Frames non confirmée, coupe-circuit déclenché")
+                registerFailure(ctx, "arrivée Active Frames non confirmée")
             }
         }, CONFIRM_TIMEOUT_MS)
         return true
     }
 
-    /** Home reached Active Frames after a redirect: the breaker stays armed. */
+    /**
+     * A failed opening only counts towards the breaker; the service stays on
+     * and the next multitasking gesture retries. Only [FAILURE_LIMIT]
+     * failures in a row (a confirmed arrival resets the count) trip it.
+     */
+    private fun registerFailure(ctx: Context, what: String) {
+        val failures = prefs(ctx).getInt(KEY_FAILURES, 0) + 1
+        if (failures >= FAILURE_LIMIT) {
+            trip(ctx, "$what $FAILURE_LIMIT fois de suite, coupe-circuit déclenché")
+        } else {
+            prefs(ctx).edit()
+                .putInt(KEY_FAILURES, failures)
+                .putString(
+                    KEY_LAST_RESULT,
+                    "$what (échec $failures/$FAILURE_LIMIT, nouvel essai au prochain multitâche)"
+                )
+                .putLong(KEY_LAST_AT, System.currentTimeMillis())
+                .commit()
+        }
+    }
+
+    /** Home reached Active Frames after a redirect: failures are forgotten. */
     fun confirmArrival(ctx: Context) {
         if (pendingToken == 0L) return
         pendingToken = 0L
         handler.removeCallbacksAndMessages(null)
         prefs(ctx).edit()
+            .remove(KEY_FAILURES)
             .putString(KEY_LAST_RESULT, "ouvert")
             .putLong(KEY_LAST_AT, System.currentTimeMillis())
             .apply()
@@ -169,6 +248,7 @@ object ActiveFramesAccess {
             .putBoolean(KEY_ENABLED, false)
             .putBoolean(KEY_TRIPPED, true)
             .remove(KEY_REDIRECTS)
+            .remove(KEY_FAILURES)
             .putString(KEY_LAST_RESULT, reason)
             .putLong(KEY_LAST_AT, System.currentTimeMillis())
             .commit()
@@ -222,6 +302,30 @@ object ActiveFramesAccess {
         }.getOrDefault(emptySet())
         homePackages = found
         return found
+    }
+
+    /**
+     * Whether this foreground window is an ordinary app (not Recents, not a
+     * launcher, not Settings or a system dialog). Seeing one between two
+     * redirects proves the user is simply using the phone, so the loop
+     * counter resets.
+     */
+    private fun isOrdinaryApp(ctx: Context, pkg: String, cls: String): Boolean {
+        if (pkg == "com.android.settings" ||
+            pkg == "com.android.systemui" ||
+            pkg == "com.google.android.permissioncontroller" ||
+            pkg == "com.android.permissioncontroller" ||
+            pkg == "com.android.packageinstaller" ||
+            pkg == "com.google.android.packageinstaller"
+        ) return false
+        if (pkg.contains("recents", ignoreCase = true) ||
+            pkg.contains("quickstep", ignoreCase = true)
+        ) return false
+        val recentsClass = listOf(
+            "Recents", "Recent", "Overview", "Quickstep", "RecentTasks", "TaskView", "Switcher"
+        ).any { cls.contains(it, ignoreCase = true) }
+        if (recentsClass) return false
+        return pkg !in homePackages(ctx)
     }
 
     /**

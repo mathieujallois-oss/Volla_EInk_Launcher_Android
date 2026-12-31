@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.57-beta — 31 December 2026
+
+- **Active Frames circuit breaker no longer cuts the service in normal use**
+  (31 December report: "Le service se coupe"). The v1.0.56-beta breaker counted
+  every successful redirect, so testing the multitasking gesture three times
+  in twenty seconds switched the option off by itself, and a single refused
+  or unconfirmed opening did the same. It now only trips on a real loop
+  signature — six redirects in ten seconds with no ordinary app in between
+  (an app in the foreground resets the count, so app → gesture → Active
+  Frames → app again can repeat forever) — or on three consecutive failed
+  openings, with the confirmation wait raised from four to ten seconds and a
+  confirmed arrival clearing the failure count. An option the old breaker
+  had already switched off is switched back on automatically on update, with
+  clean counters. Same package and stable signature, versionCode 302:
+  installs over v1.0.56-beta, or through About > Check for updates.
+
 ## 1.0.56-beta — 31 December 2026
 
 - **Active Frames access, clean-room and with a circuit breaker.** Inspired by the

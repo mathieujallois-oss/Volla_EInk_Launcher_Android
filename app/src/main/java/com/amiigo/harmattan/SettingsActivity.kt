@@ -1398,14 +1398,17 @@ class SettingsActivity : Activity() {
             t(
                 "Off by default. Android keeps its bottom gesture; when its Recents screen appears, " +
                     "Meego Update opens Active Frames instead. No overlay, no screenshot, no touch " +
-                    "interception and no window content is read. Circuit breaker: three redirects " +
-                    "in twenty seconds, or an arrival Home does not confirm, switches this off by " +
-                    "itself. This switch is the emergency stop.",
+                    "interception and no window content is read. The circuit breaker only trips on " +
+                    "a real loop (six redirects in ten seconds with no app in between) or three " +
+                    "failed openings in a row — normal repeated use never switches this off. " +
+                    "This switch is the emergency stop.",
                 "Coupé par défaut. Android garde son geste du bas ; quand son multitâche apparaît, " +
                     "Meego Update ouvre Active Frames à la place. Aucun overlay, aucune capture, " +
-                    "aucun toucher intercepté, aucun contenu de fenêtre lu. Coupe-circuit : trois " +
-                    "redirections en vingt secondes, ou une arrivée non confirmée par l’accueil, " +
-                    "coupent l’option tout seuls. Cet interrupteur est l’arrêt d’urgence."
+                    "aucun toucher intercepté, aucun contenu de fenêtre lu. Le coupe-circuit ne se " +
+                    "déclenche que sur une vraie boucle (six redirections en dix secondes sans " +
+                    "application entre les deux) ou trois ouvertures ratées de suite : l’usage " +
+                    "normal, même répété, ne coupe jamais l’option. Cet interrupteur est " +
+                    "l’arrêt d’urgence."
             ),
             ActiveFramesAccess.enabled(this)
         ) { on ->
