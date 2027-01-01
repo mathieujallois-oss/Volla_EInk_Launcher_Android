@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.65-beta — 1 January 2027
+
+- **Active Frames display bugs: orphan close cross fixed** (1 January
+  screenshot: an empty slot with only its red close badge, the frame
+  itself invisible). The tile hidden for the minimise landing stayed
+  invisible when home was reached through the Android Recents redirect
+  instead of the landing animation, while edit mode still drew its
+  close badge. Arriving via Recents now resets the prepared minimise
+  state, a badge is never drawn for an invisible tile (and follows the
+  tile's real pivot-aware corner and alpha), an interrupted incoming
+  animation always restores its tile, and entering edit mode heals any
+  tile left invisible. Same package and stable signature,
+  versionCode 310: installs over v1.0.64-beta, or through
+  About > Check for updates.
+
 ## 1.0.64-beta — 31 December 2026
 
 - **Matrix theme black / white / green filter, icons included** (31

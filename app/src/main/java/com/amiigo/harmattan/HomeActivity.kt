@@ -703,6 +703,10 @@ class HomeActivity : Activity() {
         if (openFrames) {
             pendingActiveFrames = false
             leftHome = false
+            // Arriving via Android Recents skips the minimise landing, so
+            // undo its prepared state (hidden tile, zoomed/dimmed home)
+            // instead of leaving an invisible frame in the grid.
+            animator.reset()
             home.snapTo(SWITCHER, false)
             ActiveFramesAccess.confirmArrival(this)
         }
@@ -779,6 +783,7 @@ class HomeActivity : Activity() {
             if (resumed) {
                 pendingActiveFrames = false
                 leftHome = false
+                animator.reset()
                 home.snapTo(SWITCHER, false)
                 switcher.visibleNow = true
                 ActiveFramesAccess.confirmArrival(this)

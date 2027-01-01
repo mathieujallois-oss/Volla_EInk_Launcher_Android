@@ -328,7 +328,11 @@ class SwitcherGrid(ctx: Context, private val panel: SwitcherPanel) : ViewGroup(c
             t.pivotX = t.width / 2f; t.pivotY = t.height / 2f
             t.scaleX = 0.5f; t.scaleY = 0.5f; t.alpha = 0f
             t.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(0).setDuration(400)
-                .setInterpolator(Ease.overshotBezier).setUpdateListener { invalidate() }.start()
+                .setInterpolator(Ease.overshotBezier).setUpdateListener { invalidate() }
+                // Cancelled mid-flight (page swipe, home hidden): never leave
+                // an invisible tile behind in the grid.
+                .withEndAction { if (t.tag != "closing") { t.alpha = 1f; t.scaleX = 1f; t.scaleY = 1f }; invalidate() }
+                .start()
         }
         pendingIncoming.clear()
     }
@@ -336,6 +340,14 @@ class SwitcherGrid(ctx: Context, private val panel: SwitcherPanel) : ViewGroup(c
     fun setEditMode(on: Boolean) {
         if (editMode == on) return
         editMode = on
+        if (on) for (t in tiles) {
+            // Edit mode shows every frame with its cross: a tile left
+            // invisible by an interrupted minimise/incoming animation is
+            // restored here instead of showing an orphan close badge.
+            if (t.tag != "closing" && (t.alpha < 1f || t.scaleX < 0.9f)) {
+                t.animate().cancel(); t.alpha = 1f; t.scaleX = 1f; t.scaleY = 1f
+            }
+        }
         for (t in tiles) animateEdit(t, on)
         panel.onEditModeChanged(on)
     }
@@ -362,15 +374,20 @@ class SwitcherGrid(ctx: Context, private val panel: SwitcherPanel) : ViewGroup(c
         super.dispatchDraw(canvas)
         val dst = RectF()
         for (t in tiles) {
+            // Never an orphan cross: a tile hidden for the minimise landing (or
+            // still fading in) carries no badge until it is itself visible.
             if (t.badge <= 0.001f || t.badgeAlpha <= 0.001f) continue
-            val right = t.left + t.translationX + t.width * t.scaleX
-            val top = t.top + t.translationY
+            if (t.visibility != VISIBLE || t.alpha <= 0.01f) continue
+            // Pivot-aware corner: incoming tiles scale about their centre,
+            // relayout tiles about their top-left.
+            val right = t.left + t.translationX + t.pivotX + (t.width - t.pivotX) * t.scaleX
+            val top = t.top + t.translationY + t.pivotY - t.pivotY * t.scaleY
             val size = N9.px(BADGE)
             val cx = right - size / 2f - N9.px(BADGE_MARGIN)
             val cy = top + size / 2f + N9.px(BADGE_MARGIN)
             val half = size / 2f * t.badge
             dst.set(cx - half, cy - half, cx + half, cy + half)
-            badgePaint.alpha = (t.badgeAlpha * 255).toInt().coerceIn(0, 255)
+            badgePaint.alpha = (t.badgeAlpha * t.alpha * 255).toInt().coerceIn(0, 255)
             canvas.drawBitmap(closeBmp, null, dst, badgePaint)
         }
     }
