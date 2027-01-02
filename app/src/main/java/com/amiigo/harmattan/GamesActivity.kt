@@ -237,7 +237,7 @@ class GamesActivity : Activity() {
         })
         root.addView(header)
         root.addView(TextView(this).apply {
-            text = "Game Boy, Game Boy Color et jeux Java des anciens téléphones (J2ME via JASM), directement dans le feed. Toucher un jeu le lance ; appui long pour le retirer."
+            text = "Game Boy, Game Boy Color, jeux Java des anciens téléphones (J2ME via JASM) et catalogue Nokia N-Gage, directement dans le feed. Toucher un jeu le lance ; appui long pour le retirer."
             textSize = 14f
             setTextColor(Color.parseColor("#9A9A9A"))
             setPadding(0, dp(6), 0, dp(10))
@@ -359,6 +359,18 @@ class GamesActivity : Activity() {
                 }
             ))
         }
+        list.addView(sectionTitle("NOKIA N-GAGE"))
+        list.addView(libraryRow(
+            title = "Catalogue N-Gage",
+            subtitle = "51 jeux N-Gage dans le navigateur · connexion requise",
+            coverTitle = "N-GAGE",
+            onClick = {
+                startActivity(Intent(this, JasmActivity::class.java)
+                    .putExtra(JasmActivity.EXTRA_CATALOGUE, true)
+                    .putExtra(JasmActivity.EXTRA_URL, "https://analogbits.github.io/ngage/")
+                    .putExtra(JasmActivity.EXTRA_LABEL, "Catalogue N-Gage"))
+            }
+        ))
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }

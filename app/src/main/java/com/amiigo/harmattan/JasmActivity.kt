@@ -52,6 +52,9 @@ class JasmActivity : Activity() {
     private var gameTitle = "Jeu Java"
     private var maskEnabled = true
     private var cataloguePlaying = false
+    private var catalogueUrl = CATALOGUE_URL
+    private var catalogueLabel = "Catalogue JASM"
+    private val isJasmCatalogue: Boolean get() = catalogueUrl.contains("devfunsho.me")
     private val dpadState = BooleanArray(4)
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -61,6 +64,8 @@ class JasmActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         catalogue = intent.getBooleanExtra(EXTRA_CATALOGUE, false)
+        catalogueUrl = intent.getStringExtra(EXTRA_URL).orEmpty().ifBlank { CATALOGUE_URL }
+        catalogueLabel = intent.getStringExtra(EXTRA_LABEL).orEmpty().ifBlank { "Catalogue JASM" }
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -78,7 +83,7 @@ class JasmActivity : Activity() {
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             settings.userAgentString = settings.userAgentString + " MeegoUpdate/JASM"
             webViewClient = LocalJasmClient()
-            if (catalogue) addJavascriptInterface(CatalogueBridge(), "MeegoJasm")
+            if (catalogue && isJasmCatalogue) addJavascriptInterface(CatalogueBridge(), "MeegoJasm")
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(
                     view: WebView?,
@@ -112,7 +117,7 @@ class JasmActivity : Activity() {
         hideSystemBars()
 
         if (catalogue) {
-            webView.loadUrl(CATALOGUE_URL)
+            webView.loadUrl(catalogueUrl)
         } else {
             val fileName = intent.getStringExtra(EXTRA_FILE).orEmpty()
             val title = gameTitle
@@ -174,18 +179,20 @@ class JasmActivity : Activity() {
             }
             bar.addView(barButton("☰ Jeux") { finish() })
             bar.addView(TextView(this).apply {
-                text = "Catalogue JASM"
+                text = catalogueLabel
                 textSize = 14f
                 setTextColor(Color.parseColor("#8A8A8A"))
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             })
-            lateinit var autoButton: Button
-            autoButton = barButton(if (maskEnabled) "Masque auto ✓" else "Masque auto") {
-                maskEnabled = !maskEnabled
-                autoButton.text = if (maskEnabled) "Masque auto ✓" else "Masque auto"
+            if (isJasmCatalogue) {
+                lateinit var autoButton: Button
+                autoButton = barButton(if (maskEnabled) "Masque auto ✓" else "Masque auto") {
+                    maskEnabled = !maskEnabled
+                    autoButton.text = if (maskEnabled) "Masque auto ✓" else "Masque auto"
+                }
+                bar.addView(autoButton)
             }
-            bar.addView(autoButton)
             browse.addView(bar)
             webView.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
             browse.addView(webView)
@@ -521,7 +528,7 @@ class JasmActivity : Activity() {
      * prévient le natif pour afficher ou retirer le masque.
      */
     private fun injectCatalogueBridge() {
-        if (!catalogue || !::webView.isInitialized) return
+        if (!catalogue || !isJasmCatalogue || !::webView.isInitialized) return
         val mask = maskEnabled
         webView.evaluateJavascript(
             """
@@ -596,7 +603,8 @@ class JasmActivity : Activity() {
         ): Boolean {
             val uri = request?.url ?: return false
             val host = uri.host.orEmpty()
-            if (host == LOCAL_HOST || host == "jasm.devfunsho.me" || host.endsWith(".devfunsho.me")) {
+            if (host == LOCAL_HOST || host == "jasm.devfunsho.me" || host.endsWith(".devfunsho.me") ||
+                host == "analogbits.github.io") {
                 return false
             }
             if (uri.scheme == "http" || uri.scheme == "https") {
@@ -615,7 +623,7 @@ class JasmActivity : Activity() {
             if (request?.isForMainFrame == true) {
                 Toast.makeText(
                     this@JasmActivity,
-                    if (catalogue) "Catalogue JASM inaccessible : vérifie la connexion"
+                    if (catalogue) "$catalogueLabel inaccessible : vérifie la connexion"
                     else "JASM n'a pas pu démarrer ce jeu",
                     Toast.LENGTH_LONG
                 ).show()
@@ -671,6 +679,8 @@ class JasmActivity : Activity() {
         const val EXTRA_FILE = "jasm_file"
         const val EXTRA_TITLE = "jasm_title"
         const val EXTRA_CATALOGUE = "jasm_catalogue"
+        const val EXTRA_URL = "catalogue_url"
+        const val EXTRA_LABEL = "catalogue_label"
         private const val LOCAL_HOST = "meego.jasm.local"
         private const val CATALOGUE_URL = "https://jasm.devfunsho.me/"
         private const val REQ_FILE_CHOOSER = 0x92

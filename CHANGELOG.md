@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.69-beta — 2 January 2027
+
+- **Nokia N-Gage section in Jeux.** Under Game Boy and Java J2ME, a new
+  NOKIA N-GAGE section opens the N-Gage Web Arcade catalogue
+  (analogbits.github.io/ngage): 51 N-Gage games playable in the
+  integrated browser with their own touch controls and local saves,
+  connection required. Same package and stable signature,
+  versionCode 314: installs over v1.0.68-beta, or through
+  About > Check for updates.
+
 ## 1.0.68-beta — 2 January 2027
 
 - **Game Boy mask in the online JASM catalogue too.** Browsing stays
