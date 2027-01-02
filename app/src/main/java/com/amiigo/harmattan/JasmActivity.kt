@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -50,6 +51,7 @@ class JasmActivity : Activity() {
     private var catalogue = false
     private var gameTitle = "Jeu Java"
     private var maskEnabled = true
+    private var cataloguePlaying = false
     private val dpadState = BooleanArray(4)
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -76,6 +78,7 @@ class JasmActivity : Activity() {
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             settings.userAgentString = settings.userAgentString + " MeegoUpdate/JASM"
             webViewClient = LocalJasmClient()
+            if (catalogue) addJavascriptInterface(CatalogueBridge(), "MeegoJasm")
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(
                     view: WebView?,
@@ -146,15 +149,48 @@ class JasmActivity : Activity() {
      */
     private fun buildLayout() {
         (webView.parent as? ViewGroup)?.removeView(webView)
-        if (catalogue) {
-            webView.layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setContentView(FrameLayout(this).apply {
+        if (catalogue && !cataloguePlaying) {
+            // Navigation du catalogue plein écran ; le masque Game Boy
+            // apparaît tout seul dès qu'un jeu démarre (voir le pont JS).
+            val browse = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 setBackgroundColor(Color.BLACK)
-                addView(webView)
+                setPadding(dp(10), dp(8), dp(10), 0)
+            }
+            val bar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            fun barButton(label: String, action: () -> Unit): Button = Button(this).apply {
+                text = label
+                textSize = 14f
+                isAllCaps = false
+                setTextColor(Color.parseColor("#CCCCCC"))
+                setBackgroundColor(Color.TRANSPARENT)
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                setOnClickListener { action() }
+            }
+            bar.addView(barButton("☰ Jeux") { finish() })
+            bar.addView(TextView(this).apply {
+                text = "Catalogue JASM"
+                textSize = 14f
+                setTextColor(Color.parseColor("#8A8A8A"))
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             })
+            lateinit var autoButton: Button
+            autoButton = barButton(if (maskEnabled) "Masque auto ✓" else "Masque auto") {
+                maskEnabled = !maskEnabled
+                autoButton.text = if (maskEnabled) "Masque auto ✓" else "Masque auto"
+            }
+            bar.addView(autoButton)
+            browse.addView(bar)
+            webView.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            browse.addView(webView)
+            setContentView(browse)
+            hideSystemBars()
             return
         }
 
@@ -180,7 +216,9 @@ class JasmActivity : Activity() {
             setPadding(dp(8), dp(4), dp(8), dp(4))
             setOnClickListener { action() }
         }
-        tools.addView(tool("☰ Jeux") { finish() })
+        tools.addView(tool(if (catalogue) "☰ Catalogue" else "☰ Jeux") {
+            if (catalogue && webView.canGoBack()) webView.goBack() else finish()
+        })
         tools.addView(TextView(this).apply {
             text = gameTitle
             textSize = 14f
@@ -461,7 +499,73 @@ class JasmActivity : Activity() {
         }
     }
 
+    /** Pont catalogue -> natif : un jeu vient de démarrer ou de se fermer. */
+    private inner class CatalogueBridge {
+        @JavascriptInterface
+        fun gameState(playing: Boolean, title: String) {
+            runOnUiThread {
+                if (title.isNotBlank()) gameTitle = title
+                if (playing != cataloguePlaying) {
+                    cataloguePlaying = playing
+                    buildLayout()
+                    if (playing) injectCatalogueBridge()
+                }
+            }
+        }
+    }
+
+    /**
+     * Sur le site du catalogue, guette l'élément lecteur JASM : dès qu'un
+     * jeu tourne, expose les mêmes fonctions que la page locale (touches,
+     * clavier, pause) pour que le masque Game Boy natif le pilote, et
+     * prévient le natif pour afficher ou retirer le masque.
+     */
+    private fun injectCatalogueBridge() {
+        if (!catalogue || !::webView.isInitialized) return
+        val mask = maskEnabled
+        webView.evaluateJavascript(
+            """
+            (function() {
+              if (window.__meegoJasmWatch) return;
+              window.__meegoJasmWatch = true;
+              var wasPlaying = false;
+              function player() { return document.querySelector('jasm-player'); }
+              window.meegoJasmKey = function(key, down) {
+                var p = player(); if (!p) return;
+                try { if (down) p.hold(key); else p.release(key); } catch (e) {}
+              };
+              window.meegoJasmKeypad = function(on) {
+                var p = player(); if (p) p.setAttribute('keypad', on ? 'on' : 'off');
+              };
+              window.meegoJasmPauseToggle = function() {
+                var p = player(); if (!p) return;
+                try {
+                  if (p.player && p.player.state === 'paused') p.play(); else p.pause();
+                } catch (e) {}
+              };
+              setInterval(function() {
+                var p = player();
+                var playing = !!p;
+                if (playing && !wasPlaying) {
+                  p.setAttribute('keypad', ${if (mask) "'off'" else "'on'"});
+                }
+                if (playing !== wasPlaying) {
+                  wasPlaying = playing;
+                  var t = p ? (p.getAttribute('game-title') || document.title || '') : '';
+                  if (window.MeegoJasm) MeegoJasm.gameState(playing, t);
+                }
+              }, 500);
+            })();
+            """.trimIndent(), null
+        )
+    }
+
     private inner class LocalJasmClient : WebViewClient() {
+        override fun onPageFinished(view: WebView?, url: String?) {
+            super.onPageFinished(view, url)
+            injectCatalogueBridge()
+        }
+
         override fun shouldInterceptRequest(
             view: WebView?,
             request: WebResourceRequest?

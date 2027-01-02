@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.68-beta — 2 January 2027
+
+- **Game Boy mask in the online JASM catalogue too.** Browsing stays
+  full screen with a small top bar (Jeux, Catalogue JASM, Masque auto
+  toggle, on by default). As soon as a catalogue game starts, the same
+  black OLED Game Boy console appears around it and drives the site
+  player: D-pad = directions, A = OK, B = back, SELECT = menu,
+  START = pause, Clavier brings back the phone keypad, Catalogue
+  returns to the library and the mask folds away. Same package and
+  stable signature, versionCode 313: installs over v1.0.67-beta, or
+  through About > Check for updates.
+
 ## 1.0.67-beta — 2 January 2027
 
 - **Game Boy mask for Java J2ME games** (2 January request: put the
