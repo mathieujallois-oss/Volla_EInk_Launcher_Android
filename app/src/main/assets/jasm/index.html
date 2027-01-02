@@ -39,9 +39,25 @@
     player.setAttribute('saves', '');
     player.setAttribute('layout', 'fill');
     player.setAttribute('language', 'fr');
-    player.setAttribute('keypad', 'on');
+    // Le masque Game Boy natif de Meego Update remplace le clavier JASM.
+    // Le bouton Clavier de la barre du haut peut le réafficher au besoin
+    // (jeux qui demandent les touches numériques, saisie d'un nom…).
+    player.setAttribute('keypad', 'off');
     player.setAttribute('upscaler', 'crisp');
     document.getElementById('game').appendChild(player);
+    window.meegoJasmKey = (key, down) => {
+      try {
+        if (down) player.hold(key);
+        else player.release(key);
+      } catch (e) { /* jeu pas encore prêt */ }
+    };
+    window.meegoJasmKeypad = (on) => player.setAttribute('keypad', on ? 'on' : 'off');
+    window.meegoJasmPauseToggle = () => {
+      try {
+        if (player.player && player.player.state === 'paused') player.play();
+        else player.pause();
+      } catch (e) { /* jeu pas encore prêt */ }
+    };
   </script>
 </body>
 </html>

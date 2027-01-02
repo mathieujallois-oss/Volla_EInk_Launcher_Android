@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.67-beta — 2 January 2027
+
+- **Game Boy mask for Java J2ME games** (2 January request: put the
+  Game Boy mask on to play). An imported JAR now opens inside the same
+  black OLED Game Boy console as the Game Boy library: screen frame,
+  D-pad on the left, B and A in diagonal on the right, Select and Start
+  tilted pills underneath, portrait and landscape. The mask drives the
+  JASM player directly: D-pad = directions, A = OK (fire), B = back
+  (right soft key), SELECT = menu (left soft key), START = pause.
+  The **Clavier** button in the top bar brings back the JASM phone
+  keypad for games that need the number keys or name entry, and
+  **Masque** returns to the console. The online catalogue stays full
+  screen for browsing. Same package and stable signature,
+  versionCode 312: installs over v1.0.66-beta, or through
+  About > Check for updates.
+
 ## 1.0.66-beta — 2 January 2027
 
 - **Java J2ME games through JASM, inside Jeux** (2 January request:

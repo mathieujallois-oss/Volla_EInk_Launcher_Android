@@ -3,9 +3,15 @@ package com.amiigo.harmattan
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -19,7 +25,10 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import java.io.File
 import java.io.FileInputStream
@@ -39,6 +48,11 @@ class JasmActivity : Activity() {
     private lateinit var webView: WebView
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var catalogue = false
+    private var gameTitle = "Jeu Java"
+    private var maskEnabled = true
+    private val dpadState = BooleanArray(4)
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,17 +104,15 @@ class JasmActivity : Activity() {
                 }
             }
         }
-        setContentView(FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-            addView(webView)
-        })
+        gameTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Jeu Java" }
+        buildLayout()
         hideSystemBars()
 
         if (catalogue) {
             webView.loadUrl(CATALOGUE_URL)
         } else {
             val fileName = intent.getStringExtra(EXTRA_FILE).orEmpty()
-            val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Jeu Java" }
+            val title = gameTitle
             if (fileName.isBlank()) {
                 Toast.makeText(this, "Jeu Java introuvable", Toast.LENGTH_LONG).show()
                 finish()
@@ -116,6 +128,282 @@ class JasmActivity : Activity() {
                 .build()
                 .toString()
             webView.loadUrl(url)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::webView.isInitialized) buildLayout()
+    }
+
+    /**
+     * Masque Game Boy noir OLED autour du jeu Java : même cadre, même croix
+     * et mêmes boutons que la console Game Boy de Jeux. Croix = directions,
+     * A = OK (fire), B = retour (touche douce droite), SELECT = menu
+     * (touche douce gauche), START = pause. Le bouton Clavier réaffiche le
+     * clavier téléphone JASM pour les jeux qui exigent les chiffres.
+     * Le catalogue reste plein écran, sans masque, pour naviguer.
+     */
+    private fun buildLayout() {
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        if (catalogue) {
+            webView.layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setContentView(FrameLayout(this).apply {
+                setBackgroundColor(Color.BLACK)
+                addView(webView)
+            })
+            return
+        }
+
+        val landscape = resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+        }
+
+        val tools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun tool(label: String, action: () -> Unit): Button = Button(this).apply {
+            text = label
+            textSize = 14f
+            isAllCaps = false
+            setTextColor(Color.parseColor("#CCCCCC"))
+            setBackgroundColor(Color.TRANSPARENT)
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            setOnClickListener { action() }
+        }
+        tools.addView(tool("☰ Jeux") { finish() })
+        tools.addView(TextView(this).apply {
+            text = gameTitle
+            textSize = 14f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(Color.parseColor("#8A8A8A"))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        lateinit var maskButton: Button
+        maskButton = tool(if (maskEnabled) "Clavier" else "Masque") {
+            maskEnabled = !maskEnabled
+            maskButton.text = if (maskEnabled) "Clavier" else "Masque"
+            webView.evaluateJavascript(
+                "window.meegoJasmKeypad && window.meegoJasmKeypad(${!maskEnabled})", null
+            )
+            buildLayout()
+        }
+        tools.addView(maskButton)
+        root.addView(tools)
+
+        val screenFrame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.parseColor("#101010"))
+                setStroke(dp(1), Color.parseColor("#2A2A2A"))
+            }
+        }
+        webView.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        screenFrame.addView(webView)
+        screenFrame.addView(TextView(this).apply {
+            text = "●  GAME BOY · JAVA"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.18f
+            setTextColor(Color.parseColor("#7A7A7A"))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        })
+
+        if (!maskEnabled) {
+            root.addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+            setContentView(root)
+            hideSystemBars()
+            return
+        }
+
+        val dpad = GameBoyDpadView(this).apply {
+            applyStyle(Color.parseColor("#1C1C1C"), Color.parseColor("#3A3A3A"), Color.parseColor("#8E1F4F"))
+            onDirectionChanged = { up, down, left, right ->
+                val next = booleanArrayOf(up, down, left, right)
+                val keys = arrayOf("up", "down", "left", "right")
+                for (i in keys.indices) {
+                    if (next[i] != dpadState[i]) sendKey(keys[i], next[i])
+                    dpadState[i] = next[i]
+                }
+            }
+        }
+        val abBox = FrameLayout(this)
+        abBox.addView(roundButton("B", "softr"), FrameLayout.LayoutParams(dp(76), dp(76)).apply {
+            gravity = Gravity.BOTTOM or Gravity.START
+            leftMargin = dp(18)
+            bottomMargin = dp(18)
+        })
+        abBox.addView(roundButton("A", "fire"), FrameLayout.LayoutParams(dp(76), dp(76)).apply {
+            gravity = Gravity.TOP or Gravity.END
+            rightMargin = dp(10)
+            topMargin = dp(18)
+        })
+
+        val pills = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        pills.addView(pillButton("SELECT", "softl"))
+        pills.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(42), 1) })
+        pills.addView(Button(this).apply {
+            text = "START"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.12f
+            isAllCaps = false
+            setTextColor(Color.parseColor("#AAAAAA"))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#222222"))
+                setStroke(dp(1), Color.parseColor("#3A3A3A"))
+            }
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(18), dp(2), dp(18), dp(2))
+            rotation = -18f
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(30))
+            setOnClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                webView.evaluateJavascript(
+                    "window.meegoJasmPauseToggle && window.meegoJasmPauseToggle()", null
+                )
+            }
+        })
+
+        if (landscape) {
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            dpad.layoutParams = LinearLayout.LayoutParams(dp(190), dp(190))
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                addView(dpad)
+            }, LinearLayout.LayoutParams(dp(210), -1))
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+                addView(pills)
+            }, LinearLayout.LayoutParams(0, -1, 1f))
+            abBox.layoutParams = LinearLayout.LayoutParams(dp(190), dp(190))
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                addView(abBox)
+            }, LinearLayout.LayoutParams(dp(210), -1))
+            root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        } else {
+            root.addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1.15f))
+            val controls = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(6), dp(14), dp(6), 0)
+            }
+            dpad.layoutParams = LinearLayout.LayoutParams(0, dp(168), 1f)
+            abBox.layoutParams = LinearLayout.LayoutParams(0, dp(168), 1f)
+            controls.addView(dpad)
+            controls.addView(abBox)
+            root.addView(controls, LinearLayout.LayoutParams(-1, 0, 1f))
+            root.addView(pills)
+            root.addView(TextView(this).apply {
+                text = "A OK · B retour · SELECT menu · START pause"
+                textSize = 12f
+                setTextColor(Color.parseColor("#666666"))
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, 0)
+            })
+            root.addView(TextView(this).apply {
+                text = "╱╱╱╱╱╱"
+                textSize = 16f
+                setTextColor(Color.parseColor("#333333"))
+                gravity = Gravity.END
+                setPadding(0, 0, dp(18), 0)
+            })
+        }
+        setContentView(root)
+        hideSystemBars()
+    }
+
+    private fun sendKey(key: String, down: Boolean) {
+        if (!::webView.isInitialized) return
+        webView.evaluateJavascript(
+            "window.meegoJasmKey && window.meegoJasmKey('$key', $down)", null
+        )
+    }
+
+    private fun roundButton(label: String, key: String): Button = Button(this).apply {
+        text = label
+        textSize = 24f
+        typeface = Typeface.DEFAULT_BOLD
+        isAllCaps = false
+        setTextColor(Color.WHITE)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor("#8E1F4F"))
+            setStroke(dp(2), Color.parseColor("#5E1233"))
+        }
+        setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    sendKey(key, true)
+                    v.alpha = 0.65f
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    sendKey(key, false)
+                    v.alpha = 1f
+                }
+            }
+            true
+        }
+    }
+
+    private fun pillButton(label: String, key: String): Button = Button(this).apply {
+        text = label
+        textSize = 11f
+        typeface = Typeface.DEFAULT_BOLD
+        letterSpacing = 0.12f
+        isAllCaps = false
+        setTextColor(Color.parseColor("#AAAAAA"))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat()
+            setColor(Color.parseColor("#222222"))
+            setStroke(dp(1), Color.parseColor("#3A3A3A"))
+        }
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(dp(18), dp(2), dp(18), dp(2))
+        rotation = -18f
+        layoutParams = LinearLayout.LayoutParams(dp(96), dp(30))
+        setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    sendKey(key, true)
+                    v.alpha = 0.6f
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    sendKey(key, false)
+                    v.alpha = 1f
+                }
+            }
+            true
         }
     }
 
