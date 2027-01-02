@@ -255,6 +255,13 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
         }
         // Les éléments du feed dans l'ordre choisi dans les options de cette vue.
         for (block in TodayExtras.feedOrder) when (block) {
+            "ai" -> if (TodayExtras.showAi) rows += "x:ai" to {
+                ExtraRow(context, R.drawable.n9_icon_search, "Demander à Meego",
+                    "IA locale hors ligne : question, ZIP, code ou capture en pièce jointe.",
+                    "IA locale · toucher pour discuter", cover = SearchOverlay.aiLogoBitmap()) {
+                    (context as? HomeActivity)?.openAi()
+                }
+            }
             "quote" -> if (TodayExtras.showQuote) {
                 val (text, author) = TodayExtras.quote()
                 rows += ("x:quote:" + (text + author).hashCode()) to { ExtraRow(context, R.drawable.n9_app_notes, "Citation", "\u00AB $text \u00BB", author) { TodayExtras.nextQuote() } }

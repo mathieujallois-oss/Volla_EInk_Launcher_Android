@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.77-beta — 2 January 2027
+
+- **Direct access to Meego from the feed.** A **Demander à Meego**
+  block joins the Today feed (after app notifications, movable in
+  Feed order, switchable in Feed → Contenu du feed): one tap opens
+  the AI conversation directly, history restored, no search box to
+  go through. Same package and stable signature, versionCode 322:
+  installs over v1.0.76-beta.
+
+## 1.0.76-beta — 2 January 2027
+
+- **AI logo in the true MeeGo superellipse.** The tile is now drawn
+  as a superellipse (exponent 4.2), the actual curve of the MeeGo
+  icons, instead of a rounded rectangle. Same package and stable
+  signature, versionCode 321: installs over v1.0.75-beta.
+
 ## 1.0.75-beta — 2 January 2027
 
 - **AI logo in the exact MeeGo icon shape.** Full-bleed squircle like

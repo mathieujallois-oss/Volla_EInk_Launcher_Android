@@ -1698,6 +1698,7 @@ class SettingsActivity : Activity() {
     /** Citation, livre EPUB, horoscope et jeux : le contenu personnel du feed. */
     private fun feedContentOptions() {
         group("Contenu du feed", labelled = true)
+        switchItem("Demander à Meego", "Accès direct à l'IA locale dans le feed, sans passer par la recherche", TodayExtras.showAi) { TodayExtras.showAi = it }
         switchItem("Citation", "La citation inspirante du jour dans le feed ; toucher la citation en montre une autre", TodayExtras.showQuote) { TodayExtras.showQuote = it }
         switchItem("Livre EPUB", "Ton livre en cours dans le feed, avec sa jaquette ; toucher l'ouvre dans le lecteur int\u00E9gr\u00E9 plein \u00E9cran, voix française de France", TodayExtras.showEpub) { TodayExtras.showEpub = it }
         if (TodayExtras.showEpub) item("Choisir le livre EPUB", TodayExtras.epubTitle ?: "Aucun livre choisi") { pickEpub() }

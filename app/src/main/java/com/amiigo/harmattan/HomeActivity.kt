@@ -72,6 +72,13 @@ class HomeActivity : Activity() {
         overridePendingTransition(R.anim.sheet_in, R.anim.hold)
     }
 
+    fun openAi() {
+        if (customizing) return
+        if (::dock.isInitialized) dock.show(false)
+        search.top0 = home.top
+        search.openAi()
+    }
+
     fun openSearch() {
         if (customizing) return
         if (::dock.isInitialized) dock.show(false)

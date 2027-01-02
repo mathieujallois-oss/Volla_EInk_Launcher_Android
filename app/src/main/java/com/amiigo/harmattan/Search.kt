@@ -65,7 +65,72 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             ctx.getSharedPreferences("home", Context.MODE_PRIVATE).edit()
                 .putBoolean("search_black_bottom", on).apply()
         }
+
+        private var aiLogoBmp: Bitmap? = null
+
+        /** Petit logo IA esprit MeeGo : superellipse bleue, étincelles, Mee/Go. */
+        fun aiLogoBitmap(): Bitmap {
+            aiLogoBmp?.let { return it }
+            val size = 192
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            // Même forme que les icônes MeeGo : squircle plein bord, sans cadre.
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.LinearGradient(0f, 0f, size.toFloat(), size.toFloat(),
+                    0xFF2EA3D8.toInt(), 0xFF0B4F8A.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            }
+            // Superellipse, la vraie forme des icônes MeeGo.
+            val shape = android.graphics.Path()
+            val cx = size / 2f
+            val cy = size / 2f
+            val r = size / 2f
+            val n = 4.2
+            for (i in 0..120) {
+                val t = i / 120.0 * 2 * Math.PI
+                val cos = Math.cos(t)
+                val sin = Math.sin(t)
+                val x = cx + r * Math.signum(cos) * Math.pow(Math.abs(cos), 2.0 / n)
+                val y = cy + r * Math.signum(sin) * Math.pow(Math.abs(sin), 2.0 / n)
+                if (i == 0) shape.moveTo(x.toFloat(), y.toFloat()) else shape.lineTo(x.toFloat(), y.toFloat())
+            }
+            shape.close()
+            c.drawPath(shape, bg)
+            fun spark(cx: Float, cy: Float, r: Float, color: Int) {
+                val path = android.graphics.Path()
+                val w = r * 0.22f
+                path.moveTo(cx, cy - r)
+                path.quadTo(cx + w, cy - w, cx + r, cy)
+                path.quadTo(cx + w, cy + w, cx, cy + r)
+                path.quadTo(cx - w, cy + w, cx - r, cy)
+                path.quadTo(cx - w, cy - w, cx, cy - r)
+                path.close()
+                c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+            }
+            spark(84f, 80f, 42f, Color.WHITE)
+            spark(136f, 52f, 24f, 0xFFBFE6FF.toInt())
+            spark(142f, 112f, 18f, 0xFF8FD0F5.toInt())
+            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                textSize = 34f
+            }
+            text.color = Color.WHITE
+            c.drawText("Mee", 68f, 164f, text)
+            text.color = 0xFFE6007E.toInt()
+            c.drawText("Go", 124f, 164f, text)
+            aiLogoBmp = bmp
+            return bmp
+        }
+
     }
+
+    private fun showResults() {
+        aiOpen = false
+        aiPanel.visibility = GONE
+        scroll.visibility = VISIBLE
+    }
+
+    private fun aiDark(): Boolean = darkBottom || MeegoTheme.isMatrix(home)
 
     private val sheet = LinearLayout(home).apply {
         orientation = LinearLayout.VERTICAL
@@ -234,6 +299,19 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         post { home.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
     }
 
+    /** Accès direct à la conversation IA, sans passer par la recherche. */
+    fun openAi() {
+        if (!isOpen) open()
+        aiOpen = true
+        scroll.visibility = GONE
+        aiPanel.visibility = VISIBLE
+        loadAiHistory()
+        if (aiHistory.isEmpty()) aiBubble("Pose-moi une question, ou joins un fichier ZIP, du code ou une capture avec le bouton Fichier.", false)
+        field.hint = "Demander à Meego…"
+        field.requestFocus()
+        post { home.getSystemService(InputMethodManager::class.java).showSoftInput(field, 0) }
+    }
+
     fun close(animated: Boolean = true) {
         if (!isOpen) return
         isOpen = false
@@ -308,54 +386,7 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
 
     // ---------- IA locale ----------
 
-    private var aiLogoBmp: Bitmap? = null
-
-    /** Petit logo IA esprit MeeGo : tuile bleue arrondie, étincelles blanches, Mee/Go. */
-    private fun aiLogo(): Bitmap {
-        aiLogoBmp?.let { return it }
-        val size = 192
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        // Même forme que les icônes MeeGo : squircle plein bord, sans cadre.
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.LinearGradient(0f, 0f, size.toFloat(), size.toFloat(),
-                0xFF2EA3D8.toInt(), 0xFF0B4F8A.toInt(), android.graphics.Shader.TileMode.CLAMP)
-        }
-        c.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 58f, 58f, bg)
-        fun spark(cx: Float, cy: Float, r: Float, color: Int) {
-            val path = android.graphics.Path()
-            val w = r * 0.22f
-            path.moveTo(cx, cy - r)
-            path.quadTo(cx + w, cy - w, cx + r, cy)
-            path.quadTo(cx + w, cy + w, cx, cy + r)
-            path.quadTo(cx - w, cy + w, cx - r, cy)
-            path.quadTo(cx - w, cy - w, cx, cy - r)
-            path.close()
-            c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
-        }
-        spark(84f, 80f, 42f, Color.WHITE)
-        spark(136f, 52f, 24f, 0xFFBFE6FF.toInt())
-        spark(142f, 112f, 18f, 0xFF8FD0F5.toInt())
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            textSize = 34f
-        }
-        text.color = Color.WHITE
-        c.drawText("Mee", 68f, 164f, text)
-        text.color = 0xFFE6007E.toInt()
-        c.drawText("Go", 124f, 164f, text)
-        aiLogoBmp = bmp
-        return bmp
-    }
-
-    private fun showResults() {
-        aiOpen = false
-        aiPanel.visibility = GONE
-        scroll.visibility = VISIBLE
-    }
-
-    private fun aiDark(): Boolean = darkBottom || MeegoTheme.isMatrix(home)
+    private fun aiLogo(): Bitmap = aiLogoBitmap()
 
     private fun aiBubble(text: String, mine: Boolean): TextView {
         val bubble = TextView(home).apply {

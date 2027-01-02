@@ -105,19 +105,23 @@ object TodayExtras {
             if (!v) espnLive = emptyList()
             changed(); if (v) refresh(force = true)
         }
+    var showAi: Boolean
+        get() = prefs.getBoolean("ai", true)
+        set(v) { prefs.edit().putBoolean("ai", v).apply(); changed() }
     var showGames: Boolean
         get() = prefs.getBoolean("games", true)
         set(v) { prefs.edit().putBoolean("games", v).apply(); changed() }
 
-    val anyOn: Boolean get() = showQuote || showEpub || showHoroscope || showEspnLive || showGames
+    val anyOn: Boolean get() = showAi || showQuote || showEpub || showHoroscope || showEspnLive || showGames
 
     // ---- ordre des éléments du feed (modifiable dans les options de la vue) ----
 
-    val BLOCKS = listOf("apps", "quote", "epub", "horoscope", "espn", "games", "rss")
+    val BLOCKS = listOf("apps", "ai", "quote", "epub", "horoscope", "espn", "games", "rss")
     val BLOCK_LABELS = mapOf(
         "quote" to "Citation", "epub" to "Livre EPUB", "horoscope" to "Horoscope",
         "espn" to "Sport en direct (ESPN)", "games" to "Jeux",
         "rss" to "Flux RSS et podcasts", "apps" to "Notifications des applications",
+        "ai" to "Demander à Meego (IA locale)",
     )
 
     /** L'ordre choisi ; les blocs inconnus ou absents sont réconciliés sans perdre le choix. */
