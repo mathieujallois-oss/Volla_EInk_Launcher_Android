@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.74-beta — 2 January 2027
+
+- **MeeGo-format AI logo, notification when the answer is ready.** The
+  Demander à Meego logo now uses the same white squircle mask as the
+  other MeeGo icons, blue tile inside. When an answer finishes while
+  the search sheet or the conversation is no longer on screen, a
+  **Meego a répondu** notification arrives with the start of the
+  answer; tapping it returns to Meego Update. Notification permission
+  is asked at the first question. Markdown bold markers from the
+  model are cleaned from the displayed answer. Same package and
+  stable signature, versionCode 319: installs over v1.0.73-beta.
+
 ## 1.0.73-beta — 2 January 2027
 
 - **Ask Meego, with its logo.** The search row becomes **Demander à

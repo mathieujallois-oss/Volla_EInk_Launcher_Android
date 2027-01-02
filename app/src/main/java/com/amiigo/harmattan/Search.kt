@@ -316,11 +316,14 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         val size = 192
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        // Même format que les icônes MeeGo : masque squircle blanc, tuile bleue dedans.
+        c.drawRoundRect(RectF(2f, 2f, size - 2f, size - 2f), 56f, 56f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = android.graphics.LinearGradient(0f, 0f, size.toFloat(), size.toFloat(),
                 0xFF2EA3D8.toInt(), 0xFF0B4F8A.toInt(), android.graphics.Shader.TileMode.CLAMP)
         }
-        c.drawRoundRect(RectF(4f, 4f, size - 4f, size - 4f), 42f, 42f, bg)
+        c.drawRoundRect(RectF(14f, 14f, size - 14f, size - 14f), 46f, 46f, bg)
         fun spark(cx: Float, cy: Float, r: Float, color: Int) {
             val path = android.graphics.Path()
             val w = r * 0.22f
@@ -332,7 +335,7 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             path.close()
             c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
         }
-        spark(82f, 78f, 46f, Color.WHITE)
+        spark(84f, 80f, 42f, Color.WHITE)
         spark(136f, 52f, 24f, 0xFFBFE6FF.toInt())
         spark(142f, 112f, 18f, 0xFF8FD0F5.toInt())
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -341,9 +344,9 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             textSize = 34f
         }
         text.color = Color.WHITE
-        c.drawText("Mee", 66f, 168f, text)
+        c.drawText("Mee", 68f, 164f, text)
         text.color = 0xFFE6007E.toInt()
-        c.drawText("Go", 126f, 168f, text)
+        c.drawText("Go", 124f, 164f, text)
         aiLogoBmp = bmp
         return bmp
     }
@@ -629,6 +632,11 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
 
     private fun runAi(question: String, shownQuestion: String = question) {
         if (aiBusy) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            home.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            runCatching { home.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 73) }
+        }
         aiBusy = true
         aiStop = false
         val answer = aiBubble(if (MeegoLlm.isLoaded()) "réfléchit…" else "chargement de l'IA, quelques secondes…", false)
@@ -661,6 +669,8 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
                 }
             }
             val text = got.toString().trim()
+                .replace("**", "")
+                .replace(Regex("(?m)^\\*\\s+"), "• ")
             answer.post {
                 aiBusy = false
                 when {
@@ -677,8 +687,35 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
                     else -> answer.text = "Pas de réponse, réessaie."
                 }
                 aiScroll.fullScroll(View.FOCUS_DOWN)
+                if (text.isNotEmpty() && (!isOpen || !aiOpen)) notifyAiDone(text)
             }
         }.start()
+    }
+
+    /** Notification quand la réponse est prête et qu'on n'est plus sur la conversation. */
+    private fun notifyAiDone(text: String) {
+        runCatching {
+            val nm = home.getSystemService(android.app.NotificationManager::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(android.app.NotificationChannel(
+                    "ia", "Réponses de Meego", android.app.NotificationManager.IMPORTANCE_DEFAULT))
+            }
+            val intent = Intent(home, HomeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val pending = android.app.PendingIntent.getActivity(home, 73, intent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+            val builder = if (android.os.Build.VERSION.SDK_INT >= 26)
+                android.app.Notification.Builder(home, "ia")
+            else @Suppress("DEPRECATION") android.app.Notification.Builder(home)
+            nm.notify(7301, builder
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle("Meego a répondu")
+                .setContentText(text.take(120))
+                .setStyle(android.app.Notification.BigTextStyle().bigText(text.take(500)))
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .build())
+        }
     }
 
     private fun searchWeb(q: String) {
