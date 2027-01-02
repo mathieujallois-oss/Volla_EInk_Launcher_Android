@@ -11,8 +11,8 @@ android {
         applicationId = "org.einklauncher.home"
         minSdk = 26
         targetSdk = 34
-        versionCode = 315
-        versionName = "1.0.70-beta"
+        versionCode = 317
+        versionName = "1.0.72-beta"
     }
 
     signingConfigs {
@@ -48,6 +48,21 @@ android {
             version = "3.22.1"
         }
     }
+    defaultConfig {
+        externalNativeBuild {
+            cmake {
+                // libc++_shared.so dans l'APK, sinon libmeego_llm.so ne se charge pas.
+                arguments += "-DANDROID_STL=c++_shared"
+            }
+        }
+    }
+    packaging {
+        jniLibs {
+            // Les variantes CPU ggml se chargent par chemin depuis le dossier
+            // des bibliothèques natives : elles doivent être extraites.
+            useLegacyPackaging = true
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -71,4 +86,6 @@ dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
+    // OCR hors ligne des captures jointes à l'IA locale (modèle embarqué).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }

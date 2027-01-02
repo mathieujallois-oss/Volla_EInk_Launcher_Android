@@ -681,6 +681,12 @@ class HomeActivity : Activity() {
 
     private var seenLayout = -1
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (::search.isInitialized) search.onAttachResult(requestCode, resultCode, data)
+    }
+
     override fun onResume() {
         super.onResume()
         // Meego activated: the current wallpaper must be the theme's — pure

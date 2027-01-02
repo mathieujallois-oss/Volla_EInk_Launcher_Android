@@ -48,6 +48,7 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         const val ROW_H = 88f
         const val ICON = 64f
         const val MAX_RESULTS = 60
+        const val REQ_ATTACH = 0xA1
         private const val FG = 0xFF282828.toInt()            // COLOR_FOREGROUND
         private const val FG2 = 0xFF505050.toInt()           // COLOR_SECONDARY_FOREGROUND
         private const val BG = 0xFFE0E1E2.toInt()            // COLOR_BACKGROUND
@@ -87,6 +88,8 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
     @Volatile private var aiStop = false
     @Volatile private var aiBusy = false
     private val aiHistory = ArrayList<Array<String>>()
+    private var pendingAttachName: String? = null
+    private var pendingAttachText: String? = null
     var isOpen = false
         private set
     /** Where the sheet starts (under the status bar), set by home. */
@@ -150,16 +153,18 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         }
         fun aiButton(label: String, action: () -> Unit) = TextView(home).apply {
             text = label
-            textSize = 15f
-            setTextColor(MeegoTheme.accent(home))
-            setPadding(N9.ipx(14), N9.ipx(8), N9.ipx(14), N9.ipx(8))
+            textSize = 14f
+            setTextColor(MeegoTheme.DEFAULT_ACCENT)
+            setSingleLine(true)
+            setPadding(N9.ipx(10), N9.ipx(8), N9.ipx(10), N9.ipx(8))
             setOnClickListener { action() }
         }
-        aiBar.addView(aiButton("Nouvelle conversation") {
+        aiBar.addView(aiButton("Nouvelle") {
             aiStop = true
             aiHistory.clear(); saveAiHistory(); aiList.removeAllViews()
         })
         aiBar.addView(aiButton("Modèle") { pickAiModel { } })
+        aiBar.addView(aiButton("Fichier") { pickAttach() })
         aiBar.addView(aiButton("Stop") { aiStop = true })
         aiBar.addView(aiButton("Résultats") { showResults() })
         aiPanel.addView(aiBar)
@@ -321,7 +326,7 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
                 setTextColor(Color.WHITE)
                 background = GradientDrawable().apply {
                     cornerRadius = N9.px(16f)
-                    setColor(0xFF8E1F4F.toInt())
+                    setColor(MeegoTheme.DEFAULT_ACCENT)
                 }
             } else {
                 setTextColor(if (aiDark()) Color.WHITE else FG)
@@ -393,13 +398,13 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             text = "Télécharger · " + MeegoLlm.size(i)
             textSize = 16f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(MeegoTheme.accent(home))
+            setTextColor(MeegoTheme.DEFAULT_ACCENT)
             setPadding(0, N9.ipx(8), N9.ipx(20), N9.ipx(8))
         }
         val choose = TextView(home).apply {
             text = "Choisir le modèle"
             textSize = 16f
-            setTextColor(MeegoTheme.accent(home))
+            setTextColor(MeegoTheme.DEFAULT_ACCENT)
             setPadding(0, N9.ipx(8), 0, N9.ipx(8))
             setOnClickListener { pickAiModel { offerAiModel(question) } }
         }
@@ -443,11 +448,137 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         aiPanel.visibility = VISIBLE
         loadAiHistory()
         aiBubble(question, true)
-        if (!MeegoLlm.ready(home)) { offerAiModel(question); return }
-        runAi(question)
+        val attachName = pendingAttachName
+        val attachText = pendingAttachText
+        pendingAttachName = null
+        pendingAttachText = null
+        val full = if (attachText != null)
+            question + "\n\n[Pièce jointe : " + attachName + "]\n" + attachText
+        else question
+        if (!MeegoLlm.ready(home)) { offerAiModel(full); return }
+        runAi(full, question)
     }
 
-    private fun runAi(question: String) {
+    private fun pickAttach() {
+        if (!MeegoLlm.attachmentsEnabled(home)) {
+            Toast.makeText(home, "Pièces jointes coupées dans Réglages → Apparence → IA locale", Toast.LENGTH_LONG).show()
+            return
+        }
+        aiOpen = true
+        scroll.visibility = GONE
+        aiPanel.visibility = VISIBLE
+        loadAiHistory()
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        @Suppress("DEPRECATION")
+        runCatching { home.startActivityForResult(intent, REQ_ATTACH) }
+            .onFailure { Toast.makeText(home, "Sélecteur de fichiers indisponible", Toast.LENGTH_LONG).show() }
+    }
+
+    fun onAttachResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQ_ATTACH || resultCode != android.app.Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        val name = runCatching {
+            home.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull() ?: uri.lastPathSegment ?: "fichier"
+        val mime = home.contentResolver.getType(uri) ?: ""
+        val wait = aiBubble("Lecture de " + name + "…", false)
+        Thread {
+            val text = runCatching { readAttach(uri, name, mime) }.getOrElse {
+                "Impossible de lire ce fichier : " + (it.message ?: it.javaClass.simpleName)
+            }
+            wait.post {
+                if (text.startsWith("Impossible") || text.isBlank()) {
+                    wait.text = if (text.isBlank()) "Rien de lisible dans " + name + "." else text
+                } else {
+                    pendingAttachName = name
+                    pendingAttachText = text
+                    wait.text = "📎 " + name + " joint (" + text.length + " caractères lus). Pose ta question dessus."
+                }
+                aiScroll.fullScroll(View.FOCUS_DOWN)
+            }
+        }.start()
+    }
+
+    /** ZIP/code/texte lus en texte ; capture d'écran lue par OCR hors ligne. */
+    private fun readAttach(uri: Uri, name: String, mime: String): String {
+        val lower = name.lowercase()
+        if (mime.startsWith("image/") || lower.endsWith(".png") || lower.endsWith(".jpg") ||
+            lower.endsWith(".jpeg") || lower.endsWith(".webp")) {
+            if (!MeegoLlm.ocrEnabled(home)) return ""
+            val image = com.google.mlkit.vision.common.InputImage.fromFilePath(home, uri)
+            val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
+                com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS)
+            val task = recognizer.process(image)
+            val result = com.google.android.gms.tasks.Tasks.await(task, 60, java.util.concurrent.TimeUnit.SECONDS)
+            val ocr = result.text.trim()
+            return if (ocr.isEmpty()) ""
+                else "[Texte lu dans la capture " + name + " par OCR]\n" + ocr.take(12000)
+        }
+        val bytes = home.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: return ""
+        if (lower.endsWith(".zip") || mime == "application/zip" ||
+            (bytes.size > 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte())) {
+            return readZipAttach(bytes, name)
+        }
+        val text = String(bytes, Charsets.UTF_8)
+        if (text.count { it == '\u0000' } > 8) return ""
+        return "[Fichier " + name + "]\n" + text.take(24000)
+    }
+
+    private fun readZipAttach(bytes: ByteArray, name: String): String {
+        val textExt = setOf("kt", "java", "py", "js", "ts", "tsx", "jsx", "html", "htm", "css", "json",
+            "md", "txt", "xml", "gradle", "kts", "sh", "c", "h", "cpp", "hpp", "rs", "go", "php", "rb",
+            "yml", "yaml", "toml", "ini", "properties", "csv", "sql", "swift", "m", "mm")
+        val tree = ArrayList<String>()
+        val contents = ArrayList<Pair<String, String>>()
+        java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val path = entry.name
+                if (!entry.isDirectory) {
+                    tree.add(path)
+                    val ext = path.substringAfterLast('.', "").lowercase()
+                    val skip = path.contains("/build/") || path.contains("node_modules/") ||
+                        path.startsWith(".git/")
+                    if (!skip && ext in textExt && entry.size in 1..300_000) {
+                        val data = zip.readBytes()
+                        val text = String(data, Charsets.UTF_8)
+                        if (text.count { it == '\u0000' } <= 8) contents.add(path to text)
+                    }
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        if (tree.isEmpty()) return ""
+        // README et code d'abord, dans le budget de contexte du modèle.
+        val ranked = contents.sortedBy { (path, _) ->
+            val l = path.lowercase()
+            when {
+                l.contains("readme") -> 0
+                l.endsWith(".kt") || l.endsWith(".java") || l.endsWith(".py") -> 1
+                else -> 2
+            }
+        }
+        val out = StringBuilder()
+        out.append("[Archive ").append(name).append(" — ").append(tree.size).append(" fichiers]\n")
+        out.append(tree.take(120).joinToString("\n"))
+        if (tree.size > 120) out.append("\n… et ").append(tree.size - 120).append(" autres")
+        var budget = 24000
+        for ((path, text) in ranked) {
+            if (budget <= 0) break
+            val chunk = text.take(minOf(budget, 8000))
+            out.append("\n\n--- ").append(path).append(" ---\n").append(chunk)
+            if (chunk.length < text.length) out.append("\n[…tronqué]")
+            budget -= chunk.length
+        }
+        return out.toString()
+    }
+
+    private fun runAi(question: String, shownQuestion: String = question) {
         if (aiBusy) return
         aiBusy = true
         aiStop = false
@@ -486,12 +617,13 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
                 when {
                     text.isNotEmpty() -> {
                         answer.text = text
-                        aiHistory.add(arrayOf("user", question))
+                        aiHistory.add(arrayOf("user", shownQuestion))
                         aiHistory.add(arrayOf("assistant", text))
                         saveAiHistory()
                     }
                     aiStop -> answer.text = "arrêté"
-                    code == -1 -> answer.text = "L'IA n'a pas pu démarrer sur ce téléphone."
+                    code == -1 -> answer.text = "L'IA n'a pas pu démarrer sur ce téléphone." +
+                        (MeegoLlm.lastError?.let { "\nDiagnostic : $it" } ?: "")
                     code == -2 -> answer.text = "Conversation trop longue pour ce modèle : commence une nouvelle conversation."
                     else -> answer.text = "Pas de réponse, réessaie."
                 }

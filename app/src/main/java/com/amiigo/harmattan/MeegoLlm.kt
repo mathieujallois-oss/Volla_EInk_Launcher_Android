@@ -41,7 +41,13 @@ object MeegoLlm {
         arrayOf("Ministral 3 3B", "mistralai/Ministral-3-3B-Instruct-2512-GGUF", "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf", "2147", "mistral"),
     )
 
-    private const val CTX = 2048
+    /** Fenêtre de contexte choisie dans Réglages → Apparence → IA locale. */
+    fun ctxSize(c: Context): Int = prefs(c).getInt("ai_ctx", 4096).coerceIn(1024, 8192)
+    fun setCtxSize(c: Context, v: Int) { prefs(c).edit().putInt("ai_ctx", v).apply() }
+    fun attachmentsEnabled(c: Context): Boolean = prefs(c).getBoolean("ai_attach", true)
+    fun setAttachmentsEnabled(c: Context, on: Boolean) { prefs(c).edit().putBoolean("ai_attach", on).apply() }
+    fun ocrEnabled(c: Context): Boolean = prefs(c).getBoolean("ai_ocr", true)
+    fun setOcrEnabled(c: Context, on: Boolean) { prefs(c).edit().putBoolean("ai_ocr", on).apply() }
     private const val MAX_TOKENS = 400
     private const val PICK = "ai_model"
     private const val WIFI = "ai_wifi_only"
@@ -241,7 +247,11 @@ object MeegoLlm {
     // ---------- Réponse ----------
 
     @Volatile private var engine = 0L
+    /** Dernier échec de démarrage, affiché dans la conversation pour diagnostiquer. */
+    @Volatile var lastError: String? = null
+        private set
     private var engineModel = -1
+    private var engineCtx = 0
     private val main = Handler(Looper.getMainLooper())
     private val release = Runnable { releaseNow() }
 
@@ -257,12 +267,22 @@ object MeegoLlm {
     fun warm(c: Context): Boolean {
         main.removeCallbacks(release)
         val i = picked(c)
-        if (engine != 0L && engineModel == i) return true
-        if (!file(c, i).isFile) return false
-        runCatching { nativeInit(c) }.getOrElse { return false }
+        if (engine != 0L && engineModel == i && engineCtx == ctxSize(c)) return true
+        if (!file(c, i).isFile) { lastError = "modèle absent : " + file(c, i).name; return false }
+        runCatching { nativeInit(c) }.getOrElse {
+            lastError = "bibliothèque native : " + (it.message ?: it.javaClass.simpleName)
+            return false
+        }
         if (engine != 0L) { free(engine); engine = 0L }
-        engine = load(file(c, i).path, threads(), CTX)
+        engine = runCatching { load(file(c, i).path, threads(), ctxSize(c)) }.getOrElse {
+            lastError = "chargement du modèle : " + (it.message ?: it.javaClass.simpleName)
+            0L
+        }
         engineModel = if (engine != 0L) i else -1
+        engineCtx = if (engine != 0L) ctxSize(c) else 0
+        if (engine == 0L && lastError == null)
+            lastError = "llama.cpp n'a pas pu charger " + MODELS[i][0] + " (" + file(c, i).length() / 1_000_000 + " Mo sur le téléphone)"
+        if (engine != 0L) lastError = null
         return engine != 0L
     }
 

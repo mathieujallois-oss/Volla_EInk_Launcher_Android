@@ -702,7 +702,40 @@ class SettingsActivity : Activity() {
         switchItem("Téléchargement du modèle en Wi-Fi seulement",
             "Le modèle se télécharge une fois depuis Hugging Face ; ensuite l'IA répond sur le téléphone, même en mode avion",
             MeegoLlm.wifiOnly(this)) { MeegoLlm.setWifiOnly(this, it) }
-        note("Dans la recherche, touche « Demander à l'IA » ou commence ta question par ? : la réponse arrive dans la feuille de recherche, conversation mémorisée, rien ne sort du téléphone.")
+        item("Fenêtre de contexte", MeegoLlm.ctxSize(this).toString() + " tokens · plus grand = pièces jointes plus longues, plus de mémoire") {
+            val sizes = arrayOf(2048, 4096, 8192)
+            dialog().setTitle("Fenêtre de contexte IA")
+                .setSingleChoiceItems(arrayOf("2048 tokens · léger", "4096 tokens · pièces jointes", "8192 tokens · gros ZIP, mémoire lourde"),
+                    sizes.indexOf(MeegoLlm.ctxSize(this)).coerceAtLeast(0)) { d, i ->
+                    MeegoLlm.setCtxSize(this, sizes[i])
+                    d.dismiss()
+                    build()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        switchItem("Pièces jointes dans la conversation IA",
+            "Bouton Fichier : ZIP, code et texte lus sur le téléphone puis joints à la question",
+            MeegoLlm.attachmentsEnabled(this)) { MeegoLlm.setAttachmentsEnabled(this, it) }
+        switchItem("Lecture des captures d'écran (OCR)",
+            "Le texte d'une capture jointe est lu hors ligne et envoyé au modèle",
+            MeegoLlm.ocrEnabled(this)) { MeegoLlm.setOcrEnabled(this, it) }
+        item("Effacer la conversation IA", "Historique gardé dans la recherche") {
+            getSharedPreferences("home", MODE_PRIVATE).edit().remove("ai_history").apply()
+            Toast.makeText(this, "Conversation IA effacée", Toast.LENGTH_SHORT).show()
+        }
+        if (MeegoLlm.ready(this)) item("Supprimer le modèle téléchargé",
+            MeegoLlm.MODELS[aiModel][0] + " · " + MeegoLlm.size(aiModel) + " libérés") {
+            dialog().setTitle("Supprimer le modèle ?")
+                .setMessage("L'IA redemandera le téléchargement à la prochaine question.")
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton("Supprimer") { _, _ ->
+                    MeegoLlm.file(this, aiModel).delete()
+                    build()
+                }
+                .show()
+        }
+        note("Dans la recherche, touche « Demander à l'IA » ou commence ta question par ? : la réponse arrive dans la feuille de recherche, conversation mémorisée, rien ne sort du téléphone. Bouton Fichier pour joindre un ZIP, du code ou une capture d'écran à ta question.")
     }
 
 

@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.72-beta — 2 January 2027
+
+- **Attachments for the local AI.** A **Fichier** button in the AI
+  conversation: pick a ZIP, a code/text file or a screenshot, then ask
+  about it. A ZIP is read on the phone (file tree plus README and code
+  files first, within the model's context budget, now 4096 tokens);
+  a screenshot is read by offline OCR (ML Kit text recognition,
+  bundled model) and its text goes to the model. The attachment rides
+  with the next question only. Same package and stable signature,
+  versionCode 317: installs over v1.0.71-beta, downloaded model kept.
+
+## 1.0.71-beta — 2 January 2027
+
+- **Local AI actually starts, MeeGo blue conversation.** v1.0.70-beta
+  showed "L'IA n'a pas pu démarrer" on the phone: libc++_shared.so was
+  missing from the APK and the ggml CPU-variant libraries stayed
+  compressed inside it, so the native engine could not load. The build
+  now passes -DANDROID_STL=c++_shared and extracts the native
+  libraries (legacy packaging) so ggml finds its CPU variant by path.
+  A failed start now shows its diagnostic in the conversation. The AI
+  conversation takes the MeeGo blue accent (question bubble and
+  Nouvelle / Modèle / Stop / Résultats buttons, one line). Same
+  package and stable signature, versionCode 316: installs over
+  v1.0.70-beta, the downloaded model is kept.
+
 ## 1.0.70-beta — 2 January 2027
 
 - **On-device AI in search**, mechanism taken from Tessel
