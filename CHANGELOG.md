@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.66-beta — 2 January 2027
+
+- **Java J2ME games through JASM, inside Jeux** (2 January request:
+  add funabab/jasm to Meego). The Jeux library now has Game Boy and
+  Java · J2ME sections. **＋ JAR** imports one or several `.jar` games;
+  the JASM player 0.1.1 (Apache-2.0, licence and notices included in
+  assets) is embedded in the APK and served locally to its WebView, so
+  imported games run offline with touch keypad, sound and local saves.
+  **Catalogue JASM** opens the online JASM library of 13,745 Internet
+  Archive Java games in the same screen; a connection is required for
+  the catalogue, and camera/microphone requests from games are refused.
+  Same package and stable signature, versionCode 311: installs over
+  v1.0.65-beta, or through About > Check for updates.
+
 ## 1.0.65-beta — 1 January 2027
 
 - **Active Frames display bugs: orphan close cross fixed** (1 January

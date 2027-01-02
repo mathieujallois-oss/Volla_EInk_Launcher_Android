@@ -1646,7 +1646,7 @@ class SettingsActivity : Activity() {
             dialog().setTitle("Signe").setItems(TodayExtras.SIGNS) { _, i -> TodayExtras.sign = i; build() }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
-        switchItem("Jeux", "Bibliothèque Game Boy et Game Boy Color dans le feed, image du jeu en cours, console noir OLED", TodayExtras.showGames) { TodayExtras.showGames = it }
+        switchItem("Jeux", "Bibliothèque Game Boy, Game Boy Color et Java J2ME (JASM) dans le feed, image du jeu en cours, console noir OLED", TodayExtras.showGames) { TodayExtras.showGames = it }
         if (TodayExtras.showGames) item("Ouvrir les jeux", TodayExtras.lastGameTitle(this) ?: "Ajouter une ROM .gb ou .gbc") { TodayExtras.openGames(this) }
     }
 

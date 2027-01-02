@@ -1,0 +1,26 @@
+Bloody JASM
+Copyright 2026 the Bloody JASM authors, licensed under the Apache License 2.0 (see LICENSE).
+
+It is a port of J2ME-Loader (https://github.com/nikita36078/J2ME-Loader),
+Copyright the J2ME-Loader contributors, licensed under the Apache License 2.0.
+
+It also contains:
+
+- Mascot Capsule Micro3D after J2ME-Loader's micro3d, Copyright 2020-2023 Yury Kharchenko,
+  Apache License 2.0 (core/micro.blood, core/nat_micro.blood, core/nat_micro_draw.blood,
+  core/api/micro3d.api and the Micro3D shading in core/raster.blood).
+- Tables of the AMR speech codec, taken from OpenCORE AMR, Copyright 1998-2009 PacketVideo,
+  Apache License 2.0 (core/gen_amr.blood).
+- Glyphs from Roboto, Copyright Google, SIL Open Font License 1.1 (core/gen_font.blood).
+- Bricolage Grotesque, DM Sans and IBM Plex Mono, Copyright their authors, SIL Open Font License
+  1.1 (web/src/fonts, each with its licence beside it).
+- Upscalers, written again or converted for WebGL 2 (web/src/emulator/picture), all under the MIT
+  licence, whose text is in web/public/licenses.txt:
+  ScaleFX, Copyright 2016 Sp00kyFox (scalefx.ts); xBR, Copyright 2011-2022 Hyllian (xbr.ts);
+  Super-xBR, Copyright 2015 Hyllian (super-xbr.ts); OmniScale from SameBoy, Copyright 2015-2026
+  Lior Halphon (omniscale.ts); ArtCNN, Copyright 2024 Joao Chrisostomo, Kacper Michajlow
+  (artcnn.ts, artcnn-weights.ts).
+- MiniSearch, Copyright 2022 Luca Ongaro, MIT licence, which finds names in the library
+  (an npm package; web/src/player/library/search.ts).
+
+No games are included except Red Route, the demo in web/demo, whose source is in demo/.

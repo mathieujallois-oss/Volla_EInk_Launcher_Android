@@ -103,6 +103,13 @@
             android:exported="false"
             android:label="Jeux"
             android:screenOrientation="user" />
+        <activity
+            android:name=".JasmActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Jeux Java · JASM"
+            android:screenOrientation="user" />
 
         <!-- Shizuku hands its binder to this app through this provider (optional Recents mirroring). -->
         <provider

@@ -1,0 +1,1230 @@
+:where(.jasm):not(x y z) {
+  --jasm-accent: currentColor;
+  --jasm-radius: 8px;
+  --jasm-key: #80808029;
+  --jasm-line: #80808066;
+  --jasm-space: 8px;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  -webkit-text-size-adjust: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "stage stage"
+                       "bar bar"
+                       "soft soft"
+                       "arrows digits"
+                       "settings settings";
+  align-content: start;
+  column-gap: 20px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  display: grid;
+  position: relative;
+}
+
+:where(.jasm):not(x y z), :where(.jasm *):not(x y z), :where(.jasm *):not(x y z):before, :where(.jasm *):not(x y z):after {
+  box-sizing: border-box;
+}
+
+:where(.jasm p):not(x y z), :where(.jasm h2):not(x y z), :where(.jasm ul):not(x y z) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:where(.jasm button):not(x y z), :where(.jasm select):not(x y z) {
+  border-radius: var(--jasm-radius);
+  background: var(--jasm-key);
+  min-width: 0;
+  min-height: 36px;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+  cursor: pointer;
+  border: 1px solid #0000;
+  margin: 0;
+  padding: 0 10px;
+}
+
+:where(.jasm select option):not(x y z) {
+  color: canvastext;
+  background: canvas;
+}
+
+@media (hover: hover) {
+  :where(.jasm button:hover):not(x y z) {
+    background: #8080804d;
+  }
+}
+
+:where(.jasm button:disabled):not(x y z) {
+  opacity: .4;
+  cursor: default;
+}
+
+:where(.jasm-icon):not(x y z) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+:where(.jasm-stage):not(x y z) {
+  grid-area: stage;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+}
+
+:where(.jasm-screen):not(x y z) {
+  width: 100%;
+  aspect-ratio: var(--jasm-aspect, .75);
+  border-radius: var(--jasm-radius);
+  outline-offset: 2px;
+  background: #000;
+  position: relative;
+  overflow: hidden;
+}
+
+:where(.jasm-screen[data-size="small"]):not(x y z) {
+  width: 50%;
+}
+
+:where(.jasm-screen[data-size="whole"]):not(x y z) {
+  width: var(--jasm-whole, 100%);
+}
+
+:where(.jasm-picture):not(x y z) {
+  --w: 100cqw;
+  --h: 100cqh;
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+
+:where(.jasm-picture > canvas):not(x y z) {
+  touch-action: none;
+  outline: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  display: block;
+}
+
+:where(.jasm-notice):not(x y z) {
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+  background: #000000bf;
+  padding: 8px 12px;
+  position: absolute;
+  inset: auto 0 0;
+}
+
+:where(.jasm-announcement):not(x y z) {
+  clip-path: inset(50%);
+  white-space: nowrap;
+  width: 1px;
+  height: 1px;
+  position: absolute;
+  overflow: hidden;
+}
+
+:where(.jasm-cover):not(x y z) {
+  color: #fff;
+  text-align: center;
+  background: #161616 center / cover;
+  align-content: safe center;
+  padding: 18px;
+  display: grid;
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+:where(.jasm-cover[data-look="over-picture"]):not(x y z) {
+  background-color: #0000;
+}
+
+:where(.jasm-message):not(x y z) {
+  z-index: 1;
+  justify-items: center;
+  gap: 12px;
+  display: grid;
+  position: relative;
+}
+
+:where(.jasm-cover[data-look="over-picture"]):not(x y z):before {
+  content: "";
+  background: #0000009e;
+  position: absolute;
+  inset: 0;
+}
+
+:where(.jasm-message > *):not(x y z) {
+  max-width: 28ch;
+}
+
+:where(.jasm-cover button):not(x y z) {
+  color: #111;
+  background: #fff;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  display: inline-flex;
+}
+
+@media (hover: hover) {
+  :where(.jasm-cover button:hover):not(x y z) {
+    background: #ddd;
+  }
+}
+
+:where(.jasm-cover code):not(x y z) {
+  max-width: 100%;
+  color: inherit;
+  overflow-wrap: anywhere;
+  text-align: start;
+  background: #ffffff1f;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font: 12px / 1.5 ui-monospace, monospace;
+}
+
+:where(.jasm-cover progress):not(x y z) {
+  appearance: none;
+  background: #ffffff40;
+  border: 0;
+  border-radius: 2px;
+  width: 140px;
+  height: 4px;
+  overflow: hidden;
+}
+
+:where(.jasm-cover progress):not(x y z)::-webkit-progress-bar {
+  background: none;
+}
+
+:where(.jasm-cover progress):not(x y z)::-webkit-progress-value {
+  background: #fff;
+}
+
+:where(.jasm-cover progress):not(x y z)::-moz-progress-bar {
+  background: #fff;
+}
+
+:where(.jasm-cover progress:indeterminate):not(x y z) {
+  animation: 1s ease-in-out infinite alternate jasm-wait;
+}
+
+:where(.jasm-cover progress:indeterminate):not(x y z)::-moz-progress-bar {
+  width: 40%;
+}
+
+@keyframes jasm-wait {
+  to {
+    background: #ffffffb3;
+  }
+}
+
+:where(.jasm-cover[data-look="drop"]):not(x y z) {
+  border: 1.5px dashed var(--jasm-line);
+  border-radius: inherit;
+  color: inherit;
+  background: none;
+}
+
+:where(.jasm[data-state="empty"] .jasm-screen):not(x y z) {
+  background: none;
+}
+
+:where(.jasm-cover[data-look="drop"] button):not(x y z) {
+  border-color: var(--jasm-line);
+  color: inherit;
+  background: none;
+}
+
+:where(.jasm-cover[data-look="drop"] .jasm-icon):not(x y z) {
+  width: 28px;
+  height: 28px;
+}
+
+:where(.jasm-over .jasm-screen):not(x y z) {
+  outline: 2px solid var(--jasm-accent);
+}
+
+:where(.jasm-over .jasm-cover[data-look="drop"]):not(x y z) {
+  background: var(--jasm-key);
+  border-style: solid;
+  border-color: currentColor;
+}
+
+:where(.jasm-bar):not(x y z) {
+  margin-top: var(--jasm-space);
+  grid-area: bar;
+  gap: 4px;
+  display: flex;
+}
+
+:where(.jasm-bar button):not(x y z) {
+  background: none;
+  flex: 0 38px;
+  place-items: center;
+  height: 38px;
+  padding: 0;
+  display: grid;
+}
+
+@media (hover: hover) {
+  :where(.jasm-bar button:hover):not(x y z) {
+    background: var(--jasm-key);
+  }
+}
+
+:where(.jasm-bar button[aria-expanded="true"]):not(x y z), :where(.jasm-bar button[aria-pressed="true"]):not(x y z) {
+  background: var(--jasm-key);
+}
+
+:where(.jasm-bar .asks):not(x y z) {
+  background: var(--jasm-accent);
+}
+
+:where(.jasm-bar .asks .jasm-icon):not(x y z) {
+  filter: invert();
+}
+
+:where(.jasm-gap):not(x y z) {
+  flex: 1;
+}
+
+:where(.jasm-bar .type-field):not(x y z) {
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  font-size: 16px;
+  position: absolute;
+}
+
+:where(.jasm-soft):not(x y z) {
+  margin-top: var(--jasm-space);
+  grid-area: soft;
+  justify-content: space-between;
+  gap: 12px;
+  display: flex;
+}
+
+:where(.jasm-soft button):not(x y z) {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 72px;
+  max-width: 50%;
+  overflow: hidden;
+}
+
+:where(.jasm-soft button:empty):not(x y z):before {
+  content: "";
+  opacity: .35;
+  background: currentColor;
+  width: 16px;
+  height: 2px;
+  margin: 0 auto;
+  display: block;
+}
+
+:where(.jasm-soft):not(x y z), :where(.jasm-arrows):not(x y z), :where(.jasm-digits):not(x y z) {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(.jasm-arrows):not(x y z) {
+  aspect-ratio: 1;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  grid-area: arrows;
+  align-self: center;
+  gap: 4px;
+  margin-top: 12px;
+  display: grid;
+}
+
+:where(.jasm-arrows button):not(x y z), :where(.jasm-digits button):not(x y z) {
+  place-items: center;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+}
+
+:where(.jasm-arrows .jasm-icon):not(x y z) {
+  fill: currentColor;
+  stroke: none;
+  width: 14px;
+  height: 14px;
+}
+
+:where(.jasm-arrows [data-key="up"]):not(x y z) {
+  grid-area: 1 / 2;
+}
+
+:where(.jasm-arrows [data-key="left"]):not(x y z) {
+  grid-area: 2 / 1;
+}
+
+:where(.jasm-arrows [data-key="fire"]):not(x y z) {
+  grid-area: 2 / 2;
+}
+
+:where(.jasm-arrows [data-key="right"]):not(x y z) {
+  grid-area: 2 / 3;
+}
+
+:where(.jasm-arrows [data-key="down"]):not(x y z) {
+  grid-area: 3 / 2;
+}
+
+:where(.jasm-digits):not(x y z) {
+  grid-area: digits;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: minmax(36px, 1fr);
+  align-self: center;
+  gap: 6px;
+  margin-top: 12px;
+  display: grid;
+}
+
+:where(.jasm-soft .jasm-down):not(x y z), :where(.jasm-arrows .jasm-down):not(x y z), :where(.jasm-digits .jasm-down):not(x y z) {
+  background: #8080808c;
+}
+
+:where(.jasm-settings):not(x y z) {
+  grid-area: settings;
+  min-width: 0;
+  margin-top: 12px;
+}
+
+:where(.jasm-page):not(x y z) {
+  align-content: start;
+  gap: 12px;
+  padding-top: 12px;
+  display: grid;
+}
+
+:where(.jasm-tabs):not(x y z) {
+  border-bottom: 1px solid var(--jasm-line);
+  gap: 2px;
+  display: flex;
+}
+
+:where(.jasm-tabs button):not(x y z) {
+  opacity: .75;
+  background: none;
+  border-bottom: 2px solid #0000;
+  border-radius: 0;
+  margin-bottom: -1px;
+  padding: 0 9px;
+}
+
+:where(.jasm-tabs [aria-selected="true"]):not(x y z) {
+  border-bottom-color: var(--jasm-accent);
+  opacity: 1;
+}
+
+:where(.jasm-row):not(x y z) {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+  display: flex;
+}
+
+:where(.jasm-row select):not(x y z) {
+  max-width: 100%;
+}
+
+:where(.jasm-row input):not(x y z) {
+  accent-color: auto;
+  flex: 0 60%;
+  min-width: 0;
+  margin: 0;
+}
+
+:where(.jasm-seg):not(x y z) {
+  flex-wrap: wrap;
+  gap: 2px;
+  display: flex;
+}
+
+:where(.jasm-seg button):not(x y z) {
+  background: none;
+  min-height: 32px;
+  padding: 0 9px;
+}
+
+:where(.jasm-seg [aria-pressed="true"]):not(x y z), :where(.jasm-keys [aria-pressed="true"]):not(x y z) {
+  border-color: var(--jasm-line);
+  background: var(--jasm-key);
+}
+
+:where(.jasm-hint):not(x y z) {
+  opacity: .8;
+  font-size: 13px;
+}
+
+:where(.jasm-page > .jasm-row + .jasm-hint):not(x y z) {
+  margin-top: -6px;
+}
+
+:where(.jasm-action):not(x y z) {
+  justify-self: start;
+}
+
+:where(.jasm-confirm):not(x y z) {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  display: flex;
+}
+
+:where(.jasm-confirm .jasm-hint):not(x y z) {
+  flex: 1 0 100%;
+}
+
+:where(.jasm-keys):not(x y z) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 4px 8px;
+  display: grid;
+}
+
+:where(.jasm-has-controller):not(x y z) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+}
+
+:where(.jasm-keys button):not(x y z) {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-height: 32px;
+  padding: 0 8px;
+  overflow: hidden;
+}
+
+:where(.jasm-moments):not(x y z) {
+  gap: 10px;
+  display: grid;
+}
+
+:where(.jasm-moments li):not(x y z) {
+  gap: 4px;
+  display: grid;
+}
+
+:where(.jasm-moment):not(x y z) {
+  text-align: start;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  display: flex;
+}
+
+:where(.jasm-moment img):not(x y z) {
+  object-fit: contain;
+  width: 48px;
+  height: 64px;
+}
+
+:where(.jasm-touch):not(x y z) {
+  grid-template-areas: "bar bar"
+                       "stage stage"
+                       "soft soft"
+                       "arrows digits"
+                       "settings settings";
+}
+
+:where(.jasm-touch .jasm-bar):not(x y z) {
+  margin: 0 0 var(--jasm-space);
+}
+
+:where(.jasm-tuning.jasm-wide):not(x y z) {
+  grid-template: "stage settings"
+                 "bar settings"
+                 ". settings" minmax(0, 1fr)
+                 / minmax(0, 1fr) minmax(0, 1.1fr);
+  column-gap: 22px;
+}
+
+:where(.jasm-touch.jasm-tuning.jasm-wide):not(x y z) {
+  grid-template-areas: "bar settings"
+                       "stage settings"
+                       ". settings";
+}
+
+:where(.jasm-tuning.jasm-wide .jasm-settings):not(x y z) {
+  margin-top: 0;
+}
+
+:where(.jasm-fill):not(x y z) {
+  grid-template-rows: minmax(0, 1fr) auto auto auto auto;
+  align-content: stretch;
+  height: 100%;
+}
+
+:where(.jasm-fill.jasm-touch):not(x y z) {
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+}
+
+:where(.jasm-fill .jasm-stage):not(x y z) {
+  container-type: size;
+}
+
+:where(.jasm-fill .jasm-screen):not(x y z) {
+  width: min(100cqw, 100cqh * var(--jasm-aspect, .75));
+}
+
+:where(.jasm-fill .jasm-screen[data-size="small"]):not(x y z) {
+  width: min(50cqw, 50cqh * var(--jasm-aspect, .75));
+}
+
+:where(.jasm-fill .jasm-screen[data-size="whole"]):not(x y z) {
+  width: var(--jasm-whole, 100cqw);
+}
+
+:where(.jasm-fill .jasm-settings):not(x y z) {
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+
+:where(.jasm-fill.jasm-tuning:not(.jasm-wide)):not(x y z) {
+  grid-template-rows: minmax(0, 1fr) auto 0 0 minmax(0, 1.2fr);
+}
+
+:where(.jasm-fill.jasm-touch.jasm-tuning:not(.jasm-wide)):not(x y z) {
+  grid-template-rows: auto minmax(0, 1fr) 0 0 minmax(0, 1.2fr);
+}
+
+:where(.jasm-fill.jasm-tuning .jasm-settings):not(x y z) {
+  max-height: 100%;
+}
+
+:where(.jasm-fill.jasm-tuning.jasm-wide):not(x y z) {
+  grid-template-rows: minmax(0, 1fr) auto 0;
+}
+
+:where(.jasm-fill.jasm-touch.jasm-tuning.jasm-wide):not(x y z) {
+  grid-template-rows: auto minmax(0, 1fr) 0;
+}
+
+:where(.jasm-across.jasm-touch:not(.jasm-tuning)):not(x y z) {
+  grid-template-columns: minmax(0, 1fr) var(--jasm-stage-width, minmax(0, 1.2fr)) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "bar stage digits"
+                       "soft stage digits"
+                       "arrows stage digits";
+  column-gap: 16px;
+}
+
+:where(.jasm-across.jasm-touch:not(.jasm-tuning) .jasm-bar):not(x y z) {
+  visibility: hidden;
+}
+
+:where(.jasm-across.jasm-touch.jasm-awake .jasm-bar):not(x y z), :where(.jasm-across.jasm-touch[data-state="paused"] .jasm-bar):not(x y z) {
+  visibility: visible;
+}
+
+:where(.jasm-across.jasm-touch:not(.jasm-tuning) .jasm-soft):not(x y z) {
+  margin-top: 0;
+}
+
+:where(.jasm-across.jasm-touch:not(.jasm-tuning) .jasm-soft button):not(x y z) {
+  flex: 1;
+}
+
+:where(.jasm-across.jasm-touch:not(.jasm-tuning) .jasm-arrows):not(x y z) {
+  justify-self: center;
+  max-width: 100%;
+  height: 190px;
+  max-height: calc(100% - 12px);
+}
+
+:where(.jasm-across.jasm-touch:not(.jasm-tuning) .jasm-digits):not(x y z) {
+  grid-auto-rows: minmax(36px, 52px);
+  margin-top: 0;
+}
+
+:where(.jasm-full):not(x y z) {
+  width: 100%;
+  height: 100%;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+  color: #f2f2f2;
+  background: #000;
+  position: fixed;
+  inset: 0;
+}
+
+:where(.jasm-full .jasm-screen):not(x y z) {
+  border-radius: 0;
+}
+
+:where(.jasm :focus-visible):not(x y z) {
+  outline: 2px solid var(--jasm-accent);
+  outline-offset: 2px;
+}
+
+:where(.jasm-cover :focus-visible):not(x y z) {
+  outline-color: #fff;
+}
+
+:where(.jasm-cover[data-look="drop"] :focus-visible):not(x y z) {
+  outline-color: currentColor;
+}
+
+:where(.jasm .ps button):not(x y z) {
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+@keyframes ps-ticker {
+  to {
+    translate: -100%;
+  }
+}
+
+:where(.jasm .ps):not(x y z) {
+  --ps-paper: #0c0c0c;
+  --ps-panel: #1a1a1a;
+  --ps-ink: #f2f2f2;
+  --ps-dim: #9a9a9a;
+  --ps-line: #333;
+  --ps-on: #c45e57;
+  z-index: 1;
+  top: calc(50% - var(--h) / 2);
+  width: var(--w);
+  height: max(var(--h) - var(--under, 0px), 144px);
+  background: var(--ps-paper);
+  color: var(--ps-ink);
+  text-align: left;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: pan-y;
+  flex-direction: column;
+  font-size: 16px;
+  line-height: 1.4;
+  display: flex;
+  position: absolute;
+  left: 50%;
+  overflow: hidden;
+  translate: -50%;
+  container-type: size;
+}
+
+:where(.jasm .ps[data-kind="canvas"]):not(x y z) {
+  pointer-events: none;
+  background: none;
+}
+
+:where(.jasm .ps[data-kind="canvas"] > *):not(x y z) {
+  pointer-events: auto;
+}
+
+:where(.jasm .ps > *):not(x y z) {
+  font-size: clamp(16px, var(--w) * .05, 24px);
+}
+
+:where(.jasm :where(.ps) button):not(x y z) {
+  min-width: 0;
+  min-height: 0;
+  font: inherit;
+  text-align: inherit;
+  justify-content: normal;
+  gap: 0;
+  padding: 0;
+  display: block;
+}
+
+:where(.jasm .ps header):not(x y z) {
+  border-bottom: 1px solid var(--ps-line);
+  padding: .7em 1em;
+}
+
+:where(.jasm .ps-title):not(x y z) {
+  letter-spacing: -.01em;
+  overflow-wrap: anywhere;
+  font-size: 1.15em;
+  font-weight: 650;
+  font-stretch: 100%;
+  line-height: 1.2;
+}
+
+:where(.jasm .ps-ticker):not(x y z) {
+  white-space: nowrap;
+  color: var(--ps-dim);
+  font-size: .875em;
+  overflow: hidden;
+}
+
+:where(.jasm .ps-ticker span):not(x y z) {
+  animation: ps-ticker var(--n, 12s) linear infinite;
+  padding-left: 100cqw;
+  display: inline-block;
+}
+
+:where(.jasm .ps-body):not(x y z) {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #555 transparent;
+  flex: 1;
+  min-height: 0;
+  padding: .5em 0 .75em;
+  overflow-y: auto;
+}
+
+:where(.jasm .ps-item):not(x y z) {
+  padding: .4em 1em;
+}
+
+:where(.jasm .ps-item[data-place="center"]):not(x y z) {
+  text-align: center;
+}
+
+:where(.jasm .ps-item[data-place="right"]):not(x y z) {
+  text-align: right;
+}
+
+:where(.jasm .ps-item[data-place="center"] .ps-picture):not(x y z) {
+  justify-content: center;
+}
+
+:where(.jasm .ps-item[data-place="right"] .ps-picture):not(x y z) {
+  justify-content: end;
+}
+
+:where(.jasm .ps-label):not(x y z) {
+  color: var(--ps-dim);
+  margin-bottom: .25em;
+  font-size: .8125em;
+  font-weight: 600;
+  display: block;
+}
+
+:where(.jasm .ps-item.on > .ps-label):not(x y z) {
+  color: var(--ps-ink);
+}
+
+:where(.jasm .ps-text):not(x y z) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+
+:where(.jasm p.ps-text):not(x y z) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+:where(.jasm button.ps-text):not(x y z) {
+  width: 100%;
+  text-align: inherit;
+  border: 1px solid var(--ps-line);
+  border-radius: .5em;
+  padding: .55em .8em;
+  font-weight: 600;
+  display: block;
+}
+
+:where(.jasm .ps-item.on > button.ps-text):not(x y z), :where(.jasm .ps-item.on > button.ps-picture):not(x y z) {
+  border-color: var(--ps-ink);
+}
+
+:where(.jasm .ps-picture):not(x y z) {
+  display: flex;
+}
+
+:where(.jasm .ps-picture canvas):not(x y z) {
+  image-rendering: pixelated;
+  width: calc(var(--iw) * 1cqw / var(--gw, 240) * 100);
+  max-width: 100%;
+  height: auto;
+}
+
+:where(.jasm button.ps-picture):not(x y z) {
+  border: 1px solid #0000;
+  border-radius: .4em;
+  padding: .3em;
+}
+
+:where(.jasm .ps-entry):not(x y z) {
+  background: var(--ps-panel);
+  border: 1px solid var(--ps-line);
+  width: 100%;
+  min-height: 2.6em;
+  color: inherit;
+  font: inherit;
+  -webkit-user-select: text;
+  user-select: text;
+  --lightningcss-light: ;
+  --lightningcss-dark: initial;
+  color-scheme: dark;
+  border-radius: .5em;
+  outline: 0;
+  padding: .45em .7em;
+  display: block;
+}
+
+:where(.jasm .ps-entry:focus):not(x y z) {
+  border-color: var(--ps-ink);
+  outline: 1px solid var(--ps-ink);
+  outline-offset: 0;
+}
+
+:where(.jasm .ps-entry:read-only:not(select)):not(x y z) {
+  color: var(--ps-dim);
+}
+
+:where(.jasm .ps[data-kind="text"] .ps-body):not(x y z), :where(.jasm .ps[data-kind="text"] .ps-item):not(x y z) {
+  padding: 0;
+  display: grid;
+}
+
+:where(.jasm .ps[data-kind="text"] textarea):not(x y z) {
+  resize: none;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  height: 100%;
+  padding: .8em 1em;
+}
+
+:where(.jasm .ps[data-kind="text"] input):not(x y z) {
+  width: auto;
+  margin: 1em;
+}
+
+:where(.jasm .ps[data-kind="text"] .ps-label):not(x y z) {
+  display: none;
+}
+
+:where(.jasm .ps[data-kind="list"] .ps-item):not(x y z) {
+  padding: 0 .4em;
+}
+
+:where(.jasm .ps-rows):not(x y z) {
+  display: grid;
+}
+
+:where(.jasm .is-choice .ps-rows):not(x y z) {
+  margin: 0 -.6em;
+}
+
+:where(.jasm .ps[data-kind="list"] .ps-rows):not(x y z) {
+  margin: 0;
+}
+
+:where(.jasm .ps-row):not(x y z) {
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-radius: .5em;
+  align-items: center;
+  gap: .7em;
+  min-height: 2.6em;
+  padding: .35em .6em;
+  display: flex;
+}
+
+:where(.jasm .ps-row .ps-picture):not(x y z) {
+  flex: none;
+}
+
+:where(.jasm .ps-row > span:last-child):not(x y z) {
+  min-width: 0;
+}
+
+:where(.jasm .ps-row i):not(x y z) {
+  border: 2px solid var(--ps-dim);
+  border-radius: 50%;
+  flex: none;
+  place-items: center;
+  width: 1.15em;
+  height: 1.15em;
+  display: grid;
+}
+
+:where(.jasm .ps-row[role="checkbox"] i):not(x y z) {
+  border-radius: .3em;
+}
+
+:where(.jasm .ps-row[aria-checked="true"] i):not(x y z) {
+  border-color: var(--ps-on);
+}
+
+:where(.jasm .ps-row[aria-checked="true"] i):not(x y z):after {
+  content: "";
+  border-radius: inherit;
+  background: var(--ps-on);
+  width: .5em;
+  height: .5em;
+}
+
+:where(.jasm .ps-row[role="checkbox"][aria-checked="true"] i):not(x y z):after {
+  border-radius: 1px;
+}
+
+@media (hover: hover) {
+  :where(.jasm .ps-row:hover):not(x y z), :where(.jasm .ps-menu button:hover):not(x y z) {
+    background: var(--ps-panel);
+  }
+}
+
+:where(.jasm .ps-item.on .ps-row.at):not(x y z), :where(.jasm .ps-menu button.on):not(x y z) {
+  background: var(--ps-ink);
+  color: var(--ps-paper);
+}
+
+:where(.jasm .ps-item.on .ps-row.at:not([aria-checked="true"]) i):not(x y z) {
+  border-color: #555;
+}
+
+:where(.jasm select.ps-entry):not(x y z) {
+  appearance: none;
+  background: var(--ps-panel)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%239a9a9a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.500 3 3 3-3'/%3E%3C/svg%3E")
+    right .7em center / .9em no-repeat;
+  padding-right: 2.2em;
+}
+
+:where(.jasm .ps .ps-range):not(x y z) {
+  appearance: none;
+  touch-action: none;
+  background: none;
+  outline: 0;
+  width: 100%;
+  height: 2.2em;
+  margin: 0;
+  display: block;
+}
+
+:where(.jasm .ps .ps-range):not(x y z)::-webkit-slider-runnable-track {
+  background: linear-gradient(var(--ps-on), var(--ps-on)) 0 / calc(var(--v) * 100%) 100% no-repeat var(--ps-line);
+  border-radius: 3px;
+  height: 6px;
+}
+
+:where(.jasm .ps .ps-range):not(x y z)::-moz-range-track {
+  background: var(--ps-line);
+  border-radius: 3px;
+  height: 6px;
+}
+
+:where(.jasm .ps .ps-range):not(x y z)::-moz-range-progress {
+  background: var(--ps-on);
+  border-radius: 3px;
+  height: 6px;
+}
+
+:where(.jasm .ps .ps-range):not(x y z)::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  background: var(--ps-ink);
+  border: 0;
+  border-radius: 50%;
+  width: 1.3em;
+  height: 1.3em;
+  margin-top: calc(3px - .65em);
+}
+
+:where(.jasm .ps .ps-range):not(x y z)::-moz-range-thumb {
+  background: var(--ps-ink);
+  border: 0;
+  border-radius: 50%;
+  width: 1.3em;
+  height: 1.3em;
+}
+
+:where(.jasm .ps .ps-range:focus-visible):not(x y z)::-webkit-slider-thumb {
+  outline: 2px solid var(--ps-ink);
+  outline-offset: 2px;
+}
+
+:where(.jasm .ps .ps-progress):not(x y z) {
+  appearance: none;
+  background: var(--ps-line);
+  width: 100%;
+  max-width: none;
+  height: 6px;
+  box-shadow: none;
+  border: 0;
+  border-radius: 3px;
+  margin: .7em 0;
+  overflow: hidden;
+}
+
+:where(.jasm .ps .ps-progress):not(x y z)::-webkit-progress-bar {
+  background: var(--ps-line);
+}
+
+:where(.jasm .ps .ps-progress):not(x y z)::-webkit-progress-value {
+  background: var(--ps-on);
+}
+
+:where(.jasm .ps .ps-progress):not(x y z)::-moz-progress-bar {
+  background: var(--ps-on);
+}
+
+:where(.jasm .ps .ps-progress:indeterminate):not(x y z)::-webkit-progress-bar {
+  background: linear-gradient(90deg, transparent, var(--ps-on), transparent) 0 0 / 40% 100% no-repeat;
+}
+
+:where(.jasm .is-space):not(x y z) {
+  height: calc(var(--sh) * 1cqw / var(--gw, 240) * 100);
+  padding: 0;
+}
+
+:where(.jasm .ps-more):not(x y z) {
+  flex-wrap: wrap;
+  gap: .5em;
+  margin-top: .5em;
+  display: flex;
+}
+
+:where(.jasm .ps-more button):not(x y z) {
+  border: 1px solid var(--ps-line);
+  border-radius: .5em;
+  padding: .4em .8em;
+  font-size: .9375em;
+}
+
+:where(.jasm .ps-bar):not(x y z) {
+  border-top: 1px solid var(--ps-line);
+  justify-content: space-between;
+  display: flex;
+}
+
+:where(.jasm .ps-bar button):not(x y z) {
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 4em;
+  max-width: 50%;
+  min-height: 3em;
+  padding: 0 1em;
+  font-weight: 650;
+  overflow: hidden;
+}
+
+:where(.jasm .ps-bar button:last-child):not(x y z) {
+  text-align: right;
+}
+
+:where(.jasm .ps-bar button:disabled):not(x y z) {
+  visibility: hidden;
+}
+
+:where(.jasm .ps-bar button:active):not(x y z) {
+  color: var(--ps-on);
+}
+
+:where(.jasm .ps-shade):not(x y z) {
+  background: #0009;
+  position: absolute;
+  inset: 0;
+}
+
+:where(.jasm .ps-menu):not(x y z) {
+  background: var(--ps-panel);
+  border: 1px solid var(--ps-line);
+  border-radius: .75em;
+  width: min(20em, 100% - 1.2em);
+  max-height: calc(100% - 1.2em);
+  padding: .3em;
+  display: grid;
+  position: absolute;
+  bottom: .6em;
+  left: .6em;
+  overflow-y: auto;
+}
+
+:where(.jasm .ps-menu button):not(x y z) {
+  text-align: left;
+  border-radius: .5em;
+  min-height: 2.7em;
+  padding: .4em .8em;
+}
+
+:where(.jasm .ps[data-kind="alert"] .ps-body):not(x y z) {
+  text-align: center;
+  align-content: safe center;
+  justify-items: center;
+  gap: .6em;
+  padding: 1.2em 1.4em;
+  display: grid;
+}
+
+:where(.jasm .ps[data-kind="alert"] .ps-items):not(x y z) {
+  width: 100%;
+}
+
+:where(.jasm .ps button:focus-visible):not(x y z) {
+  outline: 2px solid var(--ps-ink);
+  outline-offset: -2px;
+}
+
+:where(.jasm :has( > .ps.raised) > canvas):not(x y z) {
+  visibility: hidden;
+}
+
+:where(.jasm-screen .typer):not(x y z) {
+  z-index: 2;
+  color: #fff;
+  background: #000000d9;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 3px;
+  padding: 6px;
+  display: grid;
+  position: absolute;
+  inset: auto 0 0;
+}
+
+:where(.jasm-screen .typer.number):not(x y z) {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+:where(.jasm-screen .typer button):not(x y z) {
+  background: #ffffff24;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0;
+  font-size: 13px;
+  display: flex;
+}
+
+:where(.jasm-screen .typer .wide):not(x y z) {
+  grid-column: span 2;
+}
+
+:where(.jasm-input):not(x y z) {
+  opacity: .65;
+  font-size: 10px;
+}
+
+:where(.jasm [hidden]):not(x y z) {
+  display: none !important;
+}
+
+:where(.ps:not([data-kind="canvas"]) .ps-bar):not(x y z) {
+  display: none;
+}

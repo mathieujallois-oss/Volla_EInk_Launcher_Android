@@ -28,14 +28,16 @@ import android.widget.Toast
 import java.io.File
 
 /**
- * Jeux du feed : bibliothèque Game Boy / Game Boy Color (ajout manuel d'une
- * ROM à la fois ou plusieurs), console réaliste sur noir OLED — écran en
- * haut, croix à gauche, B et A en diagonale à droite, Select et Start
- * petites pastilles inclinées en bas au centre.
+ * Jeux du feed : bibliothèque Game Boy / Game Boy Color et jeux Java J2ME
+ * via JASM (ajout manuel de ROM/JAR, catalogue JASM en ligne). La console
+ * Game Boy reste réaliste sur noir OLED — écran en haut, croix à gauche,
+ * B et A en diagonale à droite, Select et Start petites pastilles
+ * inclinées en bas au centre.
  */
 class GamesActivity : Activity() {
 
     private data class Rom(val file: File, val title: String, val isCgb: Boolean)
+    private data class J2meGame(val file: File, val title: String)
 
     private val prefs get() = getSharedPreferences("games", Context.MODE_PRIVATE)
     private var core: GameBoyCore? = null
@@ -54,6 +56,7 @@ class GamesActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun gamesDir(): File = File(filesDir, "games").apply { mkdirs() }
+    private fun j2meDir(): File = File(filesDir, "j2me").apply { mkdirs() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,6 +109,79 @@ class GamesActivity : Activity() {
         }
         .sortedBy { it.title.lowercase() }
 
+    private fun j2meGames(): List<J2meGame> = j2meDir().listFiles()
+        .orEmpty()
+        .filter { it.isFile && it.name.endsWith(".jar", true) }
+        .map { file ->
+            J2meGame(
+                file,
+                file.nameWithoutExtension.replace('_', ' ').replace('-', ' ').trim()
+                    .ifBlank { "Jeu Java" }
+            )
+        }
+        .sortedBy { it.title.lowercase() }
+
+    private fun sectionTitle(text: String): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 15f
+        typeface = Typeface.DEFAULT_BOLD
+        letterSpacing = 0.08f
+        setTextColor(Color.parseColor("#D6006D"))
+        setPadding(dp(2), dp(18), dp(2), dp(4))
+    }
+
+    private fun libraryRow(
+        title: String,
+        subtitle: String,
+        coverTitle: String,
+        onClick: () -> Unit,
+        onLongClick: (() -> Unit)? = null
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(16), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#151515"))
+            }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, dp(5), 0, dp(5))
+            }
+            isClickable = true
+            setOnClickListener { onClick() }
+            if (onLongClick != null) {
+                setOnLongClickListener {
+                    onLongClick()
+                    true
+                }
+            }
+        }
+        row.addView(ImageView(this).apply {
+            setImageBitmap(TodayExtras.generatedCoverFor(coverTitle))
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.parseColor("#222222"))
+            }
+            clipToOutline = true
+        }, LinearLayout.LayoutParams(dp(72), dp(65)).apply { marginEnd = dp(14) })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(this).apply {
+            text = title
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        texts.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 13f
+            setTextColor(Color.parseColor("#9A9A9A"))
+        })
+        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        return row
+    }
+
     private fun showLibrary() {
         stopCore()
         val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
@@ -127,15 +203,28 @@ class GamesActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
         header.addView(Button(this).apply {
+            text = "＋ JAR"
+            textSize = 15f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.parseColor("#D6006D"))
+            }
+            setPadding(dp(13), dp(6), dp(13), dp(6))
+            setOnClickListener { pickJars() }
+        })
+        header.addView(Button(this).apply {
             text = "＋ ROM"
-            textSize = 16f
+            textSize = 15f
             isAllCaps = false
             setTextColor(Color.BLACK)
             background = GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
                 setColor(Color.WHITE)
             }
-            setPadding(dp(16), dp(6), dp(16), dp(6))
+            setPadding(dp(13), dp(6), dp(13), dp(6))
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) }
             setOnClickListener { pickRoms() }
         })
         header.addView(Button(this).apply {
@@ -148,19 +237,20 @@ class GamesActivity : Activity() {
         })
         root.addView(header)
         root.addView(TextView(this).apply {
-            text = "Game Boy et Game Boy Color, directement dans le feed. Toucher un jeu le lance ; appui long pour le retirer."
+            text = "Game Boy, Game Boy Color et jeux Java des anciens téléphones (J2ME via JASM), directement dans le feed. Toucher un jeu le lance ; appui long pour le retirer."
             textSize = 14f
             setTextColor(Color.parseColor("#9A9A9A"))
             setPadding(0, dp(6), 0, dp(10))
         })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.addView(sectionTitle("GAME BOY"))
         val all = roms()
         if (all.isEmpty()) {
             list.addView(TextView(this).apply {
-                text = "Aucun jeu pour le moment.\n\nTouche ＋ ROM et choisis un fichier .gb ou .gbc sur ton téléphone."
-                textSize = 17f
+                text = "Aucune ROM pour le moment. Touche ＋ ROM et choisis un fichier .gb ou .gbc."
+                textSize = 15f
                 setTextColor(Color.parseColor("#CCCCCC"))
-                setPadding(0, dp(24), 0, 0)
+                setPadding(dp(2), dp(8), dp(2), dp(4))
             })
         }
         val lastName = prefs.getString("last_rom", null)
@@ -223,6 +313,52 @@ class GamesActivity : Activity() {
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
             list.addView(row)
         }
+
+        list.addView(sectionTitle("JAVA · J2ME · JASM"))
+        list.addView(libraryRow(
+            title = "Catalogue JASM",
+            subtitle = "13 745 jeux Java de l'Internet Archive · connexion requise",
+            coverTitle = "JASM",
+            onClick = {
+                startActivity(Intent(this, JasmActivity::class.java)
+                    .putExtra(JasmActivity.EXTRA_CATALOGUE, true))
+            }
+        ))
+        val javaGames = j2meGames()
+        if (javaGames.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = "Aucun JAR importé. Touche ＋ JAR pour ajouter tes jeux Java : ils resteront jouables hors ligne, sauvegardes comprises."
+                textSize = 15f
+                setTextColor(Color.parseColor("#CCCCCC"))
+                setPadding(dp(2), dp(8), dp(2), dp(4))
+            })
+        }
+        val lastJar = prefs.getString("last_jar", null)
+        for (game in javaGames) {
+            list.addView(libraryRow(
+                title = game.title,
+                subtitle = "Java J2ME · hors ligne" +
+                    if (game.file.name == lastJar) "  ·  dernier jeu joué" else "",
+                coverTitle = game.title,
+                onClick = {
+                    prefs.edit().putString("last_jar", game.file.name).apply()
+                    startActivity(Intent(this, JasmActivity::class.java)
+                        .putExtra(JasmActivity.EXTRA_FILE, game.file.name)
+                        .putExtra(JasmActivity.EXTRA_TITLE, game.title))
+                },
+                onLongClick = {
+                    AlertDialog.Builder(this@GamesActivity)
+                        .setTitle(game.title)
+                        .setMessage("Retirer ce jeu Java de la bibliothèque ?")
+                        .setPositiveButton("Retirer") { _, _ ->
+                            game.file.delete()
+                            showLibrary()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            ))
+        }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
@@ -237,10 +373,21 @@ class GamesActivity : Activity() {
             .onFailure { Toast.makeText(this, "Sélecteur de fichiers indisponible", Toast.LENGTH_LONG).show() }
     }
 
+    private fun pickJars() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        @Suppress("DEPRECATION")
+        runCatching { startActivityForResult(intent, REQ_JAR) }
+            .onFailure { Toast.makeText(this, "Sélecteur de fichiers indisponible", Toast.LENGTH_LONG).show() }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_ROM || resultCode != RESULT_OK || data == null) return
+        val java = requestCode == REQ_JAR
+        if ((!java && requestCode != REQ_ROM) || resultCode != RESULT_OK || data == null) return
         val uris = ArrayList<Uri>()
         data.data?.let { uris += it }
         val clip = data.clipData
@@ -254,19 +401,27 @@ class GamesActivity : Activity() {
             for (uri in uris) {
                 val name = displayName(uri)
                 val lower = name.lowercase()
-                if (!lower.endsWith(".gb") && !lower.endsWith(".gbc")) {
+                val accepted = if (java) lower.endsWith(".jar")
+                    else lower.endsWith(".gb") || lower.endsWith(".gbc")
+                if (!accepted) {
                     refused++
                     continue
                 }
                 val bytes = runCatching {
                     contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 }.getOrNull()
-                if (bytes == null || bytes.size < 0x150) {
+                val valid = if (java) {
+                    bytes != null && bytes.size in 4..MAX_JAR_BYTES &&
+                        bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
+                } else {
+                    bytes != null && bytes.size >= 0x150
+                }
+                if (!valid || bytes == null) {
                     refused++
                     continue
                 }
                 val safeName = name.replace(Regex("[^A-Za-z0-9._()\\- ]"), "_")
-                runCatching { File(gamesDir(), safeName).writeBytes(bytes) }
+                runCatching { File(if (java) j2meDir() else gamesDir(), safeName).writeBytes(bytes) }
                     .onSuccess { added++ }
                     .onFailure { refused++ }
             }
@@ -275,7 +430,9 @@ class GamesActivity : Activity() {
                     this,
                     when {
                         added > 0 && refused == 0 -> "$added jeu(x) ajouté(s)"
+                        added > 0 && java -> "$added jeu(x) Java ajouté(s), $refused refusé(s) (seuls les .jar valides)"
                         added > 0 -> "$added jeu(x) ajouté(s), $refused refusé(s) (seuls .gb et .gbc)"
+                        java -> "Aucun jeu ajouté : seuls les fichiers .jar valides sont acceptés"
                         else -> "Aucun jeu ajouté : seuls les fichiers .gb et .gbc sont acceptés"
                     },
                     Toast.LENGTH_LONG
@@ -631,5 +788,7 @@ class GamesActivity : Activity() {
 
     companion object {
         private const val REQ_ROM = 0x91
+        private const val REQ_JAR = 0x93
+        private const val MAX_JAR_BYTES = 64 * 1024 * 1024
     }
 }
