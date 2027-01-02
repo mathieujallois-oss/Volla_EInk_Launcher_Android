@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.80-beta — 2 January 2027
+
+- **Black EPUB reading, one tap.** The reader dock gains a **NOIR**
+  key (BLANC when already black): pure black OLED page, white text,
+  dock included, choice remembered. The Aa menu keeps the same
+  choice. Same package and stable signature, versionCode 325:
+  installs over v1.0.79-beta.
+
 ## 1.0.79-beta — 2 January 2027
 
 - **Meego IA, an independent app.** Its own **Meego IA** icon in the

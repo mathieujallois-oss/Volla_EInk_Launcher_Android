@@ -928,6 +928,12 @@ class EpubReaderActivity : Activity() {
             toast(if (next) "Mode Pages" else "Mode Scroll")
             renderReader()
         }
+        key(if (night) "BLANC" else "NOIR", "thème", active = night) {
+            val next = if (night) 0 else 1
+            prefs.edit().putInt("epub_reader_theme", next).apply()
+            toast(if (next == 1) "Lecture en noir OLED" else "Lecture en blanc papier")
+            renderReader()
+        }
         key("FERMER", "epub") { finish() }
     }
 
