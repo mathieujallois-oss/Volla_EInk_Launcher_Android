@@ -113,6 +113,22 @@
             android:label="Jeux Java · JASM"
             android:screenOrientation="user" />
 
+        <activity
+            android:name=".MeegoAiActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|density|smallestScreenSize"
+            android:excludeFromRecents="false"
+            android:exported="true"
+            android:icon="@drawable/n9_app_meego_ai"
+            android:label="Meego IA"
+            android:launchMode="singleTask"
+            android:screenOrientation="user"
+            android:taskAffinity="org.einklauncher.home.ai">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- Shizuku hands its binder to this app through this provider (optional Recents mirroring). -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

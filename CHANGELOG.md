@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.79-beta — 2 January 2027
+
+- **Meego IA, an independent app.** Its own **Meego IA** icon in the
+  app grid (exact MeeGo icon silhouette, drawn with the blanco mask),
+  its own task in Active Frames: open it, close it, come back when
+  you want, conversation restored. No search box to go through; the
+  feed block opens the app too. Search still offers Demander à
+  Meego. Same package and stable signature, versionCode 324:
+  installs over v1.0.78-beta.
+
+## 1.0.78-beta — 2 January 2027
+
+- **AI logo cut with the exact MeeGo icon mask.** No more drawn
+  approximation: the logo is cut by the same alpha silhouette
+  (78/80 tile) as every blanco app icon, the mask already used for
+  all application icons. Same package and stable signature,
+  versionCode 323: installs over v1.0.77-beta.
+
 ## 1.0.77-beta — 2 January 2027
 
 - **Direct access to Meego from the feed.** A **Demander à Meego**

@@ -259,7 +259,7 @@ class EventsPanel(ctx: Context) : FrameLayout(ctx) {
                 ExtraRow(context, R.drawable.n9_icon_search, "Demander à Meego",
                     "IA locale hors ligne : question, ZIP, code ou capture en pièce jointe.",
                     "IA locale · toucher pour discuter", cover = SearchOverlay.aiLogoBitmap()) {
-                    (context as? HomeActivity)?.openAi()
+                    context.startActivity(android.content.Intent(context, MeegoAiActivity::class.java))
                 }
             }
             "quote" -> if (TodayExtras.showQuote) {

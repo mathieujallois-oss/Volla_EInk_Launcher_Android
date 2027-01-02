@@ -42,7 +42,7 @@ import android.widget.Toast
  * match lowest, so the thumb barely leaves the keys. Off: the original light sheet above.
  */
 @SuppressLint("ViewConstructor")
-class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
+class SearchOverlay(private val home: android.app.Activity) : FrameLayout(home) {
     companion object {
         const val HEADER_H = 72f
         const val ROW_H = 88f
@@ -74,27 +74,12 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             val size = 192
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
-            // Même forme que les icônes MeeGo : squircle plein bord, sans cadre.
+            // Fond plein, découpé ensuite au masque exact des icônes MeeGo.
             val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = android.graphics.LinearGradient(0f, 0f, size.toFloat(), size.toFloat(),
                     0xFF2EA3D8.toInt(), 0xFF0B4F8A.toInt(), android.graphics.Shader.TileMode.CLAMP)
             }
-            // Superellipse, la vraie forme des icônes MeeGo.
-            val shape = android.graphics.Path()
-            val cx = size / 2f
-            val cy = size / 2f
-            val r = size / 2f
-            val n = 4.2
-            for (i in 0..120) {
-                val t = i / 120.0 * 2 * Math.PI
-                val cos = Math.cos(t)
-                val sin = Math.sin(t)
-                val x = cx + r * Math.signum(cos) * Math.pow(Math.abs(cos), 2.0 / n)
-                val y = cy + r * Math.signum(sin) * Math.pow(Math.abs(sin), 2.0 / n)
-                if (i == 0) shape.moveTo(x.toFloat(), y.toFloat()) else shape.lineTo(x.toFloat(), y.toFloat())
-            }
-            shape.close()
-            c.drawPath(shape, bg)
+            c.drawRect(0f, 0f, size.toFloat(), size.toFloat(), bg)
             fun spark(cx: Float, cy: Float, r: Float, color: Int) {
                 val path = android.graphics.Path()
                 val w = r * 0.22f
@@ -118,8 +103,10 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             c.drawText("Mee", 68f, 164f, text)
             text.color = 0xFFE6007E.toInt()
             c.drawText("Go", 124f, 164f, text)
-            aiLogoBmp = bmp
-            return bmp
+            // Silhouette exacte des icônes MeeGo : masque alpha 78/80 des icon-l-*.
+            val shaped = runCatching { Apps.n9Shaped(bmp) }.getOrDefault(bmp)
+            aiLogoBmp = shaped
+            return shaped
         }
 
     }
