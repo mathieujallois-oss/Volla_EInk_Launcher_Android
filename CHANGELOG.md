@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.73-beta — 2 January 2027
+
+- **Ask Meego, with its logo.** The search row becomes **Demander à
+  Meego** with a small drawn AI logo: rounded MeeGo-blue tile, white
+  sparkles, Mee in white and Go in magenta. The same logo sits as an
+  avatar beside every AI answer in the conversation. Subtitle
+  shortened so it no longer runs off the edge. Same package and
+  stable signature, versionCode 318: installs over v1.0.72-beta.
+
 ## 1.0.72-beta — 2 January 2027
 
 - **Attachments for the local AI.** A **Fichier** button in the AI

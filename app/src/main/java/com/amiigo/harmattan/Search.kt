@@ -287,8 +287,8 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             close(false)
             Apps.launch(e, null, null)
         })
-        if (q.isNotEmpty()) rows.add(0, Row(home, N9.bitmap(home, R.drawable.n9_icon_search),
-            "Demander à l'IA : " + q.removePrefix("?").trim(), "IA locale · hors ligne après téléchargement du modèle",
+        if (q.isNotEmpty()) rows.add(0, Row(home, aiLogo(),
+            "Demander à Meego : " + q.removePrefix("?").trim(), "IA locale · hors ligne",
             darkBottom || MeegoTheme.isMatrix(home)) {
             val question = q.removePrefix("?").trim()
             field.setText("")
@@ -307,6 +307,46 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
     }
 
     // ---------- IA locale ----------
+
+    private var aiLogoBmp: Bitmap? = null
+
+    /** Petit logo IA esprit MeeGo : tuile bleue arrondie, étincelles blanches, Mee/Go. */
+    private fun aiLogo(): Bitmap {
+        aiLogoBmp?.let { return it }
+        val size = 192
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.LinearGradient(0f, 0f, size.toFloat(), size.toFloat(),
+                0xFF2EA3D8.toInt(), 0xFF0B4F8A.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        }
+        c.drawRoundRect(RectF(4f, 4f, size - 4f, size - 4f), 42f, 42f, bg)
+        fun spark(cx: Float, cy: Float, r: Float, color: Int) {
+            val path = android.graphics.Path()
+            val w = r * 0.22f
+            path.moveTo(cx, cy - r)
+            path.quadTo(cx + w, cy - w, cx + r, cy)
+            path.quadTo(cx + w, cy + w, cx, cy + r)
+            path.quadTo(cx - w, cy + w, cx - r, cy)
+            path.quadTo(cx - w, cy - w, cx, cy - r)
+            path.close()
+            c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+        }
+        spark(82f, 78f, 46f, Color.WHITE)
+        spark(136f, 52f, 24f, 0xFFBFE6FF.toInt())
+        spark(142f, 112f, 18f, 0xFF8FD0F5.toInt())
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textSize = 34f
+        }
+        text.color = Color.WHITE
+        c.drawText("Mee", 66f, 168f, text)
+        text.color = 0xFFE6007E.toInt()
+        c.drawText("Go", 126f, 168f, text)
+        aiLogoBmp = bmp
+        return bmp
+    }
 
     private fun showResults() {
         aiOpen = false
@@ -336,6 +376,15 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (mine) Gravity.END else Gravity.START
             setPadding(0, N9.ipx(4), 0, N9.ipx(4))
+        }
+        if (!mine) {
+            row.addView(ImageView(home).apply {
+                setImageBitmap(aiLogo())
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, LinearLayout.LayoutParams(N9.ipx(36), N9.ipx(36)).apply {
+                rightMargin = N9.ipx(8)
+                topMargin = N9.ipx(6)
+            })
         }
         row.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
             if (mine) leftMargin = N9.ipx(48) else rightMargin = N9.ipx(24)
