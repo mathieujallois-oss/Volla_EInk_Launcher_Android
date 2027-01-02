@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.75-beta — 2 January 2027
+
+- **AI logo in the exact MeeGo icon shape.** Full-bleed squircle like
+  the Web icon, no white frame: blue gradient to the edges, sparkles
+  and Mee/Go inside. Same package and stable signature, versionCode
+  320: installs over v1.0.74-beta.
+
 ## 1.0.74-beta — 2 January 2027
 
 - **MeeGo-format AI logo, notification when the answer is ready.** The

@@ -316,14 +316,12 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         val size = 192
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        // Même format que les icônes MeeGo : masque squircle blanc, tuile bleue dedans.
-        c.drawRoundRect(RectF(2f, 2f, size - 2f, size - 2f), 56f, 56f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+        // Même forme que les icônes MeeGo : squircle plein bord, sans cadre.
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = android.graphics.LinearGradient(0f, 0f, size.toFloat(), size.toFloat(),
                 0xFF2EA3D8.toInt(), 0xFF0B4F8A.toInt(), android.graphics.Shader.TileMode.CLAMP)
         }
-        c.drawRoundRect(RectF(14f, 14f, size - 14f, size - 14f), 46f, 46f, bg)
+        c.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 58f, 58f, bg)
         fun spark(cx: Float, cy: Float, r: Float, color: Int) {
             val path = android.graphics.Path()
             val w = r * 0.22f
