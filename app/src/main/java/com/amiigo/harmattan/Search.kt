@@ -28,6 +28,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 
 /**
  * The N9's Search (/usr/bin/search), opened by pulling down at the top of a view: a light sheet
@@ -77,6 +79,14 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
     private var anim: android.animation.ValueAnimator? = null
     private var darkBottom = false
     private var firstRow: Row? = null
+    // IA locale (mécanisme Tessel) : conversation dans la feuille de recherche.
+    private val aiPanel = LinearLayout(home).apply { orientation = LinearLayout.VERTICAL; visibility = GONE }
+    private val aiList = LinearLayout(home).apply { orientation = LinearLayout.VERTICAL; setPadding(N9.ipx(16), N9.ipx(10), N9.ipx(16), N9.ipx(10)) }
+    private val aiScroll = ScrollView(home).apply { isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER }
+    private var aiOpen = false
+    @Volatile private var aiStop = false
+    @Volatile private var aiBusy = false
+    private val aiHistory = ArrayList<Array<String>>()
     var isOpen = false
         private set
     /** Where the sheet starts (under the status bar), set by home. */
@@ -114,7 +124,15 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
                 override fun afterTextChanged(s: Editable?) { results() }
             })
             setOnEditorActionListener { _, id, _ ->
-                if (id == EditorInfo.IME_ACTION_SEARCH) { firstRow?.performTap(); true } else false
+                if (id == EditorInfo.IME_ACTION_SEARCH) {
+                    val q = text.toString().trim()
+                    when {
+                        aiOpen && q.isNotEmpty() -> { setText(""); askAi(q) }
+                        q.startsWith("?") && q.length > 1 -> { setText(""); askAi(q.drop(1).trim()) }
+                        else -> firstRow?.performTap()
+                    }
+                    true
+                } else false
             }
         }
         header.addView(field, LayoutParams(-1, N9.ipx(52), Gravity.CENTER_VERTICAL).apply { leftMargin = N9.ipx(12); rightMargin = N9.ipx(12) })
@@ -123,6 +141,29 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         sheet.addView(header, LinearLayout.LayoutParams(-1, N9.ipx(HEADER_H)))
         scroll.addView(list, LayoutParams(-1, -2))
         sheet.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        aiScroll.addView(aiList, LayoutParams(-1, -2))
+        aiPanel.addView(aiScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val aiBar = LinearLayout(home).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(N9.ipx(8), N9.ipx(6), N9.ipx(8), N9.ipx(10))
+        }
+        fun aiButton(label: String, action: () -> Unit) = TextView(home).apply {
+            text = label
+            textSize = 15f
+            setTextColor(MeegoTheme.accent(home))
+            setPadding(N9.ipx(14), N9.ipx(8), N9.ipx(14), N9.ipx(8))
+            setOnClickListener { action() }
+        }
+        aiBar.addView(aiButton("Nouvelle conversation") {
+            aiStop = true
+            aiHistory.clear(); saveAiHistory(); aiList.removeAllViews()
+        })
+        aiBar.addView(aiButton("Modèle") { pickAiModel { } })
+        aiBar.addView(aiButton("Stop") { aiStop = true })
+        aiBar.addView(aiButton("Résultats") { showResults() })
+        aiPanel.addView(aiBar)
+        sheet.addView(aiPanel, LinearLayout.LayoutParams(-1, 0, 1f))
         addView(sheet, LayoutParams(-1, -1))
         // The keyboard (and gesture bar) take the bottom; the list ends above them.
         setOnApplyWindowInsetsListener { _, insets ->
@@ -180,6 +221,7 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         isOpen = true
         applyStyle()
         field.setText("")
+        showResults()
         results()
         visibility = VISIBLE
         animate(true) {}
@@ -190,6 +232,8 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
     fun close(animated: Boolean = true) {
         if (!isOpen) return
         isOpen = false
+        aiStop = true
+        MeegoLlm.closed()
         home.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(field.windowToken, 0)
         field.clearFocus()
         if (!animated) { anim?.cancel(); visibility = GONE; return }
@@ -238,6 +282,13 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
             close(false)
             Apps.launch(e, null, null)
         })
+        if (q.isNotEmpty()) rows.add(0, Row(home, N9.bitmap(home, R.drawable.n9_icon_search),
+            "Demander à l'IA : " + q.removePrefix("?").trim(), "IA locale · hors ligne après téléchargement du modèle",
+            darkBottom || MeegoTheme.isMatrix(home)) {
+            val question = q.removePrefix("?").trim()
+            field.setText("")
+            askAi(question)
+        })
         if (q.isNotEmpty()) rows.add(Row(home, N9.bitmap(home, R.drawable.n9_app_browser),
             home.getString(R.string.search_web, q), home.getString(R.string.search_kind_web), darkBottom || MeegoTheme.isMatrix(home)) {
             close(false)
@@ -248,6 +299,205 @@ class SearchOverlay(private val home: HomeActivity) : FrameLayout(home) {
         val display = if (darkBottom) rows.reversed() else rows
         for (r in display) list.addView(r, LinearLayout.LayoutParams(-1, N9.ipx(ROW_H)))
         if (darkBottom) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } else scroll.scrollTo(0, 0)
+    }
+
+    // ---------- IA locale ----------
+
+    private fun showResults() {
+        aiOpen = false
+        aiPanel.visibility = GONE
+        scroll.visibility = VISIBLE
+    }
+
+    private fun aiDark(): Boolean = darkBottom || MeegoTheme.isMatrix(home)
+
+    private fun aiBubble(text: String, mine: Boolean): TextView {
+        val bubble = TextView(home).apply {
+            this.text = text
+            textSize = 17f
+            setTextIsSelectable(true)
+            setPadding(N9.ipx(14), N9.ipx(10), N9.ipx(14), N9.ipx(10))
+            if (mine) {
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    cornerRadius = N9.px(16f)
+                    setColor(0xFF8E1F4F.toInt())
+                }
+            } else {
+                setTextColor(if (aiDark()) Color.WHITE else FG)
+            }
+        }
+        val row = LinearLayout(home).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (mine) Gravity.END else Gravity.START
+            setPadding(0, N9.ipx(4), 0, N9.ipx(4))
+        }
+        row.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
+            if (mine) leftMargin = N9.ipx(48) else rightMargin = N9.ipx(24)
+        })
+        aiList.addView(row)
+        aiScroll.post { aiScroll.fullScroll(View.FOCUS_DOWN) }
+        return bubble
+    }
+
+    private fun loadAiHistory() {
+        if (aiHistory.isNotEmpty()) return
+        val raw = home.getSharedPreferences("home", Context.MODE_PRIVATE).getString("ai_history", "") ?: ""
+        for (line in raw.split('\n')) {
+            val parts = line.split('\u0001', limit = 2)
+            if (parts.size == 2) aiHistory.add(arrayOf(parts[0], parts[1].replace('\u0002', '\n')))
+        }
+        for (m in aiHistory) aiBubble(m[1], m[0] == "user")
+    }
+
+    private fun saveAiHistory() {
+        val raw = aiHistory.takeLast(40).joinToString("\n") {
+            it[0] + "\u0001" + it[1].replace('\n', '\u0002')
+        }
+        home.getSharedPreferences("home", Context.MODE_PRIVATE).edit().putString("ai_history", raw).apply()
+    }
+
+    private fun pickAiModel(after: () -> Unit) {
+        val advised = MeegoLlm.advised(home)
+        val names = MeegoLlm.MODELS.indices.map { i ->
+            val tags = buildList {
+                if (i == advised) add("conseillé pour ce téléphone")
+                if (i != advised && MeegoLlm.heavy(home, i)) add("lourd pour ce téléphone")
+                if (MeegoLlm.file(home, i).isFile) add("téléchargé")
+            }
+            MeegoLlm.MODELS[i][0] + " · " + MeegoLlm.size(i) +
+                if (tags.isEmpty()) "" else "\n" + tags.joinToString(" · ")
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(home, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Modèle IA locale")
+            .setSingleChoiceItems(names, MeegoLlm.picked(home)) { d, i ->
+                MeegoLlm.pick(home, i)
+                d.dismiss()
+                after()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun offerAiModel(question: String) {
+        val i = MeegoLlm.picked(home)
+        val card = aiBubble(
+            "L'IA répond sur le téléphone, même en mode avion. Il faut d'abord télécharger le modèle " +
+                MeegoLlm.MODELS[i][0] + " (" + MeegoLlm.size(i) + ") une fois, depuis Hugging Face. " +
+                "Ensuite tes questions ne sortent plus du téléphone.", false)
+        val actions = LinearLayout(home).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(N9.ipx(14), 0, N9.ipx(14), N9.ipx(8))
+        }
+        val go = TextView(home).apply {
+            text = "Télécharger · " + MeegoLlm.size(i)
+            textSize = 16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(MeegoTheme.accent(home))
+            setPadding(0, N9.ipx(8), N9.ipx(20), N9.ipx(8))
+        }
+        val choose = TextView(home).apply {
+            text = "Choisir le modèle"
+            textSize = 16f
+            setTextColor(MeegoTheme.accent(home))
+            setPadding(0, N9.ipx(8), 0, N9.ipx(8))
+            setOnClickListener { pickAiModel { offerAiModel(question) } }
+        }
+        go.setOnClickListener {
+            if (MeegoLlm.Download.running) { MeegoLlm.Download.cancel(); return@setOnClickListener }
+            val err = MeegoLlm.Download.start(home, MeegoLlm.picked(home))
+            if (err != null) {
+                Toast.makeText(home, err, Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            go.text = "Arrêter le téléchargement"
+            MeegoLlm.Download.listen { done, total, error ->
+                if (!card.isAttachedToWindow) { MeegoLlm.Download.listen(null); return@listen }
+                when {
+                    error == null && MeegoLlm.ready(home) -> {
+                        MeegoLlm.Download.listen(null)
+                        card.text = "Modèle téléchargé. Je réponds…"
+                        go.visibility = GONE
+                        choose.visibility = GONE
+                        runAi(question)
+                    }
+                    error != null -> {
+                        MeegoLlm.Download.listen(null)
+                        card.text = error
+                        go.text = "Réessayer · " + MeegoLlm.size(MeegoLlm.picked(home))
+                    }
+                    total > 0 -> card.text = "Téléchargement du modèle… " + (done * 100 / total) + " %"
+                }
+            }
+        }
+        actions.addView(go)
+        actions.addView(choose)
+        aiList.addView(actions)
+        aiScroll.post { aiScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun askAi(question: String) {
+        if (question.isBlank()) return
+        aiOpen = true
+        scroll.visibility = GONE
+        aiPanel.visibility = VISIBLE
+        loadAiHistory()
+        aiBubble(question, true)
+        if (!MeegoLlm.ready(home)) { offerAiModel(question); return }
+        runAi(question)
+    }
+
+    private fun runAi(question: String) {
+        if (aiBusy) return
+        aiBusy = true
+        aiStop = false
+        val answer = aiBubble(if (MeegoLlm.isLoaded()) "réfléchit…" else "chargement de l'IA, quelques secondes…", false)
+        val sent = ArrayList(aiHistory.takeLast(12))
+        sent.add(arrayOf("user", question))
+        Thread {
+            val got = StringBuilder()
+            val system = "Tu es l'assistant intégré au lanceur Meego Update. Réponds en français, " +
+                "clairement et brièvement, sans inventer. Nous sommes le " +
+                java.text.SimpleDateFormat("EEEE d MMMM yyyy", java.util.Locale.FRANCE).format(java.util.Date()) + "."
+            var code = MeegoLlm.answer(home, MeegoLlm.prompt(MeegoLlm.picked(home), system, sent)) { utf8 ->
+                if (aiStop) return@answer false
+                got.append(String(utf8, Charsets.UTF_8))
+                val shown = got.toString().trim()
+                answer.post {
+                    answer.text = shown.ifEmpty { "…" }
+                    aiScroll.fullScroll(View.FOCUS_DOWN)
+                }
+                true
+            }
+            if (code == -2 && sent.size > 2) { // conversation trop longue : on garde la fin
+                val short = ArrayList(sent.takeLast(4))
+                got.clear()
+                code = MeegoLlm.answer(home, MeegoLlm.prompt(MeegoLlm.picked(home), system, short)) { utf8 ->
+                    if (aiStop) return@answer false
+                    got.append(String(utf8, Charsets.UTF_8))
+                    val shown = got.toString().trim()
+                    answer.post { answer.text = shown.ifEmpty { "…" } }
+                    true
+                }
+            }
+            val text = got.toString().trim()
+            answer.post {
+                aiBusy = false
+                when {
+                    text.isNotEmpty() -> {
+                        answer.text = text
+                        aiHistory.add(arrayOf("user", question))
+                        aiHistory.add(arrayOf("assistant", text))
+                        saveAiHistory()
+                    }
+                    aiStop -> answer.text = "arrêté"
+                    code == -1 -> answer.text = "L'IA n'a pas pu démarrer sur ce téléphone."
+                    code == -2 -> answer.text = "Conversation trop longue pour ce modèle : commence une nouvelle conversation."
+                    else -> answer.text = "Pas de réponse, réessaie."
+                }
+                aiScroll.fullScroll(View.FOCUS_DOWN)
+            }
+        }.start()
     }
 
     private fun searchWeb(q: String) {

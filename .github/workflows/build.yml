@@ -1,4 +1,4 @@
-name: Build Meego Update v1.0.69-beta APK
+name: Build Meego Update v1.0.70-beta APK
 
 permissions:
   contents: write
@@ -14,6 +14,18 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # IA locale : llama.cpp (MIT), épinglé au commit utilisé par Tessel.
+      - name: Checkout llama.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 5f73971935fcf0c8a5fbd422d6423b9213c26948
+          path: app/src/main/cpp/llama.cpp
+
+      - name: Install NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1" >/dev/null
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -32,7 +44,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Meego-Update-v1.0.69-beta-APK
+          name: Meego-Update-v1.0.70-beta-APK
           path: app/build/outputs/apk/debug/app-debug.apk
 
       # Publish the APK as a GitHub Release so "Check for updates" in
@@ -43,9 +55,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Meego-Update-v1.0.69-beta.apk
-          if gh release view v1.0.69-beta >/dev/null 2>&1; then
-            gh release upload v1.0.69-beta Meego-Update-v1.0.69-beta.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk Meego-Update-v1.0.70-beta.apk
+          if gh release view v1.0.70-beta >/dev/null 2>&1; then
+            gh release upload v1.0.70-beta Meego-Update-v1.0.70-beta.apk --clobber
           else
-            gh release create v1.0.69-beta Meego-Update-v1.0.69-beta.apk --title "Meego Update v1.0.69-beta" --notes "APK Meego Update v1.0.69-beta. Installe-le par-dessus la version actuelle, ou laisse le menu A propos > Check for updates le faire."
+            gh release create v1.0.70-beta Meego-Update-v1.0.70-beta.apk --title "Meego Update v1.0.70-beta" --notes "APK Meego Update v1.0.70-beta. Installe-le par-dessus la version actuelle, ou laisse le menu A propos > Check for updates le faire."
           fi

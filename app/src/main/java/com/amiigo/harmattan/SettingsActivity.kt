@@ -676,6 +676,33 @@ class SettingsActivity : Activity() {
               "La recherche s’ouvre en noir, meilleur résultat juste au-dessus du clavier"),
             SearchOverlay.blackBottom(this)) { SearchOverlay.setBlackBottom(this, it) }
         switchItem("Scroll bars", "Shown while a view scrolls", Apps.showScrollbars) { Apps.setShowScrollbars(it) }
+        group("IA locale")
+        val aiModel = MeegoLlm.picked(this)
+        item("Modèle IA", MeegoLlm.MODELS[aiModel][0] + " · " + MeegoLlm.size(aiModel) +
+            if (MeegoLlm.ready(this)) " · téléchargé" else " · à télécharger depuis la recherche") {
+            val advised = MeegoLlm.advised(this)
+            val names = MeegoLlm.MODELS.indices.map { i ->
+                val tags = buildList {
+                    if (i == advised) add("conseillé pour ce téléphone")
+                    if (i != advised && MeegoLlm.heavy(this@SettingsActivity, i)) add("lourd pour ce téléphone")
+                    if (MeegoLlm.file(this@SettingsActivity, i).isFile) add("téléchargé")
+                }
+                MeegoLlm.MODELS[i][0] + " · " + MeegoLlm.size(i) +
+                    if (tags.isEmpty()) "" else "\n" + tags.joinToString(" · ")
+            }.toTypedArray()
+            dialog().setTitle("Modèle IA locale")
+                .setSingleChoiceItems(names, aiModel) { d, i ->
+                    MeegoLlm.pick(this, i)
+                    d.dismiss()
+                    build()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        switchItem("Téléchargement du modèle en Wi-Fi seulement",
+            "Le modèle se télécharge une fois depuis Hugging Face ; ensuite l'IA répond sur le téléphone, même en mode avion",
+            MeegoLlm.wifiOnly(this)) { MeegoLlm.setWifiOnly(this, it) }
+        note("Dans la recherche, touche « Demander à l'IA » ou commence ta question par ? : la réponse arrive dans la feuille de recherche, conversation mémorisée, rien ne sort du téléphone.")
     }
 
 

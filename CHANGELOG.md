@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.70-beta — 2 January 2027
+
+- **On-device AI in search**, mechanism taken from Tessel
+  (sylvmrtn/tessel): llama.cpp built into the APK (arm64), a small GGUF
+  model downloaded once from Hugging Face into the app's storage, then
+  answers happen on the phone itself, even in airplane mode, and
+  nothing typed leaves the phone. In search, tap **Demander à l'IA**
+  or start the question with **?**: the answer streams into the search
+  sheet, the conversation is remembered, Nouvelle conversation /
+  Modèle / Stop / Résultats underneath. First use offers the download
+  with progress (resumable, Wi-Fi only by default, foreground service),
+  model choice advised from the phone's memory: Qwen 3.5 0.8B/2B/4B/9B,
+  LFM 2.5 1.2B, Ministral 3 3B, also in Settings > Appearance >
+  IA locale. The model loads at the first question and is freed a few
+  minutes after the last answer. Same package and stable signature,
+  versionCode 315: installs over v1.0.69-beta. Note: the APK is now
+  arm64 only and the first build compiles llama.cpp, so it takes
+  longer than usual.
+
 ## 1.0.69-beta — 2 January 2027
 
 - **Nokia N-Gage section in Jeux.** Under Game Boy and Java J2ME, a new

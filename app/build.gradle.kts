@@ -11,8 +11,8 @@ android {
         applicationId = "org.einklauncher.home"
         minSdk = 26
         targetSdk = 34
-        versionCode = 314
-        versionName = "1.0.69-beta"
+        versionCode = 315
+        versionName = "1.0.70-beta"
     }
 
     signingConfigs {
@@ -34,6 +34,18 @@ android {
             isMinifyEnabled = false
             isCrunchPngs = false
             signingConfig = signingConfigs.getByName("stable")
+        }
+    }
+    // IA locale : llama.cpp compilé par le workflow (récupéré dans
+    // app/src/main/cpp/llama.cpp avant le build), arm64 uniquement.
+    ndkVersion = "27.0.12077973"
+    defaultConfig {
+        ndk { abiFilters += "arm64-v8a" }
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
     compileOptions {
