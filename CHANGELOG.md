@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.81-beta — 2 January 2027
+
+- **Search history.** App, web and Meego IA searches are remembered
+  (20, deduplicated) and shown under the empty search box; tapping
+  one refills the box, and **Effacer l'historique** clears them.
+  Same package and stable signature, versionCode 326: installs over
+  v1.0.80-beta.
+
 ## 1.0.80-beta — 2 January 2027
 
 - **Black EPUB reading, one tap.** The reader dock gains a **NOIR**

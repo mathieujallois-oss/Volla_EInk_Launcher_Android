@@ -329,6 +329,21 @@ class SearchOverlay(private val home: android.app.Activity) : FrameLayout(home) 
         }
     }
 
+    // Historique des recherches, retrouvé sous la case vide.
+    private fun searchHistory(): List<String> =
+        (home.getSharedPreferences("home", Context.MODE_PRIVATE)
+            .getString("search_history", "") ?: "")
+            .split("\n").filter { it.isNotBlank() }
+
+    private fun rememberSearch(q: String) {
+        val clean = q.trim().removePrefix("?").trim()
+        if (clean.length < 2) return
+        val next = (listOf(clean) + searchHistory().filter { !it.equals(clean, true) })
+            .take(20)
+        home.getSharedPreferences("home", Context.MODE_PRIVATE).edit()
+            .putString("search_history", next.joinToString("\n")).apply()
+    }
+
     /** Apps whose names match (starting with the query first, then a word in them, then anywhere), and the web. */
     private fun results() {
         list.removeAllViews()
@@ -349,6 +364,7 @@ class SearchOverlay(private val home: android.app.Activity) : FrameLayout(home) 
         val rows = ArrayList<Row>()
         for (e in shown.take(MAX_RESULTS)) rows.add(Row(home, e.icon, e.label,
             home.getString(R.string.search_kind_app), darkBottom || MeegoTheme.isMatrix(home)) {
+            rememberSearch(q)
             close(false)
             Apps.launch(e, null, null)
         })
@@ -356,14 +372,32 @@ class SearchOverlay(private val home: android.app.Activity) : FrameLayout(home) 
             "Demander à Meego : " + q.removePrefix("?").trim(), "IA locale · hors ligne",
             darkBottom || MeegoTheme.isMatrix(home)) {
             val question = q.removePrefix("?").trim()
+            rememberSearch(question)
             field.setText("")
             askAi(question)
         })
         if (q.isNotEmpty()) rows.add(Row(home, N9.bitmap(home, R.drawable.n9_app_browser),
             home.getString(R.string.search_web, q), home.getString(R.string.search_kind_web), darkBottom || MeegoTheme.isMatrix(home)) {
+            rememberSearch(q)
             close(false)
             searchWeb(q)
         })
+        if (q.isEmpty() && searchHistory().isNotEmpty()) {
+            val historyRows = ArrayList<Row>()
+            for (h in searchHistory()) historyRows.add(Row(home, aiLogo(), h,
+                "Recherche récente", darkBottom || MeegoTheme.isMatrix(home)) {
+                field.setText(h)
+                field.setSelection(h.length)
+            })
+            historyRows.add(Row(home, N9.bitmap(home, R.drawable.n9_icon_search),
+                "Effacer l'historique", "Recherches récentes",
+                darkBottom || MeegoTheme.isMatrix(home)) {
+                home.getSharedPreferences("home", Context.MODE_PRIVATE).edit()
+                    .remove("search_history").apply()
+                results()
+            })
+            rows.addAll(0, historyRows)
+        }
         firstRow = rows.firstOrNull()
         // Black mode: best match lowest, right above the keyboard; scroll up for the rest.
         val display = if (darkBottom) rows.reversed() else rows
